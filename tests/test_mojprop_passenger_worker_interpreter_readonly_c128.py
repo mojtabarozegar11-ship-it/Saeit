@@ -1,0 +1,96 @@
+"""C128 pure contract tests for Passenger interpreter identity diagnostics."""
+import ast
+import inspect
+import unittest
+
+from scripts.mojprop_passenger_worker_interpreter_readonly_c128 import (
+    APP_ROOT, _htaccess_signals, _static_interpreter_signals, report,
+)
+
+
+class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
+    def test_extracts_literal_interpreter_and_reexec_guard(self):
+        source = (
+            "import os, sys\n"
+            "INTERP = '/home/zomorod2/virtualenv/Saeit-mojprop-candidate-20261122/3.11/bin/python'\n"
+            "if sys.executable != INTERP: os.execl(INTERP, INTERP, *sys.argv)\n"
+            "from config.wsgi import application\n"
+        ).encode()
+        found = _static_interpreter_signals(source)
+        self.assertTrue(found["entry_ast_valid"])
+        self.assertTrue(found["entrypoint_reexec_guard"])
+        self.assertEqual(found["interpreter_literals"], [
+            "/home/zomorod2/virtualenv/Saeit-mojprop-candidate-20261122/3.11/bin/python"
+        ])
+
+    def test_comment_or_unrelated_variable_does_not_become_interpreter(self):
+        source = (
+            "# INTERP = '/tmp/not-real-python'\n"
+            "description = '/tmp/not-real-python'\n"
+            "application = object()\n"
+        ).encode()
+        found = _static_interpreter_signals(source)
+        self.assertEqual(found["interpreter_literals"], [])
+        self.assertFalse(found["entrypoint_reexec_guard"])
+
+    def test_only_fixed_interpreter_variable_names_are_accepted(self):
+        source = (
+            "PYTHON_EXECUTABLE = '/opt/cpanel/ea-python311/root/usr/bin/python3.11'\n"
+            "if True: os.execl(PYTHON_EXECUTABLE, PYTHON_EXECUTABLE)\n"
+        ).encode()
+        found = _static_interpreter_signals(source)
+        self.assertIn(
+            "/opt/cpanel/ea-python311/root/usr/bin/python3.11",
+            found["interpreter_literals"],
+        )
+        self.assertTrue(found["entrypoint_reexec_guard"])
+
+    def test_invalid_utf8_or_syntax_fails_closed(self):
+        for source in (b"\xff", b"INTERP = [\n"):
+            with self.subTest(source=source):
+                found = _static_interpreter_signals(source)
+                self.assertFalse(found["entry_ast_valid"])
+                self.assertEqual(found["interpreter_literals"], [])
+
+    def test_htaccess_extracts_only_allowlisted_passenger_directives(self):
+        source = (
+            b"PassengerAppRoot /home/zomorod2/Saeit-mojprop-candidate-20261122\n"
+            b"PassengerPython /home/zomorod2/virtualenv/app/3.11/bin/python\n"
+            b"PassengerEnabled on\n"
+            b"SetEnv SECRET_TOKEN should-never-be-returned\n"
+        )
+        found = _htaccess_signals(source)
+        self.assertTrue(found["passenger_app_root_matches"])
+        self.assertTrue(found["passenger_enabled_on"])
+        self.assertEqual(found["passenger_python_directives"], [
+            "/home/zomorod2/virtualenv/app/3.11/bin/python"
+        ])
+        self.assertNotIn("SECRET_TOKEN", repr(found))
+
+    def test_app_root_is_fixed_and_report_is_fail_closed(self):
+        self.assertEqual(
+            APP_ROOT.as_posix(),
+            "/home/zomorod2/Saeit-mojprop-candidate-20261122",
+        )
+        found = report()
+        for key in (
+            "database_accessed", "customer_data_accessed", "files_modified",
+            "service_restarted", "payment_created", "email_sent",
+            "deployment_authorized", "cost_incurred",
+        ):
+            self.assertIs(found[key], False)
+        self.assertIs(found["live_worker_interpreter_proven"], False)
+
+    def test_diagnostic_has_no_process_mutation_or_external_network_calls(self):
+        source = inspect.getsource(report)
+        self.assertNotIn("subprocess", source)
+        self.assertNotIn("requests.", source)
+        self.assertNotIn("socket.", source)
+        self.assertNotIn("os.kill(", source)
+        self.assertNotIn("os.exec", source)
+        self.assertNotIn("django.setup", source)
+        self.assertNotIn("connections[", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
