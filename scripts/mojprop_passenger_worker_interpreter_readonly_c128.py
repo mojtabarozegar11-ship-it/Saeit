@@ -236,6 +236,7 @@ def _process_argv_signals(raw: bytes) -> dict:
 def _proc_worker_signals(euid: int) -> dict:
     out = {
         "proc_scan_completed": False,
+        "diagnostic_process_excluded": True,
         "owned_processes_scanned": 0,
         "owned_python_processes_scanned": 0,
         "python_processes_with_app_root_cwd": 0,
@@ -257,7 +258,11 @@ def _proc_worker_signals(euid: int) -> dict:
                 if len(pids) >= MAX_PROC_ENTRIES:
                     break
         paths, candidates = set(), set()
+        diagnostic_pid = str(os.getpid())
         for pid in pids:
+            # The probe itself is Python and must never be mistaken for Passenger.
+            if pid == diagnostic_pid:
+                continue
             base = proc / pid
             try:
                 status = (base / "status").read_text(
