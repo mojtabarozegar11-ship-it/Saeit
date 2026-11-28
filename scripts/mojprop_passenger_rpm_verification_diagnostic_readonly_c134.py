@@ -17,7 +17,7 @@ def run(argv, runner=subprocess.run):
         safe=[]
         for line in (stdout+"\n"+stderr).splitlines()[:30]:
             line=line.strip()
-            if line in (PACKAGE, TARGET) or line.endswith(" "+TARGET) or re.fullmatch(r"(?:[.SM5TUG?]{9}|missing)\\s+/.{1,240}",line):
+            if line in (PACKAGE, TARGET) or line.endswith(" "+TARGET) or re.fullmatch(r"(?:[.SM5TUG?]{9}|missing)\s+/.{1,240}",line):
                 safe.append(line[:300])
             elif re.fullmatch(r"(error|warning): (cannot open Packages database|rpmdbNextIterator: skipping|package .* is not installed)",line,re.I):
                 safe.append(line[:300])
