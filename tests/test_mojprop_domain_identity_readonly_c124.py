@@ -51,6 +51,9 @@ class C124DomainIdentityTests(unittest.TestCase):
                 "path": "/home/zomorod2/Saeit-mojprop-candidate-20261122",
                 "base_uri": "/",
                 "enabled": 1,
+                "startup_file": "passenger_wsgi.py",
+                "python_version": "3.11",
+                "app_type": "python",
             },
             "app_three": {
                 "domain": "mojplaywin.com",
@@ -69,6 +72,10 @@ class C124DomainIdentityTests(unittest.TestCase):
         )
         self.assertEqual(matches[0]["root_key"], "path")
         self.assertEqual(matches[0]["uri"], "/")
+        self.assertEqual(matches[0]["startup_file"], "passenger_wsgi.py")
+        self.assertEqual(matches[0]["python_version"], "3.11")
+        self.assertEqual(matches[0]["app_type"], "python")
+        self.assertEqual(matches[0]["enabled"], 1)
 
     def test_nested_mojprop_string_does_not_make_parent_or_sibling_a_match(self):
         payload = {
