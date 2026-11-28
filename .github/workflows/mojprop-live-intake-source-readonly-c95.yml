@@ -81,7 +81,7 @@ jobs:
           printf 'Host cpanel\n HostName 178.239.147.125\n User zomorod2\n Port 1396\n IdentityFile %s/host.key\n UserKnownHostsFile %s/known\n StrictHostKeyChecking yes\n IdentitiesOnly yes\n BatchMode yes\n ConnectTimeout 15\n ConnectionAttempts 1\n ForwardAgent no\n RequestTTY no\n' "$work" "$work" > "$work/config"
           chmod 600 "$work/config"
           timeout 40s ssh -T -F "$work/config" cpanel 'test "$(id -un)" = "zomorod2" && test -d /home/zomorod2/Saeit-mojprop-candidate-20261122'
-      - name: Verify deployed source and Django routes without opening a customer session
+      - name: Verify MojProp deployed source identity; defer Django routes until Passenger interpreter is proven
         shell: bash
         run: |
           set -euo pipefail
