@@ -19,6 +19,11 @@ import stat
 ACCOUNT = "zomorod2"
 APP_ROOT = Path("/home/zomorod2/Saeit-mojprop-candidate-20261122")
 VENV_ROOTS = (
+    # Inspect every virtualenv root explicitly referenced by the live
+    # .htaccess, including both MojProp-specific runtime candidates.
+    Path("/home/zomorod2/virtualenv/Saeit-staging"),
+    Path("/home/zomorod2/virtualenv/Saeit-mojprop-runtime-20261127"),
+    Path("/home/zomorod2/virtualenv/Saeit-mojprop-live-20261127"),
     Path("/home/zomorod2/virtualenv") / APP_ROOT.name,
     Path("/home/zomorod2/virtualenv/Saeit"),
     Path("/home/zomorod2/virtualenv/repositories/Saeit"),
