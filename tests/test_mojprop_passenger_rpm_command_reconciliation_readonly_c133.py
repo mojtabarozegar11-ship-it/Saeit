@@ -22,7 +22,7 @@ class PassengerRpmCommandReconciliationC133Tests(unittest.TestCase):
             calls.append(argv)
             class R: pass
             r=R()
-            if argv[:3] == ["rpm","-qf","--"]:
+            if argv[:2] == ["rpm","-qf"]:
                 r.returncode=0; r.stdout="ea-passenger-runtime\n"
             else:
                 r.returncode=0; r.stdout=""
@@ -31,7 +31,8 @@ class PassengerRpmCommandReconciliationC133Tests(unittest.TestCase):
             pw.return_value.pw_name="zomorod2"
             d=inspect(Path("/usr/local/bin/ea-passenger-runtime-applications-settings"), 123, runner)
         self.assertEqual(len(calls),2)
-        self.assertEqual(calls[0][0:3],["rpm","-qf","--"])
+        self.assertEqual(calls[0],["rpm","-qf","--qf","%{NAME}\\n","--","/usr/local/bin/ea-passenger-runtime-applications-settings"])
+        self.assertEqual(d["rpm_owner_package"], "ea-passenger-runtime")
         self.assertEqual(calls[1],["rpm","-V","ea-passenger-runtime"])
         self.assertTrue(d["rpm_owner_query_completed"])
         self.assertTrue(d["rpm_verify_completed"])
