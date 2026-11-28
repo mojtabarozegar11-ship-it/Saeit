@@ -133,7 +133,35 @@ def _matching_passenger_applications(value):
              and re.fullmatch(r"[A-Za-z0-9_. -]{1,80}", item)),
             None,
         )
-        signature = (root, root_key, uri, name)
+        startup_file = next(
+            (item for key, item in record.items()
+             if str(key).lower() in {"startup_file", "startupfile", "entrypoint"}
+             and type(item) is str
+             and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", item)),
+            None,
+        )
+        python_version = next(
+            (item for key, item in record.items()
+             if str(key).lower() in {"python_version", "pythonversion", "runtime_version"}
+             and type(item) is str
+             and re.fullmatch(r"3\\.\\d{1,2}", item)),
+            None,
+        )
+        app_type = next(
+            (item for key, item in record.items()
+             if str(key).lower() in {"app_type", "apptype", "type"}
+             and type(item) is str
+             and re.fullmatch(r"[A-Za-z0-9_.+-]{1,32}", item)),
+            None,
+        )
+        enabled = next(
+            (item for key, item in record.items()
+             if str(key).lower() in {"enabled", "is_enabled", "isenabled"}
+             and (type(item) is bool or type(item) is int and item in (0, 1)
+                  or type(item) is str and item.lower() in {"true", "false", "0", "1"})),
+            None,
+        )
+        signature = (root, root_key, uri, name, startup_file, python_version, app_type, enabled)
         if signature in seen:
             continue
         seen.add(signature)
@@ -142,6 +170,10 @@ def _matching_passenger_applications(value):
             "root": root,
             "root_key": root_key,
             "uri": uri,
+            "startup_file": startup_file,
+            "python_version": python_version,
+            "app_type": app_type,
+            "enabled": enabled,
         })
         if len(matches) >= 20:
             break
@@ -299,6 +331,10 @@ def inspect():
                 )
                 out["passenger_application_uri"] = app["uri"]
                 out["passenger_application_name"] = app["name"]
+                out["passenger_startup_file"] = app["startup_file"]
+                out["passenger_python_version"] = app["python_version"]
+                out["passenger_app_type"] = app["app_type"]
+                out["passenger_enabled"] = app["enabled"]
     except (OSError, subprocess.SubprocessError, ValueError, KeyError):
         pass
     return out
