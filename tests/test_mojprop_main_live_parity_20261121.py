@@ -68,11 +68,11 @@ class OfficialMojPropLiveParityTests(unittest.TestCase):
     def test_exact_reviewed_copy_and_preserved_original_live_source(self):
         current=PAGE.read_bytes()
         self.assertEqual(hashlib.sha256(current).hexdigest(),CURRENT_SOURCE_SHA256)
-        self.assertEqual(hashlib.sha1(b"blob "+str(len(current)).encode()+b"\\0"+current).hexdigest(),CURRENT_SOURCE_BLOB)
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(current)).encode()+b"\0"+current).hexdigest(),CURRENT_SOURCE_BLOB)
         # The original reviewed source remains an immutable, private-free fixture.
         b=HISTORICAL_CANDIDATE.read_bytes()
         self.assertEqual(hashlib.sha256(b).hexdigest(),CANDIDATE_SHA256)
-        self.assertEqual(hashlib.sha1(b"blob "+str(len(b)).encode()+b"\\0"+b).hexdigest(),CANDIDATE_BLOB)
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest(),CANDIDATE_BLOB)
 
         baseline=b
         for before,after in COPY_CHANGES:
@@ -84,7 +84,7 @@ class OfficialMojPropLiveParityTests(unittest.TestCase):
         # Exact reverse must reproduce the independently pinned historical live
         # source; this catches any change beyond the two reviewed copy edits.
         self.assertEqual(hashlib.sha256(baseline).hexdigest(),LIVE_SHA256)
-        self.assertEqual(hashlib.sha1(b"blob "+str(len(baseline)).encode()+b"\\0"+baseline).hexdigest(),LIVE_BLOB)
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(baseline)).encode()+b"\0"+baseline).hexdigest(),LIVE_BLOB)
 
     def test_latest_source_invoice_caution_is_explicit(self):
         page=PAGE.read_text(encoding="utf8")
