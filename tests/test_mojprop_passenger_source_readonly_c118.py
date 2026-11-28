@@ -15,9 +15,9 @@ from scripts.mojprop_passenger_source_readonly_c118 import (
 class PassengerIdentityC118Tests(unittest.TestCase):
     def test_verified_app_root_literal_and_application_binding_signals(self):
         body = (
-            "import sys\\n"
-            "sys.path.insert(0, '/home/zomorod2/Saeit-mojprop-candidate-20261122')\\n"
-            "from config.wsgi import application\\n"
+            "import sys\n"
+            "sys.path.insert(0, '/home/zomorod2/Saeit-mojprop-candidate-20261122')\n"
+            "from config.wsgi import application\n"
         ).encode()
         r = source_code_signals(body)
         self.assertTrue(r["entry_ast_parsed"])
@@ -26,22 +26,22 @@ class PassengerIdentityC118Tests(unittest.TestCase):
         self.assertEqual(r["entry_sha256"], hashlib.sha256(body).hexdigest())
 
     def test_comment_text_does_not_spoof_app_root_literal(self):
-        body = b"# /home/zomorod2/Saeit-mojprop-candidate-20261122\\napplication = None\\n"
+        body = b"# /home/zomorod2/Saeit-mojprop-candidate-20261122\napplication = None\n"
         r = source_code_signals(body)
         self.assertFalse(r["app_root_literal_found"])
         self.assertTrue(r["application_binding_declaration_found"])
 
     def test_quoted_text_is_not_a_runtime_worker_proof(self):
-        body = ("description = '/home/zomorod2/Saeit-mojprop-candidate-20261122'\\n"
-                "other_name = 5\\n").encode()
+        body = ("description = '/home/zomorod2/Saeit-mojprop-candidate-20261122'\n"
+                "other_name = 5\n").encode()
         r = source_code_signals(body)
         self.assertTrue(r["app_root_literal_found"])
         self.assertFalse(r["application_binding_declaration_found"])
         self.assertNotIn("runtime_worker_identity_proven", r)
 
     def test_bound_source_rejects_empty_large_non_utf8_invalid_code(self):
-        for bad in (b"", b"x"*(MAX_ENTRY_BYTES + 1), b"\\xff",
-                    b"def broken(:\\n", b"["*1500+b"]"*1500, "abc", None):
+        for bad in (b"", b"x"*(MAX_ENTRY_BYTES + 1), b"\xff",
+                    b"def broken(:\n", b"["*1500+b"]"*1500, "abc", None):
             with self.subTest(kind=str(type(bad)), head=str(bad)[:10]):
                 with self.assertRaises(ValueError):
                     source_code_signals(bad)
