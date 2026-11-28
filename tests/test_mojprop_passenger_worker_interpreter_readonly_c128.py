@@ -1,10 +1,15 @@
 """C128 pure contract tests for Passenger interpreter identity diagnostics."""
 import ast
 import inspect
+import os
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.mojprop_passenger_worker_interpreter_readonly_c128 import (
-    APP_ROOT, _htaccess_signals, _static_interpreter_signals, report,
+    APP_ROOT, VENV_ROOTS, _htaccess_signals, _static_interpreter_signals,
+    _virtualenv_candidates, report,
 )
 
 
@@ -94,3 +99,20 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_cpanel_virtualenv_probe_discovers_only_bounded_python_roots(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "Saeit"
+            binary = root / "3.11" / "bin" / "python"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            binary.chmod(0o700)
+            with patch(
+                "scripts.mojprop_passenger_worker_interpreter_readonly_c128.VENV_ROOTS",
+                (root,),
+            ):
+                found = _virtualenv_candidates(os.geteuid())
+            self.assertEqual(len(found), 1)
+            self.assertEqual(found[0]["path"], str(binary))
+            self.assertTrue(found[0]["executable"])
+            self.assertEqual(Path(found[0]["resolved_path"]), binary.resolve())
