@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 from scripts.mojprop_live_intake_source_drift_readonly_c95 import (
-    EXPECTED, MAX_SOURCE, ROOT, WEBROOT, exact_git_blob, safe_source_identity, safe_source_state
+    EXPECTED, MAX_SOURCE, ROOT, WEBROOT, exact_git_blob, safe_source_identity, safe_source_state, static_mojprop_route_snapshot
 )
 
 
@@ -190,6 +190,45 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
         self.assertEqual(WEBROOT, expected)
         self.assertNotIn("Saeit-staging", str(ROOT))
         self.assertNotIn("mojplaywin.com", str(WEBROOT))
+
+    def test_static_route_snapshot_maps_only_literal_mojprop_paths_without_imports(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "config").mkdir()
+            urlconf = root / "config" / "urls.py"
+            urlconf.write_text(
+                "from django.urls import path\\n"
+                "from core.mojprop_views import mojprop_intake\\n"
+                "urlpatterns = [\\n"
+                " path('moj-prop-intake/', mojprop_intake, name='canonical'),\\n"
+                " path('moj-prop/intake/', mojprop_intake, name='legacy'),\\n"
+                " path('unrelated/', other_view, name='other'),\\n"
+                "]\\n",
+                encoding="utf-8",
+            )
+            urlconf.chmod(0o600)
+            result = static_mojprop_route_snapshot(root)
+            self.assertTrue(result["available"])
+            self.assertEqual(len(result["routes"]), 2)
+            self.assertEqual(
+                {(item["route"], item["target_module"], item["target_name"])
+                 for item in result["routes"]},
+                {
+                    ("moj-prop-intake/", "core.mojprop_views", "mojprop_intake"),
+                    ("moj-prop/intake/", "core.mojprop_views", "mojprop_intake"),
+                },
+            )
+
+    def test_static_route_snapshot_fails_closed_for_symlink(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "config").mkdir()
+            outside = root / "outside.py"
+            outside.write_text("urlpatterns = []\\n", encoding="utf-8")
+            (root / "config" / "urls.py").symlink_to(outside)
+            result = static_mojprop_route_snapshot(root)
+            self.assertFalse(result["available"])
+            self.assertEqual(result["routes"], [])
 
     def test_live_scan_does_not_import_django_from_unverified_staging_interpreter(self):
         source = (Path(__file__).resolve().parents[1] /
