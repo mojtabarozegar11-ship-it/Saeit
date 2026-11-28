@@ -151,6 +151,86 @@ def static_mojprop_route_snapshot(root):
     return {"available": True, "routes": routes}
 
 
+
+STRUCTURE_IMPORT_ALLOWLIST = {
+    "django.conf", "django.core.exceptions", "django.core.validators",
+    "django.db", "django.http", "django.middleware.csrf", "django.urls",
+    "django.utils", "django.views.decorators.csrf", "django.views.decorators.http",
+    "datetime", "hashlib", "hmac", "html", "ipaddress", "json", "secrets", "uuid",
+    ".commerce_funnel", ".models", ".mojprop_accessible_intake",
+    ".mojprop_catalog_contract", ".mojprop_receipts",
+    "core.mojprop_views", "core.mojprop_receipts",
+    "core.mojprop_accessible_intake", "core.mojprop_quote_views",
+    "prop_firm.starter30_views", "services.mojtaba_signal_catalog",
+}
+EXPECTED_TOP_LEVEL_SYMBOLS = {
+    "config/urls.py": ["_host_aware_home"],
+    "core/mojprop_views.py": [
+        "_allowlisted_self_declared_lead_source", "_text", "_unique_pairs",
+        "_payload", "_client_ip", "_ip_hash", "_request_id", "_keyed_request_id",
+        "_matches_keyed_retry", "_intake_success", "_rate_limited", "_json",
+        "_crm_storage_unavailable", "mojprop_intake", "_mojprop_intake_api",
+        "mojprop_receipt_status",
+    ],
+    "core/mojprop_accessible_intake.py": [
+        "_safe_digital_product", "_private_html", "_safe_service_prefill",
+        "_attribution_hidden_fields", "_options", "_verified_public_campaign_suffix",
+        "request_form", "status_form", "status_result", "created_receipt",
+    ],
+}
+
+
+def static_module_structure_snapshot(root, rel):
+    """Emit bounded AST names only; never import or execute the inspected module."""
+    if rel not in EXPECTED_TOP_LEVEL_SYMBOLS:
+        return {"available": False, "imports": [], "symbols": [], "methods": []}
+    target = root / rel
+    try:
+        if root.is_symlink() or not root.is_dir():
+            raise ValueError("untrusted root")
+        cursor = target
+        while cursor != root:
+            if cursor.is_symlink() or root not in cursor.parents:
+                raise ValueError("untrusted path")
+            cursor = cursor.parent
+        meta = target.lstat()
+        if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.geteuid()
+                or meta.st_mode & 0o022 or meta.st_size > MAX_SOURCE):
+            raise ValueError("unsafe source")
+        source = target.read_bytes()
+        if len(source) > MAX_SOURCE:
+            raise ValueError("oversize source")
+        tree = ast.parse(source.decode("utf-8", "strict"), filename=rel)
+    except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError, MemoryError):
+        return {"available": False, "imports": [], "symbols": [], "methods": []}
+
+    imports, symbols, methods = set(), set(), set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            imports.update(a.name for a in node.names if a.name in STRUCTURE_IMPORT_ALLOWLIST)
+        elif isinstance(node, ast.ImportFrom):
+            module = ("." * node.level) + (node.module or "")
+            if module in STRUCTURE_IMPORT_ALLOWLIST:
+                imports.add(module)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            symbols.add(node.name)
+            if isinstance(node, ast.ClassDef):
+                methods.update(
+                    node.name + "." + child.name for child in node.body
+                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                )
+    expected = set(EXPECTED_TOP_LEVEL_SYMBOLS[rel])
+    return {
+        "available": True,
+        "imports": sorted(imports)[:80],
+        "symbols": sorted(symbols)[:120],
+        "methods": sorted(methods)[:160],
+        "expected_symbols_match": symbols == expected,
+        "missing_expected_symbols": sorted(expected - symbols),
+        "unexpected_symbols": sorted(symbols - expected),
+    }
+
+
 def main():
     out = {
         "schema": "mojprop.intake.live_source_drift.readonly.v1",
@@ -190,6 +270,19 @@ def main():
         out["source_git_blobs"] = {
             p: digest for p, (_state, digest) in observations.items()
         }
+        structure_paths = (
+            "config/urls.py",
+            "core/mojprop_views.py",
+            "core/mojprop_accessible_intake.py",
+        )
+        out["module_structure_snapshot"] = {
+            rel: static_module_structure_snapshot(ROOT, rel)
+            for rel in structure_paths
+        }
+        out["module_structure_all_expected_symbols_match"] = all(
+            item.get("available") is True and item.get("expected_symbols_match") is True
+            for item in out["module_structure_snapshot"].values()
+        )
         route_snapshot = static_mojprop_route_snapshot(ROOT)
         out["static_route_snapshot_available"] = route_snapshot["available"]
         out["static_route_snapshot"] = route_snapshot["routes"]
