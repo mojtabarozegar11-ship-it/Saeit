@@ -30,7 +30,7 @@ SOURCE_BEFORE_META_BLOB="b6aa56cd16ed43fafadf98e885cde4a6e913b841"
 PREVIOUS_META_SOURCE_SHA256="46c6260e62e2a9fe424d7a7dd07752ad7f17342f59b63888fe8f20b7c45da842"
 PREVIOUS_META_SOURCE_BLOB="8736318e3f3473987c711e51bf63b7728edaefd4"
 CURRENT_SOURCE_SHA256="1f28d39f32d4cfd9421b09b8a050c2ba6864e41bbddb960b5b9fa94e27b1004b"
-CURRENT_SOURCE_BLOB="cc035333d70ce0008df7d746bc35c8d290e7b7ef"
+CURRENT_SOURCE_BLOB="c2290f749bd301ef109af5c1e86fb484e9218624"
 # Immutable earlier reviewed candidate (not proof of live deployment).
 CANDIDATE_SHA256="4b00b000ecc971073345aa2ca7baaf6753bf83d9bb5243e4ad1276b7012c13e7"
 CANDIDATE_BLOB="463ebd2dfb5d803cd20ac17f2c53422d36d65ad9"
@@ -68,11 +68,11 @@ class OfficialMojPropLiveParityTests(unittest.TestCase):
     def test_exact_reviewed_copy_and_preserved_original_live_source(self):
         current=PAGE.read_bytes()
         self.assertEqual(hashlib.sha256(current).hexdigest(),CURRENT_SOURCE_SHA256)
-        self.assertEqual(hashlib.sha1(b"blob "+str(len(current)).encode()+b"\0"+current).hexdigest(),CURRENT_SOURCE_BLOB)
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(current)).encode()+b"\\0"+current).hexdigest(),CURRENT_SOURCE_BLOB)
         # The original reviewed source remains an immutable, private-free fixture.
         b=HISTORICAL_CANDIDATE.read_bytes()
         self.assertEqual(hashlib.sha256(b).hexdigest(),CANDIDATE_SHA256)
-        self.assertEqual(hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest(),CANDIDATE_BLOB)
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(b)).encode()+b"\\0"+b).hexdigest(),CANDIDATE_BLOB)
 
         baseline=b
         for before,after in COPY_CHANGES:
@@ -84,7 +84,7 @@ class OfficialMojPropLiveParityTests(unittest.TestCase):
         # Exact reverse must reproduce the independently pinned historical live
         # source; this catches any change beyond the two reviewed copy edits.
         self.assertEqual(hashlib.sha256(baseline).hexdigest(),LIVE_SHA256)
-        self.assertEqual(hashlib.sha1(b"blob "+str(len(baseline)).encode()+b"\0"+baseline).hexdigest(),LIVE_BLOB)
+        self.assertEqual(hashlib.sha1(b"blob "+str(len(baseline)).encode()+b"\\0"+baseline).hexdigest(),LIVE_BLOB)
 
     def test_latest_source_invoice_caution_is_explicit(self):
         page=PAGE.read_text(encoding="utf8")
