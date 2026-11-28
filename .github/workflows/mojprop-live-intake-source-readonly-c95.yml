@@ -184,16 +184,12 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/mojprop-source-c95"
           timeout 60s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' < scripts/mpw_db_backup_scope_readonly_20261119.py
-      - name: Audit live isolated MojProp migration lineage and recipient collisions — SELECT only
+      - name: Hold MojProp DB preflight until Passenger interpreter identity is verified
         shell: bash
         run: |
           set -euo pipefail
-          work="$RUNNER_TEMP/mojprop-source-c95"
-          timeout 100s ssh -T -F "$work/config" cpanel \
-            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
-            < scripts/mojprop_unique_receiver_migration_preflight_readonly_20261121.py \
-            | python3 -c 'import json,sys; raw=sys.stdin.read(12000); d=json.loads(raw); assert d["read_only"] is True and d["never_automatically_apply_migrations"] is True and d["scope"]=="dedicated_mojprop_alias_only"; assert d["status"] in ("BLOCKED","SCHEMA_PREFLIGHT_ONLY"); assert (d["actual_payment_count"] is None or type(d["actual_payment_count"]) is int) and (d["duplicate_recipient_groups"] is None or type(d["duplicate_recipient_groups"]) is int); assert type(d["exclusive_receiver_migration_applied"]) is bool and type(d["live_db_unique_recipient"]) is bool; print("MOJPROP_LIVE_MIGRATION_PREFLIGHT="+json.dumps(d,sort_keys=True))'
-          echo 'MOJPROP_LIVE_MIGRATION_PREFLIGHT_READONLY=COMPLETE_NO_DDL_NO_DML_NO_PAYMENT'
+          echo 'MOJPROP_LIVE_MIGRATION_PREFLIGHT=BLOCKED_INTERPRETER_NOT_VERIFIED'
+          echo 'No Django import or database query is run with the unrelated Saeit-staging virtualenv. Re-enable only after the cPanel Passenger app interpreter is independently identified.' >> "$GITHUB_STEP_SUMMARY"
       - name: Remove ephemeral SSH authentication material
         if: always()
         shell: bash
