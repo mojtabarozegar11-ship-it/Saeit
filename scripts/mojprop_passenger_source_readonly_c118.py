@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Owner-only C118 source identity check, never a live-worker/runtime claim.
+"""Owner-only C118 identity check for the UAPI-discovered MojProp Passenger app root.
 
-Reads only one fixed Passenger WSGI file and five fixed source file metadata.
-No application import, SQL, HTTP, exec, subprocess, SSH, file write or PII.
-Outputs a bounded, schema-versioned public boolean/digest diagnostic.
+This checks bounded source identity only. It does not prove which code a live
+worker has loaded. No application import, SQL, HTTP, exec, subprocess, SSH,
+file write, payment, email, or customer-data access is performed.
 """
 from __future__ import annotations
 
@@ -15,10 +15,9 @@ from pathlib import Path
 import pwd
 import stat
 
-ROOT = Path("/home/zomorod2/Saeit-staging")
-WEBROOT = Path("/home/zomorod2/mojplaywin.com")
-ENTRY = WEBROOT / "passenger_wsgi.py"
-STAGE_LITERAL = "/home/zomorod2/Saeit-staging"
+APP_ROOT = Path("/home/zomorod2/Saeit-mojprop-candidate-20261122")
+ENTRY = APP_ROOT / "passenger_wsgi.py"
+APP_ROOT_LITERAL = str(APP_ROOT)
 MAX_ENTRY_BYTES = 32768
 SOURCE_FILES = (
     "core/mojprop_views.py",
@@ -30,18 +29,16 @@ SOURCE_FILES = (
 
 
 def source_code_signals(blob: bytes) -> dict:
-    """Pure parse, not evaluation; comments cannot spoof AST path literals."""
+    """Pure parse, not evaluation; comments cannot spoof path literals."""
     if type(blob) is not bytes or not 1 <= len(blob) <= MAX_ENTRY_BYTES:
         raise ValueError("bounded passenger source required")
-    # Python 3.8's parser can raise MemoryError on ~1000 nested brackets even
-    # with a 3 KiB input. Bound nesting first, before invoking compile()/AST.
     depth = 0
     for byte in blob:
-        if byte in (40, 91, 123):  # ( [ {
+        if byte in (40, 91, 123):
             depth += 1
             if depth > 128:
                 raise ValueError("passenger source nesting too deep")
-        elif byte in (41, 93, 125):  # ) ] }
+        elif byte in (41, 93, 125):
             depth = max(0, depth - 1)
     try:
         tree = ast.parse(blob.decode("utf-8"), mode="exec")
@@ -66,13 +63,12 @@ def source_code_signals(blob: bytes) -> dict:
     return {
         "entry_ast_parsed": True,
         "application_binding_declaration_found": declared,
-        "staging_path_literal_found": STAGE_LITERAL in strings,
+        "app_root_literal_found": APP_ROOT_LITERAL in strings,
         "entry_sha256": hashlib.sha256(blob).hexdigest(),
     }
 
 
 def _owned_safe_directory(path: Path) -> bool:
-    """Never follow a directory symlink or trust an attacker-writable parent."""
     try:
         info = path.lstat()
     except OSError:
@@ -110,16 +106,15 @@ def report() -> dict:
     out = {
         "schema": "mojprop.passenger.source_identity.readonly.c118.v1",
         "read_only": True,
+        "target_app_root": str(APP_ROOT),
         "owner_identity_verified": False,
-        "staging_root_safe": False,
-        "webroot_safe": False,
+        "app_root_safe": False,
         "entry_file_state": "unavailable",
         "entry_ast_parsed": False,
         "application_binding_declaration_found": False,
-        "staging_path_literal_found": False,
+        "app_root_literal_found": False,
         "entry_sha256": None,
-        "staging_sources": {p: "unavailable" for p in SOURCE_FILES},
-        "public_sources": {p: "unavailable" for p in SOURCE_FILES},
+        "app_sources": {p: "unavailable" for p in SOURCE_FILES},
         "runtime_worker_identity_proven": False,
         "full_db_app_media_restore_proven": False,
         "crm_lead_created": False,
@@ -131,22 +126,14 @@ def report() -> dict:
         if pwd.getpwuid(os.geteuid()).pw_name != "zomorod2":
             return out
         out["owner_identity_verified"] = True
-        if not (_owned_safe_directory(ROOT) and _owned_safe_directory(WEBROOT)):
+        if not _owned_safe_directory(APP_ROOT):
             return out
-        out["staging_root_safe"] = True
-        out["webroot_safe"] = True
-        out["staging_sources"] = {
-            name: _owned_safe_file(ROOT / name, root=ROOT)
+        out["app_root_safe"] = True
+        out["app_sources"] = {
+            name: _owned_safe_file(APP_ROOT / name, root=APP_ROOT)
             for name in SOURCE_FILES
         }
-        # Passenger entrypoint is in WEBROOT and imports config.wsgi from its
-        # own BASE_DIR. Inspect that exact code root separately; staging files
-        # must never be presented as the public worker source tree.
-        out["public_sources"] = {
-            name: _owned_safe_file(WEBROOT / name, root=WEBROOT)
-            for name in SOURCE_FILES
-        }
-        state = _owned_safe_file(ENTRY, root=WEBROOT)
+        state = _owned_safe_file(ENTRY, root=APP_ROOT)
         out["entry_file_state"] = state
         if state != "present":
             return out
