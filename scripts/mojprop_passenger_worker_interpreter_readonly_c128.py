@@ -88,6 +88,10 @@ def _htaccess_signals(blob: bytes | None) -> dict:
         "passenger_python_directives": [],
         "passenger_python_directive_lines": [],
         "passenger_app_root_directive_lines": [],
+        "passenger_directive_scopes": [],
+        "htaccess_block_balance_valid": False,
+        "htaccess_unclosed_block_names": [],
+        "htaccess_unmatched_closing_block_names": [],
         "passenger_app_root_matches": False,
         "passenger_enabled_on": False,
     }
@@ -97,35 +101,73 @@ def _htaccess_signals(blob: bytes | None) -> dict:
         text = blob.decode("utf-8", "strict")
     except UnicodeError:
         return result
+
+    # Track only Apache container names, never emit their arguments or raw lines.
+    stack = []
+    unmatched_closers = []
+    directives = []
     for line_number, line in enumerate(text.splitlines()[:512], start=1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
+
+        close_match = re.match(r"(?i)^</([A-Za-z][A-Za-z0-9]*)\s*>\s*(?:#.*)?$", stripped)
+        if close_match:
+            name = close_match.group(1).lower()
+            if stack and stack[-1] == name:
+                stack.pop()
+            else:
+                unmatched_closers.append(name)
+            continue
+
+        open_match = re.match(r"(?i)^<([A-Za-z][A-Za-z0-9]*)\b[^>]*>\s*(?:#.*)?$", stripped)
+        if open_match:
+            name = open_match.group(1).lower()
+            if name in {"ifmodule", "ifdefine", "directory", "directorymatch",
+                        "files", "filesmatch", "location", "locationmatch",
+                        "virtualhost", "if"}:
+                if len(stack) < 16:
+                    stack.append(name)
+            continue
+
+        scope = list(stack)
         match = re.match(r"(?i)^PassengerPython\s+([^\s#]+)", stripped)
         if match:
-            value = match.group(1).strip('"\'')
+            value = match.group(1).strip('"\\'')
             if re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", value):
                 if value not in result["passenger_python_directives"]:
                     result["passenger_python_directives"].append(value)
                 result["passenger_python_directive_lines"].append({
                     "line": line_number, "path": value,
                 })
+                directives.append({
+                    "line": line_number, "kind": "PassengerPython",
+                    "path": value, "scope": scope,
+                })
         match = re.match(r"(?i)^PassengerAppRoot\s+([^\s#]+)", stripped)
         if match:
-            root_value = match.group(1).strip('"\'')
+            root_value = match.group(1).strip('"\\'')
             if re.fullmatch(r"/home/zomorod2/[A-Za-z0-9_./+-]{1,480}", root_value):
                 result["passenger_app_root_directive_lines"].append({
                     "line": line_number, "path": root_value,
+                })
+                directives.append({
+                    "line": line_number, "kind": "PassengerAppRoot",
+                    "path": root_value, "scope": scope,
                 })
             if root_value == str(APP_ROOT):
                 result["passenger_app_root_matches"] = True
         if re.match(r"(?i)^PassengerEnabled\s+on(?:\s|$)", stripped):
             result["passenger_enabled_on"] = True
+
+    result["htaccess_block_balance_valid"] = not stack and not unmatched_closers
+    result["htaccess_unclosed_block_names"] = stack[:16]
+    result["htaccess_unmatched_closing_block_names"] = unmatched_closers[:16]
+    result["passenger_directive_scopes"] = directives[:24]
     result["passenger_python_directives"] = result["passenger_python_directives"][:6]
     result["passenger_python_directive_lines"] = result["passenger_python_directive_lines"][:12]
     result["passenger_app_root_directive_lines"] = result["passenger_app_root_directive_lines"][:12]
     return result
-
 
 def _virtualenv_candidates(euid: int) -> list:
     found = []
