@@ -27,6 +27,8 @@ on:
       - "tests/test_mojprop_passenger_package_defaults_readonly_c130.py"
       - "scripts/mojprop_passenger_rpm_file_manifest_readonly_c131.py"
       - "tests/test_mojprop_passenger_rpm_file_manifest_readonly_c131.py"
+      - "scripts/mojprop_passenger_settings_command_file_identity_readonly_c132.py"
+      - "tests/test_mojprop_passenger_settings_command_file_identity_readonly_c132.py"
 
 permissions:
   contents: read
@@ -84,6 +86,8 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_package_defaults_readonly_c130 -q
           python3 -B -m py_compile scripts/mojprop_passenger_rpm_file_manifest_readonly_c131.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_rpm_file_manifest_readonly_c131 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_settings_command_file_identity_readonly_c132.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_settings_command_file_identity_readonly_c132 -q
           echo 'MOJPROP_READONLY_DIAGNOSTIC_UNIT_CONTRACTS=PASS' >> "$GITHUB_STEP_SUMMARY"
   read_only_live_intake_source_identity:
     needs: unit_readonly_diagnostics
@@ -151,6 +155,14 @@ jobs:
           timeout 40s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 python3 -B -' < scripts/mojprop_passenger_rpm_file_manifest_readonly_c131.py \
             | python3 -c 'import json,sys; p="MOJPROP_C131_PASSENGER_RPM_FILE_MANIFEST_READONLY="; rows=[x for x in sys.stdin.read(10000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C131"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger_rpm_file_manifest.readonly.c131.v1" and d["read_only"] is True and d["owner_identity_verified"] is True; assert d["application_specific_interpreter_proven"] is False; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","deployment_authorized","cost_incurred")); assert type(d["runtime_settings_command_paths"]) is list and len(d["runtime_settings_command_paths"])<=30; print(rows[0])'
           echo 'C131_PASSENGER_RPM_FILE_MANIFEST_READONLY=COMPLETE_NOT_APP_WORKER_PROOF' >> "$GITHUB_STEP_SUMMARY"
+      - name: Inspect discovered Passenger settings command target metadata — read only, do not execute
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 35s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 python3 -B -' < scripts/mojprop_passenger_settings_command_file_identity_readonly_c132.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C132_PASSENGER_SETTINGS_COMMAND_FILE_IDENTITY_READONLY="; rows=[x for x in sys.stdin.read(8000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C132"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger_settings_command_file_identity.readonly.c132.v1" and d["read_only"] is True and d["owner_identity_verified"] is True; assert d["command_executed"] is False; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","deployment_authorized","cost_incurred")); print(rows[0])'
+          echo 'C132_PASSENGER_SETTINGS_COMMAND_FILE_IDENTITY=READONLY_NOT_EXECUTED' >> "$GITHUB_STEP_SUMMARY"
       - name: Verify MojProp deployed source identity; defer Django routes until Passenger interpreter is proven
         shell: bash
         run: |
