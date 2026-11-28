@@ -313,7 +313,12 @@ def _proc_worker_signals(euid: int) -> dict:
                      or argv["argv_mentions_passenger_wsgi"])
                         and re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", exe)):
                     candidates.add(exe[:512])
+                # PASSENGER_APP_ROOT and cwd are inherited by child processes;
+                # neither proves that this process is the Passenger application worker.
+                # Require the exact WSGI entrypoint in argv as an additional,
+                # fail-closed Passenger-specific identity signal.
                 if (env_match and cwd == str(APP_ROOT)
+                        and argv["argv_mentions_passenger_wsgi"]
                         and re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", exe)):
                     paths.add(exe[:512])
             except (OSError, ValueError, UnicodeError):
