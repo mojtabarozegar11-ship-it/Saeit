@@ -1,7 +1,7 @@
 import unittest
 
 from scripts.mojprop_domain_identity_readonly_c124 import (
-    DOMAIN, _classify_uapi_error, _safe_error_tokens, _domain_in, _find_path, _safe_home_path,
+    DOMAIN, _classify_uapi_error, _safe_error_tokens, _domain_in, _find_path, _path_candidates, _passenger_application_root, _safe_home_path,
 )
 
 
@@ -30,6 +30,40 @@ class C124DomainIdentityTests(unittest.TestCase):
                        {"documentroot", "docroot"}),
         )
 
+
+
+    def test_passenger_application_path_is_preferred_over_generic_nested_root(self):
+        record = {
+            "domain": "mojprop.top",
+            "path": "/home/zomorod2/Saeit-mojprop-candidate-20261122",
+            "metadata": {"root": "/home/zomorod2/Saeit"},
+        }
+        selected, candidates, key = _passenger_application_root(record)
+        self.assertEqual(selected, "/home/zomorod2/Saeit-mojprop-candidate-20261122")
+        self.assertEqual(key, "path")
+        self.assertEqual(
+            candidates,
+            [
+                {"key": "path", "path": "/home/zomorod2/Saeit-mojprop-candidate-20261122"},
+                {"key": "root", "path": "/home/zomorod2/Saeit"},
+            ],
+        )
+
+    def test_passenger_path_candidates_are_bounded_and_home_scoped(self):
+        record = {
+            "path": "/home/zomorod2/Saeit",
+            "app_root": "/etc/passwd",
+            "application_root": "/home/other/private",
+            "root": "/home/zomorod2/Saeit-mojprop-candidate-20261122",
+        }
+        found = _path_candidates(record, {"path", "app_root", "application_root", "root"})
+        self.assertEqual(
+            found,
+            [
+                {"key": "path", "path": "/home/zomorod2/Saeit"},
+                {"key": "root", "path": "/home/zomorod2/Saeit-mojprop-candidate-20261122"},
+            ],
+        )
 
     def test_uapi_error_classifier_returns_only_safe_categories(self):
         cases = (
