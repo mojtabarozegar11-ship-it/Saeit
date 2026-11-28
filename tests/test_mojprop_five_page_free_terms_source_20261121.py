@@ -21,12 +21,15 @@ class EnglishFreeTermsSourceParityTests(unittest.TestCase):
     def test_product_does_not_invite_unverified_invoice_or_trx_payment(self):
         content = PRODUCT.read_text(encoding="utf-8")
         self.assertIn("Get written Starter30 conditions — free", content)
-        self.assertIn("Checkout uses a valid email for the receipt and account recovery; no email code or wallet connection is required to begin.", content)
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", content)
+        self.assertIn("PAID ADMISSIONS ARE CURRENTLY CLOSED — DO NOT SEND TRX.", content)
+        self.assertIn("no new invoice is being issued", content.lower())
+        self.assertIn("2026-11-21/simulation-v2", content)
+        self.assertIn("100% of independently verified eligible simulated net profit", content)
+        self.assertIn("company-funded performance reward", content)
         self.assertIn(FREE, content)
-        self.assertIn(">Review 30 TRX checkout requirements</a>", content)
-        self.assertIn('href="/mojprop-starter30-checkout/"', content)
-        self.assertNotIn("payment admission under independent verification", content)
+        self.assertNotIn('href="/mojprop-starter30-checkout/"', content)
+        self.assertNotIn("send exactly 30 trx", content.lower())
+        self.assertNotIn("100% of every profit earned by the trader is paid", content)
 
     def test_starter30_canonical_product_has_exact_fourteen_virtual_levels(self):
         content = PRODUCT.read_text(encoding="utf-8")
