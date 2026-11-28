@@ -61,7 +61,7 @@ def inspect(command: Path = COMMAND, euid: int | None = None, runner=subprocess.
             pass
         out["parent_metadata"].append(item)
     # Query only the RPM package name; plain rpm -qf emits name-version-release.arch.
-    owner = _run(["rpm", "-qf", "--qf", "%{NAME}\\n", "--", str(command)], runner)
+    owner = _run(["rpm", "-qf", "--qf", "%{NAME}\n", "--", str(command)], runner)
     verify = _run(["rpm", "-V", PACKAGE], runner)
     out["rpm_tool_available"] = owner["available"] or verify["available"]
     if owner["available"]:
