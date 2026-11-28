@@ -161,6 +161,9 @@ def require_live_unique_invoice_recipient_schema() -> None:
                         "single-receiver mode requires a non-unique recipient column"
                     )
                 return
+    except Starter30PaidAdmissionHold:
+        # Preserve deliberate fail-closed reasons for operator diagnosis.
+        raise
     except Exception as exc:
         raise Starter30PaidAdmissionHold(
             "Starter30 payment database uniqueness cannot be verified"
