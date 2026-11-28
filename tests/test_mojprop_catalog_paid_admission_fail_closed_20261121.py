@@ -10,11 +10,12 @@ class CatalogPaidAdmissionFailClosedTest(unittest.TestCase):
     def test_starter30_no_legacy_checkout_invitation(self):
         page = PAGE.read_text("utf-8")
         self.assertEqual(page.count('id="starter-30"'), 1)
-        self.assertIn("payment admission under independent verification", page)
-        self.assertIn("Ask for written eligibility and invoice conditions — free", page)
+        self.assertIn("30 native TRX indicative only · paid admissions closed", page)
+        self.assertIn("Request written terms — free; no invoice available", page)
         self.assertIn(FREE, page)
         self.assertNotIn('href="/mojprop-starter30-checkout/"', page)
-        self.assertIn("Pay only after the secure server issues an invoice", page)
+        self.assertIn("no new invoice is being issued", page.lower())
+        self.assertIn("Do not send TRX", page)
         self.assertIn("no real broker connection", page)
 
     def test_catalog_retains_other_distinct_services(self):
