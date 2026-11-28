@@ -8,8 +8,8 @@ OWNER = "zomorod2"
 RPM_CANDIDATES = (Path("/usr/bin/rpm"), Path("/bin/rpm"))
 PACKAGES = ("ea-passenger-runtime", "ea-apache24-mod-passenger")
 MAX_OUTPUT = 262144
-PATH_RE = re.compile(r"/[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)*\\Z")
-NAME_RE = re.compile(r"(?:ea-passenger-runtime-applications-settings|passenger.*settings|applications-settings)(?:\\.[A-Za-z0-9_.+-]+)?$", re.I)
+PATH_RE = re.compile(r"/[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)*\Z")
+NAME_RE = re.compile(r"(?:ea-passenger-runtime-applications-settings|passenger.*settings|applications-settings)(?:\.[A-Za-z0-9_.+-]+)?$", re.I)
 
 def parse_owned_paths(raw: bytes) -> list[str]:
     if type(raw) is not bytes or len(raw) > MAX_OUTPUT:
