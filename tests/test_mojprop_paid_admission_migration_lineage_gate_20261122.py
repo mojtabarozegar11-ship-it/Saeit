@@ -107,7 +107,10 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
         )
         with patch("django.db.connections", {MOJPROP_DB_ALIAS: fake}), \
              override_settings(MPW_MOJPROP_SINGLE_RECEIVER_MODE=True):
-            with self.assertRaises(admission.Starter30PaidAdmissionHold):
+            with self.assertRaisesRegex(
+                admission.Starter30PaidAdmissionHold,
+                "single-receiver mode requires a non-unique recipient column",
+            ):
                 admission.require_live_unique_invoice_recipient_schema()
 
     def test_07c_single_receiver_schema_accepts_non_unique_recipient_index(self):
