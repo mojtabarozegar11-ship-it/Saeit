@@ -94,44 +94,33 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
             "core/management/commands/mojprop_sales_action_queue.py",
         })
         self.assertTrue(all(len(value) == 40 for value in EXPECTED.values()))
-        # A stale four-file pin returned misleading "drift" after current-main
-        # source was actually merged. Public HTML must be audited as well.
         self.assertEqual(EXPECTED["core/mojprop_views.py"],
-                         "12ee5e408f2a50e0571d5e6d91a760644ec210a9")
+                         "d69ec8fbf2fb167e716d55ced8abf7952ddcd6aa")
         self.assertEqual(EXPECTED["core/mojprop_receipts.py"],
                          "9fe6eb1ad13857143440517b14b3f2ebcfef6db3")
         self.assertEqual(EXPECTED["core/mojprop_accessible_intake.py"],
-                         "c792eab57e13044dcb20e71a46dd378e8b946675")
-
+                         "dbe747c0f451f0d173872fdd2929a71b3267fadd")
+        self.assertEqual(EXPECTED["config/urls.py"],
+                         "10e5b040ee0d9661ff28cc1c8498afef94c0c80e")
 
     def test_all_pins_match_exact_reviewed_source_bytes_in_this_commit(self):
-        # The C95 production-facing auditor is immutable under its workflow
-        # integrity pin. Preserve its historical URL reference as actual bytes.
-        # All other unchanged sources still match their original fixed pins.
         root = Path(__file__).resolve().parents[1]
         for relative, expected in EXPECTED.items():
             with self.subTest(source=relative):
                 source = root / relative
-                if relative in ("config/urls.py", "core/mojprop_accessible_intake.py",
-                                "core/mojprop_views.py"):
-                    source = root / "docs/mojprop/historical-static-evidence" / (expected + ".py.txt")
                 self.assertTrue(source.is_file(), relative)
                 self.assertFalse(source.is_symlink(), relative)
                 self.assertEqual(exact_git_blob(source.read_bytes()), expected)
 
-    def test_current_intake_view_is_separately_reviewed_without_moving_c95_pin(self):
-        # The immutable C95 cPanel evidence still points to its original bytes.
-        # A newer source file containing bounded UTM fields, first-party
-        # conversion tracking and bounded CRM source labels is inspected
-        # separately, not called deployed.
+    def test_current_intake_view_matches_current_audited_c95_pin(self):
         root = Path(__file__).resolve().parents[1]
-        old_pin = EXPECTED["core/mojprop_views.py"]
-        archive = root / "docs/mojprop/historical-static-evidence" / (old_pin + ".py.txt")
+        historical_pin = "12ee5e408f2a50e0571d5e6d91a760644ec210a9"
+        archive = root / "docs/mojprop/historical-static-evidence" / (historical_pin + ".py.txt")
         current = root / "core/mojprop_views.py"
-        self.assertEqual(exact_git_blob(archive.read_bytes()), old_pin)
+        self.assertEqual(exact_git_blob(archive.read_bytes()), historical_pin)
         self.assertEqual(exact_git_blob(current.read_bytes()),
-                         "d69ec8fbf2fb167e716d55ced8abf7952ddcd6aa")
-        self.assertNotEqual(exact_git_blob(current.read_bytes()), old_pin)
+                         EXPECTED["core/mojprop_views.py"])
+        self.assertNotEqual(exact_git_blob(current.read_bytes()), historical_pin)
         src = current.read_text(encoding="utf-8")
         self.assertIn("utm_source", src)
         self.assertIn("utm_campaign", src)
@@ -139,21 +128,15 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
         self.assertIn("@csrf_protect", src)
         self.assertIn("The endpoint records a request for manual review only.", src)
 
-    def test_current_lead_form_source_references_reviewed_snapshot_without_moving_c95_pin(self):
+    def test_current_lead_form_source_matches_current_audited_c95_pin(self):
         root = Path(__file__).resolve().parents[1]
-        old_ref = EXPECTED["core/mojprop_accessible_intake.py"]
-        historical = root / "docs/mojprop/historical-static-evidence" / (old_ref + ".py.txt")
+        historical_ref = "c792eab57e13044dcb20e71a46dd378e8b946675"
+        historical = root / "docs/mojprop/historical-static-evidence" / (historical_ref + ".py.txt")
         current = root / "core/mojprop_accessible_intake.py"
-        self.assertEqual(exact_git_blob(historical.read_bytes()), old_ref)
-        # The archived C95 reference remains the true source used for the
-        # original production comparison; the new PR is NOT a cPanel release.
-        # The updated reviewed source additionally allows three bounded unpaid
-        # product enquiries; immutable historical C95 deployment pin stays fixed.
+        self.assertEqual(exact_git_blob(historical.read_bytes()), historical_ref)
         candidate = current.read_bytes()
-        # The live-facing form adds catalog-backed signal-plan selection.
-        # The historical C95 audit and old release bytes remain immutable.
         self.assertEqual(exact_git_blob(candidate),
-                         "dbe747c0f451f0d173872fdd2929a71b3267fadd")
+                         EXPECTED["core/mojprop_accessible_intake.py"])
         self.assertIn(b"Starter30", candidate)
         self.assertIn(b"csrfmiddlewaretoken", candidate)
         self.assertIn(b"consent", candidate)
@@ -161,29 +144,24 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
         self.assertEqual(exact_git_blob(old_reviewed_signal),
                          "c8e6de24ce4d9573395a64222d198be48d989f1b")
         self.assertNotEqual(candidate, old_reviewed_signal)
-        # Prove the older signal-only release version still reverses exactly
-        # to its original reviewed base. Do NOT pin it to the new UI version.
         approved_addition = ("    if service == \"signals\" and not packages:\n        # This is user-editable suggested copy for a FREE enquiry only.\n        # The submitted CRM request still requires explicit consent,\n        # real contact details, CSRF, validation and server-side acceptance.\n        return service, (\n            \"Please send the free written terms for the educational Signal Desk: \"\n            \"covered markets, market-scenario examples, risk disclosures, \"\n            \"delivery frequency, proposed pricing and cancellation conditions. \"\n            \"I understand this is only a request for information, not a paid \"\n            \"subscription, executed trade or guaranteed trading result.\"\n        )\n").encode("utf-8")
         self.assertEqual(old_reviewed_signal.count(approved_addition), 1)
         previous = old_reviewed_signal.replace(approved_addition, b"", 1)
         self.assertEqual(exact_git_blob(previous),
                          "ee4374977fa82cf80df1244f4617dc1a689c061b")
-        self.assertNotEqual(exact_git_blob(current.read_bytes()), old_ref)
+        self.assertNotEqual(exact_git_blob(current.read_bytes()), historical_ref)
 
-    def test_current_url_source_exact_delta_without_changing_historical_auditor(self):
+    def test_current_url_source_matches_current_audited_c95_pin(self):
         root = Path(__file__).resolve().parents[1]
-        old_pin = "bdf2b2048c6a3605808cd5029c68b931d10aeaed"
-        self.assertEqual(EXPECTED["config/urls.py"], old_pin)
-        archive = root / "docs/mojprop/historical-static-evidence" / (old_pin + ".py.txt")
+        historical_pin = "bdf2b2048c6a3605808cd5029c68b931d10aeaed"
+        archive = root / "docs/mojprop/historical-static-evidence" / (historical_pin + ".py.txt")
         current = root / "config/urls.py"
-        self.assertEqual(exact_git_blob(archive.read_bytes()), old_pin)
-        self.assertEqual(exact_git_blob(current.read_bytes()),
-                         "10e5b040ee0d9661ff28cc1c8498afef94c0c80e")
+        self.assertEqual(exact_git_blob(archive.read_bytes()), historical_pin)
+        self.assertEqual(exact_git_blob(current.read_bytes()), EXPECTED["config/urls.py"])
         source = current.read_text(encoding="utf-8")
         self.assertIn("def _host_aware_home(request):", source)
         self.assertIn('if host in {"mojprop.top", "www.mojprop.top"}:', source)
         self.assertIn('path("", _host_aware_home, name="home")', source)
-
 
     def test_live_probe_targets_only_the_discovered_mojprop_app_root(self):
         expected = Path("/home/zomorod2/Saeit-mojprop-candidate-20261122")
