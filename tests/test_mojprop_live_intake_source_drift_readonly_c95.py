@@ -235,3 +235,65 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
                   "scripts/mojprop_live_intake_source_drift_readonly_c95.py").read_text()
         self.assertNotIn("django.setup()", source)
         self.assertIn("django_route_map_probe_skipped_until_passenger_interpreter_verified", source)
+
+
+class MojPropModuleStructureSnapshotTests(unittest.TestCase):
+    def test_reports_only_allowlisted_imports_and_ast_names(self):
+        from scripts.mojprop_live_intake_source_drift_readonly_c95 import (
+            static_module_structure_snapshot,
+        )
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "core").mkdir()
+            target = root / "core" / "mojprop_views.py"
+            target.write_text(
+                "import os\n"
+                "from django.http import JsonResponse\n"
+                "from .models import MojPropRequest\n"
+                "def mojprop_intake(request):\n    return None\n"
+                "class Receipt:\n"
+                "    def status(self):\n        return None\n"
+                "SECRET = 'never emit this literal'\n",
+                encoding="utf-8",
+            )
+            target.chmod(0o600)
+            result = static_module_structure_snapshot(root, "core/mojprop_views.py")
+            self.assertTrue(result["available"])
+            self.assertEqual(result["imports"], [".models", "django.http"])
+            self.assertEqual(result["symbols"], ["Receipt", "mojprop_intake"])
+            self.assertEqual(result["methods"], ["Receipt.status"])
+            self.assertNotIn("never emit", repr(result))
+            self.assertNotIn("SECRET", repr(result))
+            self.assertFalse(result["expected_symbols_match"])
+
+    def test_rejects_symlink_unknown_path_and_unsafe_permissions(self):
+        from scripts.mojprop_live_intake_source_drift_readonly_c95 import (
+            static_module_structure_snapshot,
+        )
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "core").mkdir()
+            outside = root / "outside.py"
+            outside.write_text("def hidden():\n    pass\n", encoding="utf-8")
+            target = root / "core" / "mojprop_views.py"
+            target.symlink_to(outside)
+            result = static_module_structure_snapshot(root, "core/mojprop_views.py")
+            self.assertFalse(result["available"])
+            self.assertEqual(result["symbols"], [])
+            self.assertFalse(static_module_structure_snapshot(root, "core/unknown.py")["available"])
+            target.unlink()
+            target.write_text("def mojprop_intake(request):\n    pass\n", encoding="utf-8")
+            target.chmod(0o606)
+            self.assertFalse(static_module_structure_snapshot(root, "core/mojprop_views.py")["available"])
+
+    def test_expected_inventory_is_fixed_to_three_drifted_sources(self):
+        from scripts.mojprop_live_intake_source_drift_readonly_c95 import (
+            EXPECTED_TOP_LEVEL_SYMBOLS,
+        )
+        self.assertEqual(set(EXPECTED_TOP_LEVEL_SYMBOLS), {
+            "config/urls.py",
+            "core/mojprop_views.py",
+            "core/mojprop_accessible_intake.py",
+        })
+        self.assertIn("mojprop_intake", EXPECTED_TOP_LEVEL_SYMBOLS["core/mojprop_views.py"])
+        self.assertIn("request_form", EXPECTED_TOP_LEVEL_SYMBOLS["core/mojprop_accessible_intake.py"])
