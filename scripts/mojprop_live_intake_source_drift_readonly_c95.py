@@ -20,13 +20,13 @@ ROOT = Path("/home/zomorod2/Saeit-mojprop-candidate-20261122")
 WEBROOT = ROOT
 APP_USER = "zomorod2"
 EXPECTED = {
-    # Candidate source hash reviewed on the Plan1 prelaunch PR head;
-    # different live source must report DRIFT until a verified release.
+    # Current audited main source hashes, independently confirmed identical on this PR branch.
+    # The separate archived historical hashes remain in regression fixtures.
     # This is source identity only, not a live Passenger release.
-    "core/mojprop_views.py": "12ee5e408f2a50e0571d5e6d91a760644ec210a9",
+    "core/mojprop_views.py": "d69ec8fbf2fb167e716d55ced8abf7952ddcd6aa",
     "core/mojprop_receipts.py": "9fe6eb1ad13857143440517b14b3f2ebcfef6db3",
-    "core/mojprop_accessible_intake.py": "c792eab57e13044dcb20e71a46dd378e8b946675",
-    "config/urls.py": "bdf2b2048c6a3605808cd5029c68b931d10aeaed",
+    "core/mojprop_accessible_intake.py": "dbe747c0f451f0d173872fdd2929a71b3267fadd",
+    "config/urls.py": "10e5b040ee0d9661ff28cc1c8498afef94c0c80e",
     "core/management/commands/mojprop_sales_action_queue.py":
         "095dcf51e005694f4cb24df1e39ce8a4f6a0cf08",
 }
