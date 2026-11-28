@@ -262,6 +262,15 @@ def report() -> dict:
         for item in out["cpanel_virtualenv_candidates"]:
             if item["executable"]:
                 paths.add(item["path"])
+                if item["resolved_path"]:
+                    paths.add(item["resolved_path"])
+        resolved_paths = set(paths)
+        for candidate in tuple(paths):
+            try:
+                resolved_paths.add(str(Path(candidate).resolve(strict=True)))
+            except OSError:
+                pass
+        paths = resolved_paths
         live = set(out["worker_executable_paths"])
         out["live_worker_interpreter_proven"] = bool(
             out["python_processes_with_passenger_app_root_env"] > 0
