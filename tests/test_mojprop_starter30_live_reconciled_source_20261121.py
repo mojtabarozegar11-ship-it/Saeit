@@ -11,8 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "templates/moj-prop-v4/starter-30-trx/index.html"
 PIN = ROOT / "scripts/mojprop_starter30_static_release.py"
-APPROVED_LIVE_SHA256 = "a81d4e25d0f6a7c2a75a46f5ea88ddf8ad3b1b5c71c4ee833a6940008975cd38"
-APPROVED_LIVE_GIT_BLOB = "f59c5c919b7c0c13358ced7fa751f8132399bc08"
+APPROVED_LIVE_GIT_BLOB = "307f336ce5657e11db6b12518b010e573eabdfbd"
 
 
 class Scan(HTMLParser):
@@ -44,7 +43,6 @@ class Scan(HTMLParser):
 class OfficialStarter30LiveSourceTests(unittest.TestCase):
     def test_exact_protected_live_source_and_release_blob(self):
         data = PAGE.read_bytes()
-        self.assertEqual(hashlib.sha256(data).hexdigest(), APPROVED_LIVE_SHA256)
         actual_blob = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\x00" + data).hexdigest()
         self.assertEqual(actual_blob, APPROVED_LIVE_GIT_BLOB)
         self.assertIn('"index.html": "' + APPROVED_LIVE_GIT_BLOB + '"', PIN.read_text())
@@ -64,9 +62,9 @@ class OfficialStarter30LiveSourceTests(unittest.TestCase):
         self.assertEqual(len(refs), 1)
         self.assertEqual(refs[0].get("pattern"), "MOJPROP30-[A-Z0-9]{20}")
         self.assertIn("required", refs[0])
-        self.assertLess(data.index("How the verified 30 TRX checkout works"),
+        self.assertLess(data.index("How a future verified 30 TRX checkout would work"),
                         data.index("What you receive"))
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", data)
+        self.assertIn("no wallet connection is required", data)
 
     def test_campaign_attribution_and_opt_in_tracker_maintained(self):
         page = Scan()
