@@ -168,7 +168,8 @@ def _proc_worker_signals(euid: int) -> dict:
         "owned_processes_scanned": 0,
         "python_processes_with_app_root_cwd": 0,
         "passenger_app_root_env_matches": 0,
-        "python_processes_with_passenger_app_root_env": 0,\n        "python_processes_with_passenger_root_env_and_app_root_cwd": 0,\n        "python_processes_with_passenger_root_env_and_app_root_cwd": 0,
+        "python_processes_with_passenger_app_root_env": 0,
+        "python_processes_with_passenger_root_env_and_app_root_cwd": 0,\n        "python_processes_with_passenger_root_env_and_app_root_cwd": 0,
         "worker_executable_paths": [],
     }
     proc = Path("/proc")
@@ -247,6 +248,7 @@ def report() -> dict:
         "python_processes_with_app_root_cwd": 0,
         "passenger_app_root_env_matches": 0,
         "python_processes_with_passenger_app_root_env": 0,
+        "python_processes_with_passenger_root_env_and_app_root_cwd": 0,
         "worker_executable_paths": [],
         "live_worker_interpreter_proven": False,
         "database_accessed": False,
