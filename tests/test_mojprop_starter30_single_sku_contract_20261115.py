@@ -27,8 +27,8 @@ class Starter30SingleSkuTests(unittest.TestCase):
 
     def test_one_educational_60_day_service_not_funded_prop_challenge(self):
         self.assertIn("The simulated challenge window is 60 days", self.contract)
-        self.assertIn("journal guidance/template", self.contract)
-        self.assertIn("deterministic risk report", self.contract)
+        self.assertIn("60-day simulated journal and exercise guide", self.contract)
+        self.assertIn("deterministic risk and rule-breach scorecard", self.contract)
         self.assertIn("30 native TRX", self.contract)
         self.assertIn("a 60-day simulated challenge", self.catalog)
         self.assertIn("bounded 60-day simulated challenge journal", self.home)
