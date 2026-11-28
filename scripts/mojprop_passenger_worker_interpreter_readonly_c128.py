@@ -86,6 +86,7 @@ def _htaccess_signals(blob: bytes | None) -> dict:
     result = {
         "htaccess_present": blob is not None,
         "passenger_python_directives": [],
+        "passenger_python_directive_lines": [],
         "passenger_app_root_matches": False,
         "passenger_enabled_on": False,
     }
@@ -95,7 +96,7 @@ def _htaccess_signals(blob: bytes | None) -> dict:
         text = blob.decode("utf-8", "strict")
     except UnicodeError:
         return result
-    for line in text.splitlines()[:512]:
+    for line_number, line in enumerate(text.splitlines()[:512], start=1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
@@ -103,15 +104,18 @@ def _htaccess_signals(blob: bytes | None) -> dict:
         if match:
             value = match.group(1).strip('"\'')
             if re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", value):
-                result["passenger_python_directives"].append(value)
+                if value not in result["passenger_python_directives"]:
+                    result["passenger_python_directives"].append(value)
+                result["passenger_python_directive_lines"].append({
+                    "line": line_number, "path": value,
+                })
         match = re.match(r"(?i)^PassengerAppRoot\s+([^\s#]+)", stripped)
         if match and match.group(1).strip('"\'') == str(APP_ROOT):
             result["passenger_app_root_matches"] = True
         if re.match(r"(?i)^PassengerEnabled\s+on(?:\s|$)", stripped):
             result["passenger_enabled_on"] = True
-    result["passenger_python_directives"] = sorted(
-        set(result["passenger_python_directives"])
-    )[:6]
+    result["passenger_python_directives"] = result["passenger_python_directives"][:6]
+    result["passenger_python_directive_lines"] = result["passenger_python_directive_lines"][:12]
     return result
 
 
@@ -239,6 +243,7 @@ def report() -> dict:
         "entrypoint_reexec_guard": False,
         "htaccess_present": False,
         "passenger_python_directives": [],
+        "passenger_python_directive_lines": [],
         "passenger_app_root_matches": False,
         "passenger_enabled_on": False,
         "cpanel_virtualenv_root_present": False,
