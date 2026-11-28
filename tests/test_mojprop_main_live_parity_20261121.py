@@ -93,12 +93,14 @@ class OfficialMojPropLiveParityTests(unittest.TestCase):
         self.assertIn("request the complete written terms free of charge", lower)
         self.assertIn("reward reserve", lower)
         self.assertIn("settlement rail", lower)
-        self.assertNotIn('href="/mojprop-starter30-checkout/"', page)
         self.assertNotIn("pay only against a unique server-issued 30 trx invoice", lower)
         # Never infer from source or GET-only evidence that finance rails are ready.
         self.assertNotIn("a new customer payment has been verified", lower)
         self.assertNotIn("checkout is open after email and payer-wallet verification", lower)
         self.assertIn("moj-prop-01", lower)
+        parsed = Scan()
+        parsed.feed(page)
+        self.assertNotIn("/mojprop-starter30-checkout/", parsed.links)
 
     def test_official_info_and_order_policy_not_misrepresented(self):
         s=PAGE.read_text(encoding="utf8")
