@@ -87,6 +87,7 @@ def _htaccess_signals(blob: bytes | None) -> dict:
         "htaccess_present": blob is not None,
         "passenger_python_directives": [],
         "passenger_python_directive_lines": [],
+        "passenger_app_root_directive_lines": [],
         "passenger_app_root_matches": False,
         "passenger_enabled_on": False,
     }
@@ -110,12 +111,19 @@ def _htaccess_signals(blob: bytes | None) -> dict:
                     "line": line_number, "path": value,
                 })
         match = re.match(r"(?i)^PassengerAppRoot\s+([^\s#]+)", stripped)
-        if match and match.group(1).strip('"\'') == str(APP_ROOT):
-            result["passenger_app_root_matches"] = True
+        if match:
+            root_value = match.group(1).strip('"\'')
+            if re.fullmatch(r"/home/zomorod2/[A-Za-z0-9_./+-]{1,480}", root_value):
+                result["passenger_app_root_directive_lines"].append({
+                    "line": line_number, "path": root_value,
+                })
+            if root_value == str(APP_ROOT):
+                result["passenger_app_root_matches"] = True
         if re.match(r"(?i)^PassengerEnabled\s+on(?:\s|$)", stripped):
             result["passenger_enabled_on"] = True
     result["passenger_python_directives"] = result["passenger_python_directives"][:6]
     result["passenger_python_directive_lines"] = result["passenger_python_directive_lines"][:12]
+    result["passenger_app_root_directive_lines"] = result["passenger_app_root_directive_lines"][:12]
     return result
 
 
