@@ -120,6 +120,17 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
             self.assertTrue(found[0]["executable"])
             self.assertEqual(Path(found[0]["resolved_path"]), binary.resolve())
 
+    def test_worker_scan_explicitly_excludes_its_own_diagnostic_pid(self):
+        source = inspect.getsource(
+            __import__(
+                "scripts.mojprop_passenger_worker_interpreter_readonly_c128",
+                fromlist=["_proc_worker_signals"],
+            )._proc_worker_signals
+        )
+        self.assertIn("diagnostic_pid = str(os.getpid())", source)
+        self.assertIn("if pid == diagnostic_pid:", source)
+        self.assertIn('"diagnostic_process_excluded": True', source)
+
     def test_process_argv_probe_returns_only_safe_identity_booleans(self):
         raw = (
             b"/usr/bin/python3\x00/home/zomorod2/Saeit-mojprop-candidate-20261122/"
