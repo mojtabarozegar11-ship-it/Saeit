@@ -83,6 +83,73 @@ def read_only_route_snapshot():
             result[label] = False
     return result
 
+def static_mojprop_route_snapshot(root):
+    """Parse only bounded URLconf AST; never import Django or execute project code."""
+    target = root / "config/urls.py"
+    try:
+        if target.is_symlink() or not target.is_file():
+            return {"available": False, "routes": []}
+        meta = target.lstat()
+        if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.geteuid()
+                or meta.st_mode & 0o022 or meta.st_size > MAX_SOURCE):
+            return {"available": False, "routes": []}
+        source = target.read_bytes()
+        if len(source) > MAX_SOURCE:
+            return {"available": False, "routes": []}
+        tree = ast.parse(source.decode("utf-8", "strict"), filename="config/urls.py")
+    except (OSError, UnicodeError, SyntaxError, ValueError, RecursionError, MemoryError):
+        return {"available": False, "routes": []}
+
+    imported = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "core.mojprop_views":
+            for alias in node.names:
+                local = alias.asname or alias.name
+                imported[local] = alias.name
+
+    routes = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        is_path = isinstance(func, ast.Name) and func.id == "path"
+        if not is_path or len(node.args) < 2:
+            continue
+        route_node = node.args[0]
+        if not isinstance(route_node, ast.Constant) or type(route_node.value) is not str:
+            continue
+        route = route_node.value
+        if not route.startswith(("moj-prop", "mojprop-starter30")):
+            continue
+        view_node = node.args[1]
+        target_name = None
+        target_module = None
+        if isinstance(view_node, ast.Name):
+            target_name = view_node.id
+            if target_name in imported:
+                target_module = "core.mojprop_views"
+                target_name = imported[target_name]
+        elif isinstance(view_node, ast.Call) and isinstance(view_node.func, ast.Attribute):
+            if isinstance(view_node.func.value, ast.Name):
+                target_name = view_node.func.value.id + "." + view_node.func.attr
+        elif isinstance(view_node, ast.Attribute) and isinstance(view_node.value, ast.Name):
+            target_name = view_node.value.id + "." + view_node.attr
+        route_name = None
+        for kw in node.keywords:
+            if kw.arg == "name" and isinstance(kw.value, ast.Constant) and type(kw.value.value) is str:
+                route_name = kw.value.value[:100]
+        routes.append({
+            "route": route[:180],
+            "target_module": target_module,
+            "target_name": (target_name or "dynamic")[:100],
+            "name": route_name,
+        })
+        if len(routes) >= 80:
+            break
+    routes.sort(key=lambda item: (item["route"], item["name"] or "", item["target_name"]))
+    return {"available": True, "routes": routes}
+
+
 def main():
     out = {
         "schema": "mojprop.intake.live_source_drift.readonly.v1",
@@ -101,6 +168,10 @@ def main():
         "customer_data_accessed": False,
         "customer_lead_created": False,
         "production_release_permitted": False,
+        "static_route_snapshot_available": False,
+        "static_route_snapshot": [],
+        "canonical_static_route_maps_to_mojprop_view": False,
+        "legacy_static_route_maps_to_mojprop_view": False,
     }
     try:
         if pwd.getpwuid(os.geteuid()).pw_name != APP_USER:
@@ -118,6 +189,15 @@ def main():
         out["source_git_blobs"] = {
             p: digest for p, (_state, digest) in observations.items()
         }
+        route_snapshot = static_mojprop_route_snapshot(ROOT)
+        out["static_route_snapshot_available"] = route_snapshot["available"]
+        out["static_route_snapshot"] = route_snapshot["routes"]
+        for item in route_snapshot["routes"]:
+            if item["target_module"] == "core.mojprop_views" and item["target_name"] == "mojprop_intake":
+                if item["route"] == "moj-prop-intake/":
+                    out["canonical_static_route_maps_to_mojprop_view"] = True
+                if item["route"] == "moj-prop/intake/":
+                    out["legacy_static_route_maps_to_mojprop_view"] = True
         wsgi = WEBROOT / "passenger_wsgi.py"
         if wsgi.is_file() and not wsgi.is_symlink():
             data = wsgi.read_bytes()[:4096]
