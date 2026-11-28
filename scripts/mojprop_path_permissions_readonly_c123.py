@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""C123: read-only ownership/mode classification for fixed MojProp path ancestors."""
+"""C123: read-only ownership/mode classification for the verified MojProp app root."""
 from __future__ import annotations
 import json, os, pwd, stat
 from pathlib import Path
 
+APP_ROOT = Path("/home/zomorod2/Saeit-mojprop-candidate-20261122")
 PATHS = {
     "home_parent": Path("/home"),
     "owner_home": Path("/home/zomorod2"),
-    "public_webroot": Path("/home/zomorod2/mojplaywin.com"),
-    "public_core": Path("/home/zomorod2/mojplaywin.com/core"),
-    "public_core_management": Path("/home/zomorod2/mojplaywin.com/core/management"),
-    "public_core_commands": Path("/home/zomorod2/mojplaywin.com/core/management/commands"),
-    "public_config": Path("/home/zomorod2/mojplaywin.com/config"),
-    "staging_root": Path("/home/zomorod2/Saeit-staging"),
-    "staging_core": Path("/home/zomorod2/Saeit-staging/core"),
-    "staging_config": Path("/home/zomorod2/Saeit-staging/config"),
+    "mojprop_app_root": APP_ROOT,
+    "mojprop_core": APP_ROOT / "core",
+    "mojprop_core_management": APP_ROOT / "core/management",
+    "mojprop_core_commands": APP_ROOT / "core/management/commands",
+    "mojprop_config": APP_ROOT / "config",
+    "mojprop_prop_firm": APP_ROOT / "prop_firm",
 }
 
 def classify(path: Path, euid: int) -> dict:
@@ -40,12 +39,13 @@ def classify(path: Path, euid: int) -> dict:
         "owner_matches_effective_user":owner,
         "group_or_world_writable":writable,
         "mode_octal":format(stat.S_IMODE(info.st_mode),"04o"),
-        "safe_for_existing_c118_policy":bool(is_dir and not symlink and owner and not writable),
+        "safe_for_c118_policy":bool(is_dir and not symlink and owner and not writable),
         "reasons":reasons,
     }
 
 def report() -> dict:
     out={"schema":"mojprop.path_permissions.readonly.c123.v1","read_only":True,
+         "target_app_root":str(APP_ROOT),
          "owner_identity_verified":False,"effective_user_is_zomorod2":False,
          "paths":{},"customer_data_accessed":False,"file_contents_read":False,
          "database_accessed":False,"files_modified":False,"payment_created":False,
