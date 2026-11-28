@@ -10,7 +10,7 @@ class MojPropCurrentOfferBannerTest(unittest.TestCase):
         text = PAGE.read_text(encoding="utf-8")
         before_plan1 = text.split('<section class="section" id="mojprop01"', 1)[0]
         self.assertIn('id="starter30-current-offer"', before_plan1)
-        self.assertIn("Starter30 — 60-day simulated challenge; listed entry fee 30 TRX", before_plan1)
+        self.assertIn("Starter30 — 60-day simulated challenge; 30 TRX indicative only.", before_plan1)
         self.assertIn('href="/moj-prop/starter-30-trx/"', before_plan1)
         self.assertIn('href="/moj-prop-intake/?format=html&amp;service=blueprint&amp;package=starter-30-trx&amp;utm_source=moj_prop&amp;utm_medium=onsite&amp;utm_campaign=starter30_lead&amp;utm_content=free_terms"', before_plan1)
 
@@ -23,11 +23,11 @@ class MojPropCurrentOfferBannerTest(unittest.TestCase):
     def test_meta_description_matches_current_offer(self):
         text = PAGE.read_text(encoding="utf-8")
         self.assertIn(
-            "Moj Prop Starter30: 60-day simulated trading, $1,000 virtual start",
+            "Moj Prop Starter30: 60-day simulated challenge; 30 TRX indicative only.",
             text,
         )
-        self.assertIn("invoice eligibility is conditional", text)
-        self.assertIn("No TRX before a unique invoice.", text)
+        self.assertIn("Paid admissions are currently closed; no new invoice is being issued.", text)
+        self.assertIn("Do not send TRX.", text)
         # MOJ-PROP-01 remains disclosed in the separate prelaunch section;
         # do not force its notice into the Starter30 metadata snippet.
         self.assertIn("MOJ-PROP-01", text)
