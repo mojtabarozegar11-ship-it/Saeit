@@ -23,6 +23,8 @@ on:
       - "tests/test_mojprop_passenger_worker_interpreter_readonly_c128.py"
       - "scripts/mojprop_passenger_runtime_settings_readonly_c129.py"
       - "tests/test_mojprop_passenger_runtime_settings_readonly_c129.py"
+      - "scripts/mojprop_passenger_package_defaults_readonly_c130.py"
+      - "tests/test_mojprop_passenger_package_defaults_readonly_c130.py"
 
 permissions:
   contents: read
@@ -76,6 +78,8 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_worker_interpreter_readonly_c128 -q
           python3 -B -m py_compile scripts/mojprop_passenger_runtime_settings_readonly_c129.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_runtime_settings_readonly_c129 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_package_defaults_readonly_c130.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_package_defaults_readonly_c130 -q
           echo 'MOJPROP_READONLY_DIAGNOSTIC_UNIT_CONTRACTS=PASS' >> "$GITHUB_STEP_SUMMARY"
   read_only_live_intake_source_identity:
     needs: unit_readonly_diagnostics
@@ -127,6 +131,14 @@ jobs:
           timeout 35s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 python3 -B -' < scripts/mojprop_passenger_runtime_settings_readonly_c129.py \
             | python3 -c 'import json,sys; p="MOJPROP_C129_PASSENGER_RUNTIME_SETTINGS_READONLY="; rows=[x for x in sys.stdin.read(8000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C129"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger.runtime_settings.readonly.c129.v1" and d["read_only"] is True and d["owner_identity_verified"] is True; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","deployment_authorized","cost_incurred")); assert d["application_specific_interpreter_proven"] is False; print(rows[0])'
           echo 'C129_DOCUMENTED_PASSENGER_SETTINGS_READONLY=COMPLETE_NOT_APP_WORKER_PROOF' >> "$GITHUB_STEP_SUMMARY"
+      - name: Inspect cPanel Passenger package and system-wide Python defaults — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 35s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 python3 -B -' < scripts/mojprop_passenger_package_defaults_readonly_c130.py \\
+            | python3 -c 'import json,sys; p="MOJPROP_C130_PASSENGER_PACKAGE_DEFAULTS_READONLY="; rows=[x for x in sys.stdin.read(8000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C130"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger_package_defaults.readonly.c130.v1" and d["read_only"] is True and d["owner_identity_verified"] is True; assert d["global_default_is_per_app_proof"] is False and d["application_specific_interpreter_proven"] is False; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","deployment_authorized","cost_incurred")); print(rows[0])'
+          echo 'C130_PASSENGER_PACKAGE_AND_GLOBAL_DEFAULTS_READONLY=COMPLETE_NOT_APP_WORKER_PROOF' >> "$GITHUB_STEP_SUMMARY"
       - name: Verify MojProp deployed source identity; defer Django routes until Passenger interpreter is proven
         shell: bash
         run: |
