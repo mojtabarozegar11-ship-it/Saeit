@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from scripts.mojprop_passenger_worker_interpreter_readonly_c128 import (
     APP_ROOT, _htaccess_signals, _static_interpreter_signals,
-    _virtualenv_candidates, report,
+    _virtualenv_candidates, _process_argv_signals, report,
 )
 
 
@@ -110,6 +110,17 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
             self.assertEqual(found[0]["path"], str(binary))
             self.assertTrue(found[0]["executable"])
             self.assertEqual(Path(found[0]["resolved_path"]), binary.resolve())
+
+    def test_process_argv_probe_returns_only_safe_identity_booleans(self):
+        raw = (
+            b"/usr/bin/python3\\x00/home/zomorod2/Saeit-mojprop-candidate-20261122/"
+            b"passenger_wsgi.py\\x00--token=NEVER-RETURN-THIS\\x00"
+        )
+        found = _process_argv_signals(raw)
+        self.assertTrue(found["argv_mentions_app_root"])
+        self.assertTrue(found["argv_mentions_passenger_wsgi"])
+        self.assertNotIn("NEVER-RETURN-THIS", repr(found))
+        self.assertNotIn(str(APP_ROOT), repr(found))
 
     def test_app_root_is_fixed_and_report_is_fail_closed(self):
         self.assertEqual(
