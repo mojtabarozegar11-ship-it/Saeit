@@ -21,6 +21,8 @@ on:
       - "tests/test_mojprop_domain_identity_readonly_c124.py"
       - "scripts/mojprop_passenger_worker_interpreter_readonly_c128.py"
       - "tests/test_mojprop_passenger_worker_interpreter_readonly_c128.py"
+      - "scripts/mojprop_passenger_runtime_settings_readonly_c129.py"
+      - "tests/test_mojprop_passenger_runtime_settings_readonly_c129.py"
 
 permissions:
   contents: read
@@ -72,6 +74,8 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_domain_identity_readonly_c124 -q
           python3 -B -m py_compile scripts/mojprop_passenger_worker_interpreter_readonly_c128.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_worker_interpreter_readonly_c128 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_runtime_settings_readonly_c129.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_runtime_settings_readonly_c129 -q
           echo 'MOJPROP_READONLY_DIAGNOSTIC_UNIT_CONTRACTS=PASS' >> "$GITHUB_STEP_SUMMARY"
   read_only_live_intake_source_identity:
     needs: unit_readonly_diagnostics
@@ -115,6 +119,14 @@ jobs:
           timeout 45s ssh -T -F "$work/config" cpanel 'python3 -B -' < scripts/mojprop_domain_identity_readonly_c124.py \
             | python3 -c 'import json,sys; p="MOJPROP_C124_DOMAIN_IDENTITY_READONLY="; rows=[x for x in sys.stdin.read(12000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C124"; d=json.loads(rows[0][len(p):]); print("C124_SANITIZED_DIAGNOSTIC="+json.dumps(d,sort_keys=True)); checks={"schema":d.get("schema")=="mojprop.domain_identity.readonly.c124.v1","read_only":d.get("read_only") is True,"owner_identity_verified":d.get("owner_identity_verified") is True,"uapi_binary_safe":d.get("uapi_binary_safe") is True,"domain_list_contains_mojprop":d.get("domain_list_contains_mojprop") is True,"passenger_applications_for_domain":d.get("passenger_applications_for_domain")==1,"domain_docroot":d.get("domain_docroot")=="/home/zomorod2/Saeit-mojprop-candidate-20261122","passenger_application_root":d.get("passenger_application_root")=="/home/zomorod2/Saeit-mojprop-candidate-20261122","passenger_application_uri":d.get("passenger_application_uri")=="/"}; checks.update({k:d.get(k) is False for k in ("files_read","database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","deployment_authorized","cost_incurred")}); failed=[k for k,v in checks.items() if not v]; assert not failed,"C124_PRECONDITION_FAILED:"+",".join(failed)'
           echo 'C124_MOJPROP_DOMAIN_AND_PASSENGER_ROOT_RECONFIRMED=READ_ONLY' >> "$GITHUB_STEP_SUMMARY"
+      - name: Read documented Passenger runtime settings without applying fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 35s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 python3 -B -' < scripts/mojprop_passenger_runtime_settings_readonly_c129.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C129_PASSENGER_RUNTIME_SETTINGS_READONLY="; rows=[x for x in sys.stdin.read(8000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C129"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger.runtime_settings.readonly.c129.v1" and d["read_only"] is True and d["owner_identity_verified"] is True; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","deployment_authorized","cost_incurred")); assert d["application_specific_interpreter_proven"] is False; print(rows[0])'
+          echo 'C129_DOCUMENTED_PASSENGER_SETTINGS_READONLY=COMPLETE_NOT_APP_WORKER_PROOF' >> "$GITHUB_STEP_SUMMARY"
       - name: Verify MojProp deployed source identity; defer Django routes until Passenger interpreter is proven
         shell: bash
         run: |
