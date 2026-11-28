@@ -37,7 +37,7 @@ class Starter30SingleSkuTests(unittest.TestCase):
         self.assertNotIn("two-page", self.catalog.lower())
         self.assertNotIn("two-page", self.detail.lower())
 
-    def test_public_catalog_exactly_one_starter30_card_with_conditional_checkout(self):
+    def test_public_catalog_exactly_one_starter30_card_with_closed_admission(self):
         marker = '<article class="card" id="starter-30">'
         self.assertEqual(self.catalog.count(marker), 1)
         starter = self.catalog.split(marker, 1)[1].split("</article>", 1)[0]
@@ -45,14 +45,17 @@ class Starter30SingleSkuTests(unittest.TestCase):
         self.assertIn("payment admission under independent verification", starter)
         self.assertIn('href="/moj-prop-intake/?format=html&amp;service=blueprint&amp;package=starter-30-trx"', starter)
         self.assertNotIn('href="/mojprop-starter30-checkout/"', starter)
-        self.assertIn("Pay only after the secure server issues an invoice", starter)
+        self.assertIn("Paid admissions are currently closed", starter)
+        self.assertIn("Do not send TRX", starter)
         self.assertNotIn("US$149", starter)
         self.assertIn("package=starter-30-trx#request", starter)
         self.assertIn("30 TRX", self.detail)
         self.assertIn("server-issued invoice", self.detail)
-        self.assertIn("Checkout uses a valid email for the receipt and account recovery; no email code or wallet connection is required to begin.", self.detail)
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", self.detail)
-        self.assertIn('href="/mojprop-starter30-checkout/"', self.detail)
+        self.assertIn("PAID ADMISSIONS ARE CURRENTLY CLOSED — DO NOT SEND TRX.", self.detail)
+        self.assertIn("2026-11-21/simulation-v2", self.detail)
+        self.assertIn("100% of independently verified eligible simulated net profit", self.detail)
+        self.assertIn("company-funded performance reward", self.detail)
+        self.assertNotIn('href="/mojprop-starter30-checkout/"', self.detail)
 
     def test_single_consent_based_crm_route_and_no_unmarked_149_dollar_quote(self):
         for page in (self.home, self.catalog, self.detail):
@@ -86,7 +89,7 @@ class Starter30SingleSkuTests(unittest.TestCase):
         self.assertEqual(self.detail.count('<script type="application/ld+json">'), 1)
         self.assertIn('<script defer src="/mpw-measure/tracker.js"></script>', self.detail)
         self.assertIn('<script defer src="/moj-prop/starter-30-trx/checkout-attribution.js"></script>', self.detail)
-        self.assertIn("Payment must use only the secure checkout", self.detail)
+        self.assertIn("Any future payment, if admissions are lawfully reopened, must use only a secure server-issued invoice", self.detail)
         self.assertEqual(lower.count("<form"), 1)
         self.assertIn('<form action="/mojprop-starter30-status/" method="get"', self.detail)
         self.assertNotIn('method="post"', lower)
