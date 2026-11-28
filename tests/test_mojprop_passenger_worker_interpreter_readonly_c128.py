@@ -131,6 +131,17 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
         self.assertIn("if pid == diagnostic_pid:", source)
         self.assertIn('"diagnostic_process_excluded": True', source)
 
+    def test_worker_interpreter_proof_requires_passenger_wsgi_identity(self):
+        source = inspect.getsource(
+            __import__(
+                "scripts.mojprop_passenger_worker_interpreter_readonly_c128",
+                fromlist=["_proc_worker_signals"],
+            )._proc_worker_signals
+        )
+        self.assertIn('env_match and cwd == str(APP_ROOT)', source)
+        self.assertIn('argv["argv_mentions_passenger_wsgi"]', source)
+        self.assertIn("PASSENGER_APP_ROOT and cwd are inherited", source)
+
     def test_process_argv_probe_returns_only_safe_identity_booleans(self):
         raw = (
             b"/usr/bin/python3\x00/home/zomorod2/Saeit-mojprop-candidate-20261122/"
