@@ -13,6 +13,7 @@ on:
       - "tests/test_mojprop_owner_local_archive_readonly_c120.py"
       - "scripts/mojprop_starter30_public_presence_readonly_c122.py"
       - "tests/test_mojprop_starter30_public_presence_readonly_c122.py"
+      - "scripts/mojprop_top_passenger_domain_readonly_c136.py"
 
 permissions:
   contents: read
@@ -167,6 +168,13 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/mojprop-source-c95"
           timeout 60s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' < scripts/mpw_db_backup_scope_readonly_20261119.py
+      - name: Identify standalone MojProp domain roots and Passenger files — owner-only read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 45s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' < scripts/mojprop_top_passenger_domain_readonly_c136.py | python3 -c 'import json,sys; p="MOJPROP_C136_DOMAIN_READONLY="; rows=[x for x in sys.stdin.read(6000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_SANITIZED_C136"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.top.passenger_domain_identity.readonly.c136.v1" and d["read_only"] is True and d["customer_data_accessed"] is False and d["database_accessed"] is False and d["payment_created"] is False and d["email_sent"] is False and d["files_modified"] is False and d["deployment_authorized"] is False; assert isinstance(d["candidate_roots"],list) and len(d["candidate_roots"])==4; print(rows[0])'
+          echo 'MOJPROP_TOP_PASSENGER_DOMAIN_IDENTITY=C136_READONLY_COMPLETE_NOT_RUNTIME_OR_MAPPING_PROOF' >> "$GITHUB_STEP_SUMMARY"
       - name: Remove ephemeral SSH authentication material
         if: always()
         shell: bash
