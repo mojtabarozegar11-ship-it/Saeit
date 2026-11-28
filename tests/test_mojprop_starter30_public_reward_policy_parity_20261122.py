@@ -47,9 +47,9 @@ class Starter30PublicOwnerPolicyParityTests(unittest.TestCase):
         import hashlib
         raw = STATIC_PAGE.read_bytes()
         blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-        self.assertEqual(blob, "7f49075e7b48dce6a67997ef5d01db616f869ce4")
+        self.assertEqual(blob, "f59c5c919b7c0c13358ced7fa751f8132399bc08")
         self.assertNotIn('id="profit-reward-schedule"', self.page)
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", self.page.lower())
+        self.assertIn("no wallet connection is required", self.page.lower())\n        self.assertIn("paid admissions are currently closed", self.page.lower())\n        self.assertNotIn("/mojprop-starter30-checkout/", self.page)
 
     def test_04_guide_discloses_policy_not_actual_paid_reward(self):
         t = self.guide.lower()
