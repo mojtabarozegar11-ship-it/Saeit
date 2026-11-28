@@ -64,7 +64,7 @@ def _static_interpreter_signals(blob: bytes) -> dict:
                 value = getattr(node, "value", None)
                 if isinstance(value, ast.Constant) and type(value.value) is str:
                     raw = value.value
-                    if raw.startswith("/") and len(raw) <= 512 and "\x00" not in raw:
+                    if re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", raw):
                         paths.add(raw)
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
@@ -102,7 +102,7 @@ def _htaccess_signals(blob: bytes | None) -> dict:
         match = re.match(r"(?i)^PassengerPython\s+([^\s#]+)", stripped)
         if match:
             value = match.group(1).strip('"\'')
-            if value.startswith("/") and len(value) <= 512:
+            if re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", value):
                 result["passenger_python_directives"].append(value)
         match = re.match(r"(?i)^PassengerAppRoot\s+([^\s#]+)", stripped)
         if match and match.group(1).strip('"\'') == str(APP_ROOT):
@@ -215,7 +215,7 @@ def _proc_worker_signals(euid: int) -> dict:
                         out["python_processes_with_passenger_app_root_env"] += 1
                         if cwd == str(APP_ROOT):
                             out["python_processes_with_passenger_root_env_and_app_root_cwd"] += 1
-                        if cwd == str(APP_ROOT) and exe.startswith("/"):
+                        if (cwd == str(APP_ROOT)\n                                and re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", exe)):
                             paths.add(exe[:512])
             except (OSError, ValueError, UnicodeError):
                 continue
