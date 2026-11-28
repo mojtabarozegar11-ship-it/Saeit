@@ -191,3 +191,9 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
         self.assertEqual(WEBROOT, expected)
         self.assertNotIn("Saeit-staging", str(ROOT))
         self.assertNotIn("mojplaywin.com", str(WEBROOT))
+
+    def test_live_scan_does_not_import_django_from_unverified_staging_interpreter(self):
+        source = (Path(__file__).resolve().parents[1] /
+                  "scripts/mojprop_live_intake_source_drift_readonly_c95.py").read_text()
+        self.assertNotIn("django.setup()", source)
+        self.assertIn("django_route_map_probe_skipped_until_passenger_interpreter_verified", source)
