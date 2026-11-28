@@ -144,7 +144,7 @@ def _matching_passenger_applications(value):
             (item for key, item in record.items()
              if str(key).lower() in {"python_version", "pythonversion", "runtime_version"}
              and type(item) is str
-             and re.fullmatch(r"3\\.\\d{1,2}", item)),
+             and re.fullmatch(r"3\.\d{1,2}", item)),
             None,
         )
         app_type = next(
