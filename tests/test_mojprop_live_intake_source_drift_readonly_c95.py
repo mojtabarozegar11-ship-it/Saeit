@@ -46,7 +46,7 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
             root = Path(d)
             target = root / "core" / "mojprop_views.py"
             target.parent.mkdir()
-            original = b"reviewed source\\n"
+            original = b"reviewed source\n"
             target.write_bytes(original)
             target.chmod(0o600)
             state, digest = safe_source_identity(
@@ -54,12 +54,12 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
             )
             self.assertEqual(state, "matches")
             self.assertEqual(digest, exact_git_blob(original))
-            target.write_bytes(b"other source\\n")
+            target.write_bytes(b"other source\n")
             state, digest = safe_source_identity(
                 root, "core/mojprop_views.py", exact_git_blob(original)
             )
             self.assertEqual(state, "drifted")
-            self.assertEqual(digest, exact_git_blob(b"other source\\n"))
+            self.assertEqual(digest, exact_git_blob(b"other source\n"))
             self.assertNotIn(b"other source", repr((state, digest)).encode())
 
     def test_missing_source_is_explicitly_missing_not_implicitly_matching(self):
@@ -197,13 +197,13 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
             (root / "config").mkdir()
             urlconf = root / "config" / "urls.py"
             urlconf.write_text(
-                "from django.urls import path\\n"
-                "from core.mojprop_views import mojprop_intake\\n"
-                "urlpatterns = [\\n"
-                " path('moj-prop-intake/', mojprop_intake, name='canonical'),\\n"
-                " path('moj-prop/intake/', mojprop_intake, name='legacy'),\\n"
-                " path('unrelated/', other_view, name='other'),\\n"
-                "]\\n",
+                "from django.urls import path\n"
+                "from core.mojprop_views import mojprop_intake\n"
+                "urlpatterns = [\n"
+                " path('moj-prop-intake/', mojprop_intake, name='canonical'),\n"
+                " path('moj-prop/intake/', mojprop_intake, name='legacy'),\n"
+                " path('unrelated/', other_view, name='other'),\n"
+                "]\n",
                 encoding="utf-8",
             )
             urlconf.chmod(0o600)
@@ -224,7 +224,7 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
             root = Path(d)
             (root / "config").mkdir()
             outside = root / "outside.py"
-            outside.write_text("urlpatterns = []\\n", encoding="utf-8")
+            outside.write_text("urlpatterns = []\n", encoding="utf-8")
             (root / "config" / "urls.py").symlink_to(outside)
             result = static_mojprop_route_snapshot(root)
             self.assertFalse(result["available"])
