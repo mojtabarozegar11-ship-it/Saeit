@@ -67,10 +67,10 @@ class Starter30PublicOfferTests(unittest.TestCase):
 
     def test_current_exact_price_and_invoice_boundary(self):
         page = PUBLIC.read_text("utf-8")
-        for required in ("30 TRX", "one-time simulated access",
+        for required in ("30 TRX", "indicative entry fee · admissions closed",
                          'href="/moj-prop-intake/?format=html&amp;service=blueprint&amp;package=starter-30-trx&amp;utm_source=moj_prop&amp;utm_medium=onsite&amp;utm_campaign=starter30_lead&amp;utm_content=free_terms"',
-                         "server-issued invoice",
-                         "connecting a wallet or declaring a sending address is optional."):
+                         "server-issued invoice", "PAID ADMISSIONS ARE CURRENTLY CLOSED",
+                         "DO NOT SEND TRX", "no new invoice is being issued"):
             self.assertIn(required, page)
         self.assertEqual(page.lower().count("<form"), 1)
         self.assertIn('<form action="/mojprop-starter30-status/" method="get"', page)
@@ -80,11 +80,23 @@ class Starter30PublicOfferTests(unittest.TestCase):
     def test_current_simulation_and_reward_disclosure(self):
         page = PUBLIC.read_text("utf-8")
         for required in ("No real funded account or customer capital is involved",
-                         "$1,000", "60 days", "100%", "after verification",
-                         "does not guarantee that the trader will generate profit or pass",
+                         "$1,000", "60 days", "100%",
+                         "2026-11-21/simulation-v2",
+                         "company-funded performance reward",
+                         "14 qualifying activity days", "USD 10",
+                         "reward reserve", "no pass, profit or payout is guaranteed",
                          "no real brokerage account or live trade execution",
                          "index,follow"):
             self.assertIn(required, page)
+
+
+    def test_current_paid_admission_is_visibly_closed_and_checkout_link_is_absent(self):
+        page = PUBLIC.read_text("utf-8")
+        self.assertIn("PAID ADMISSIONS ARE CURRENTLY CLOSED — DO NOT SEND TRX.", page)
+        self.assertIn("no new invoice is being issued", page.lower())
+        self.assertIn("company-funded reward policy", page.lower())
+        self.assertNotIn('href="/mojprop-starter30-checkout/"', page)
+        self.assertNotIn("Payment is available only through the server-issued invoice", page)
 
     def test_current_manual_inquiry_remains_distinct_from_checkout(self):
         page = PUBLIC.read_text("utf-8")
