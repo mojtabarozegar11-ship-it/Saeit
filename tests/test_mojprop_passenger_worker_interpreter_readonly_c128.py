@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.mojprop_passenger_worker_interpreter_readonly_c128 import (
-    APP_ROOT, _htaccess_signals, _static_interpreter_signals,
+    APP_ROOT, VENV_ROOTS, _htaccess_signals, _static_interpreter_signals,
     _virtualenv_candidates, _process_argv_signals, report,
 )
 
@@ -93,6 +93,15 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
         ])
         self.assertNotIn("SECRET_TOKEN", repr(found))
         self.assertNotIn("should-never-be-returned", repr(found))
+
+    def test_all_live_passenger_virtualenv_roots_are_in_probe_allowlist(self):
+        expected = {
+            "/home/zomorod2/virtualenv/Saeit-staging",
+            "/home/zomorod2/virtualenv/Saeit-mojprop-runtime-20261127",
+            "/home/zomorod2/virtualenv/Saeit-mojprop-live-20261127",
+            "/home/zomorod2/virtualenv/Saeit",
+        }
+        self.assertTrue(expected.issubset({str(path) for path in VENV_ROOTS}))
 
     def test_cpanel_virtualenv_probe_discovers_only_bounded_python_roots(self):
         with tempfile.TemporaryDirectory() as temporary:
