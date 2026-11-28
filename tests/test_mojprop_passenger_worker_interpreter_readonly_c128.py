@@ -60,6 +60,7 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
         source = (
             b"PassengerAppRoot /home/zomorod2/Saeit-mojprop-candidate-20261122\n"
             b"PassengerPython /home/zomorod2/virtualenv/app/3.10/bin/python\n"
+            b"PassengerAppRoot /home/zomorod2/other-app\n"
             b"PassengerPython /home/zomorod2/virtualenv/app/3.11/bin/python\n"
             b"PassengerEnabled on\n"
             b"SetEnv SECRET_TOKEN should-never-be-returned\n"
@@ -73,7 +74,11 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
         ])
         self.assertEqual(found["passenger_python_directive_lines"], [
             {"line": 2, "path": "/home/zomorod2/virtualenv/app/3.10/bin/python"},
-            {"line": 3, "path": "/home/zomorod2/virtualenv/app/3.11/bin/python"},
+            {"line": 4, "path": "/home/zomorod2/virtualenv/app/3.11/bin/python"},
+        ])
+        self.assertEqual(found["passenger_app_root_directive_lines"], [
+            {"line": 1, "path": "/home/zomorod2/Saeit-mojprop-candidate-20261122"},
+            {"line": 3, "path": "/home/zomorod2/other-app"},
         ])
         self.assertNotIn("SECRET_TOKEN", repr(found))
 
