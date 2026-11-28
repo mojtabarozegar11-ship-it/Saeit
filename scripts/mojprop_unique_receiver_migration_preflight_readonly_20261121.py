@@ -220,12 +220,12 @@ def audit(*, backup_manifest: str | None = None) -> dict:
 
     # The cPanel workflow streams this file over SSH (stdin), so Python's
     # current directory is the account home, not the Django project root.
-    # Pin the reviewed staging application explicitly before importing Django.
+    # Pin the UAPI-discovered MojProp application root before importing Django.
     app_root = Path("/home/zomorod2/Saeit-mojprop-candidate-20261122")
     if pwd.getpwuid(os.geteuid()).pw_name != "zomorod2":
         raise PermissionError("MOJPROP_OWNER_ACCOUNT_MISMATCH")
     if app_root.is_symlink() or not app_root.is_dir():
-        raise RuntimeError("MOJPROP_STAGING_ROOT_UNAVAILABLE")
+        raise RuntimeError("MOJPROP_APP_ROOT_UNAVAILABLE")
     os.chdir(app_root)
     sys.path.insert(0, str(app_root))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
