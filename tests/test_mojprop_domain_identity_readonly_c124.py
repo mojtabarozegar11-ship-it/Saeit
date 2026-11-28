@@ -1,7 +1,13 @@
 import unittest
 
 from scripts.mojprop_domain_identity_readonly_c124 import (
-    DOMAIN, _classify_uapi_error, _safe_error_tokens, _domain_in, _find_path, _safe_home_path,
+    DOMAIN,
+    _classify_uapi_error,
+    _safe_error_tokens,
+    _domain_in,
+    _find_path,
+    _matching_passenger_applications,
+    _safe_home_path,
 )
 
 
@@ -30,6 +36,97 @@ class C124DomainIdentityTests(unittest.TestCase):
                        {"documentroot", "docroot"}),
         )
 
+    def test_passenger_selection_matches_nested_record_domain_not_first_path(self):
+        payload = {
+            "app_one": {
+                "domain": "living.example",
+                "name": "LivingCities",
+                "path": "/home/zomorod2/.lc-isolated-stage",
+                "base_uri": "/api/living-cities",
+                "enabled": 1,
+            },
+            "app_two": {
+                "domain": "mojprop.top",
+                "name": "MojProp",
+                "path": "/home/zomorod2/Saeit-mojprop-candidate-20261122",
+                "base_uri": "/",
+                "enabled": 1,
+                "startup_file": "passenger_wsgi.py",
+                "python_version": "3.11",
+                "app_type": "python",
+            },
+            "app_three": {
+                "domain": "mojplaywin.com",
+                "name": "MojPlayWin",
+                "path": "/home/zomorod2/Saeit",
+                "base_uri": "/",
+                "enabled": 1,
+            },
+        }
+        matches = _matching_passenger_applications(payload)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["name"], "MojProp")
+        self.assertEqual(
+            matches[0]["root"],
+            "/home/zomorod2/Saeit-mojprop-candidate-20261122",
+        )
+        self.assertEqual(matches[0]["root_key"], "path")
+        self.assertEqual(matches[0]["uri"], "/")
+        self.assertEqual(matches[0]["startup_file"], "passenger_wsgi.py")
+        self.assertEqual(matches[0]["python_version"], "3.11")
+        self.assertEqual(matches[0]["app_type"], "python")
+        self.assertEqual(matches[0]["enabled"], 1)
+
+    def test_nested_mojprop_string_does_not_make_parent_or_sibling_a_match(self):
+        payload = {
+            "description": {"text": "metadata mentions mojprop.top"},
+            "applications": [
+                {
+                    "name": "Other",
+                    "domain": "other.example",
+                    "path": "/home/zomorod2/Saeit",
+                    "metadata": {"note": "mojprop.top is referenced here"},
+                },
+                {
+                    "name": "MojProp",
+                    "domain": "MOJPROP.TOP.",
+                    "path": "/home/zomorod2/Saeit-mojprop-candidate-20261122",
+                    "base_uri": "/",
+                },
+            ],
+        }
+        matches = _matching_passenger_applications(payload)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["name"], "MojProp")
+
+    def test_no_matching_passenger_domain_returns_no_application(self):
+        payload = {
+            "applications": [
+                {"domain": "mojplaywin.com", "path": "/home/zomorod2/Saeit"},
+                {"domain": "example.com", "path": "/home/zomorod2/other"},
+            ]
+        }
+        self.assertEqual(_matching_passenger_applications(payload), [])
+
+    def test_missing_or_unsafe_path_is_not_promoted_to_a_valid_binding(self):
+        payload = {
+            "applications": [
+                {"domain": "mojprop.top", "path": "/etc/passwd", "base_uri": "/"},
+            ]
+        }
+        matches = _matching_passenger_applications(payload)
+        self.assertEqual(len(matches), 1)
+        self.assertIsNone(matches[0]["root"])
+
+    def test_duplicate_identical_domain_records_are_deduplicated(self):
+        app = {
+            "domain": "mojprop.top",
+            "name": "MojProp",
+            "path": "/home/zomorod2/Saeit-mojprop-candidate-20261122",
+            "base_uri": "/",
+        }
+        matches = _matching_passenger_applications({"one": app, "duplicate": dict(app)})
+        self.assertEqual(len(matches), 1)
 
     def test_uapi_error_classifier_returns_only_safe_categories(self):
         cases = (

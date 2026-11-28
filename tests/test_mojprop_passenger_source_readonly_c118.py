@@ -1,42 +1,41 @@
 """C118 Passenger owner-only source identity: pure, bounded, no host contact."""
 import ast
 import hashlib
-import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
 
 from scripts.mojprop_passenger_source_readonly_c118 import (
-    MAX_ENTRY_BYTES, STAGE_LITERAL, SOURCE_FILES,
+    APP_ROOT, APP_ROOT_LITERAL, MAX_ENTRY_BYTES, SOURCE_FILES,
     _owned_safe_file, source_code_signals,
 )
 
 
 class PassengerIdentityC118Tests(unittest.TestCase):
-    def test_real_staging_literal_and_application_binding_signals(self):
+    def test_verified_app_root_literal_and_application_binding_signals(self):
         body = (
             "import sys\n"
-            "sys.path.insert(0, '/home/zomorod2/Saeit-staging')\n"
+            "sys.path.insert(0, '/home/zomorod2/Saeit-mojprop-candidate-20261122')\n"
             "from config.wsgi import application\n"
         ).encode()
         r = source_code_signals(body)
         self.assertTrue(r["entry_ast_parsed"])
         self.assertTrue(r["application_binding_declaration_found"])
-        self.assertTrue(r["staging_path_literal_found"])
+        self.assertTrue(r["app_root_literal_found"])
         self.assertEqual(r["entry_sha256"], hashlib.sha256(body).hexdigest())
 
-    def test_comment_text_does_not_spoof_staging_literal(self):
-        body = b"# /home/zomorod2/Saeit-staging\napplication = None\n"
+    def test_comment_text_does_not_spoof_app_root_literal(self):
+        body = b"# /home/zomorod2/Saeit-mojprop-candidate-20261122\napplication = None\n"
         r = source_code_signals(body)
-        self.assertFalse(r["staging_path_literal_found"])
+        self.assertFalse(r["app_root_literal_found"])
         self.assertTrue(r["application_binding_declaration_found"])
 
-    def test_quoted_user_supplied_text_is_not_a_runtime_worker_proof(self):
-        body = ("description = '/home/zomorod2/Saeit-staging'\n"
+    def test_quoted_text_is_not_a_runtime_worker_proof(self):
+        body = ("description = '/home/zomorod2/Saeit-mojprop-candidate-20261122'\n"
                 "other_name = 5\n").encode()
         r = source_code_signals(body)
-        self.assertTrue(r["staging_path_literal_found"])
+        self.assertTrue(r["app_root_literal_found"])
         self.assertFalse(r["application_binding_declaration_found"])
         self.assertNotIn("runtime_worker_identity_proven", r)
 
@@ -118,7 +117,7 @@ class PassengerIdentityC118Tests(unittest.TestCase):
             foreign.write_text("dont read")
             self.assertEqual(_owned_safe_file(foreign, root=root), "unsafe")
 
-    def test_fixed_five_source_names_and_no_payments_or_upload_calls(self):
+    def test_fixed_source_names_and_no_payment_or_upload_calls(self):
         self.assertEqual(len(SOURCE_FILES), 5)
         self.assertEqual(set(SOURCE_FILES), {
             "core/mojprop_views.py",
@@ -138,11 +137,6 @@ class PassengerIdentityC118Tests(unittest.TestCase):
         for banned in ("django", "subprocess", "requests", "socket", "urllib",
                        "sqlite3", "pymysql", "shutil"):
             self.assertNotIn(banned, imports)
-        self.assertIn("runtime_worker_identity_proven\": False", file.read_text())
-
-    def test_report_distinguishes_public_worker_tree_from_staging_tree(self):
-        file = Path(__file__).resolve().parents[1] / "scripts/mojprop_passenger_source_readonly_c118.py"
-        source = file.read_text()
-        self.assertIn('"public_sources": {p: "unavailable" for p in SOURCE_FILES}', source)
-        self.assertIn('_owned_safe_file(WEBROOT / name, root=WEBROOT)', source)
-        self.assertIn('_owned_safe_file(ROOT / name, root=ROOT)', source)
+        self.assertIn('"runtime_worker_identity_proven": False', file.read_text())
+        self.assertEqual(APP_ROOT, Path("/home/zomorod2/Saeit-mojprop-candidate-20261122"))
+        self.assertTrue(APP_ROOT_LITERAL.endswith("Saeit-mojprop-candidate-20261122"))
