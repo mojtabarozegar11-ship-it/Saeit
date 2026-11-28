@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 from scripts.mojprop_live_intake_source_drift_readonly_c95 import (
-    EXPECTED, MAX_SOURCE, ROOT, WEBROOT, exact_git_blob, safe_source_state
+    EXPECTED, MAX_SOURCE, ROOT, WEBROOT, exact_git_blob, safe_source_identity, safe_source_state
 )
 
 
@@ -40,6 +40,27 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
             self.assertEqual(safe_source_state(root, "core/mojprop_views.py", ref), "matches")
             target.write_bytes(b"unreviewed changes\n")
             self.assertEqual(safe_source_state(root, "core/mojprop_views.py", ref), "drifted")
+
+    def test_live_source_identity_returns_only_git_blob_hash_and_state(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            target = root / "core" / "mojprop_views.py"
+            target.parent.mkdir()
+            original = b"reviewed source\\n"
+            target.write_bytes(original)
+            target.chmod(0o600)
+            state, digest = safe_source_identity(
+                root, "core/mojprop_views.py", exact_git_blob(original)
+            )
+            self.assertEqual(state, "matches")
+            self.assertEqual(digest, exact_git_blob(original))
+            target.write_bytes(b"other source\\n")
+            state, digest = safe_source_identity(
+                root, "core/mojprop_views.py", exact_git_blob(original)
+            )
+            self.assertEqual(state, "drifted")
+            self.assertEqual(digest, exact_git_blob(b"other source\\n"))
+            self.assertNotIn(b"other source", repr((state, digest)).encode())
 
     def test_missing_source_is_explicitly_missing_not_implicitly_matching(self):
         with tempfile.TemporaryDirectory() as d:
