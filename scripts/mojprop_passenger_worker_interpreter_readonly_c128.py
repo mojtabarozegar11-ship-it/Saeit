@@ -133,7 +133,7 @@ def _htaccess_signals(blob: bytes | None) -> dict:
         scope = list(stack)
         match = re.match(r"(?i)^PassengerPython\s+([^\s#]+)", stripped)
         if match:
-            value = match.group(1).strip('"\\'')
+            value = match.group(1).strip("\"'")
             if re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", value):
                 if value not in result["passenger_python_directives"]:
                     result["passenger_python_directives"].append(value)
@@ -146,7 +146,7 @@ def _htaccess_signals(blob: bytes | None) -> dict:
                 })
         match = re.match(r"(?i)^PassengerAppRoot\s+([^\s#]+)", stripped)
         if match:
-            root_value = match.group(1).strip('"\\'')
+            value = match.group(1).strip("\"'")
             if re.fullmatch(r"/home/zomorod2/[A-Za-z0-9_./+-]{1,480}", root_value):
                 result["passenger_app_root_directive_lines"].append({
                     "line": line_number, "path": root_value,
