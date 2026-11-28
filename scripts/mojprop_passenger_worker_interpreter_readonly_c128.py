@@ -18,7 +18,7 @@ import stat
 
 ACCOUNT = "zomorod2"
 APP_ROOT = Path("/home/zomorod2/Saeit-mojprop-candidate-20261122")
-VENV_ROOT = Path("/home/zomorod2/virtualenv") / APP_ROOT.name
+VENV_ROOTS = (\n    Path("/home/zomorod2/virtualenv") / APP_ROOT.name,\n    Path("/home/zomorod2/virtualenv/Saeit"),\n    Path("/home/zomorod2/virtualenv/repositories/Saeit"),\n)
 MAX_WSGI_BYTES = 32768
 MAX_PROC_ENTRIES = 4096
 MAX_ENV_BYTES = 262144
@@ -214,7 +214,7 @@ def report() -> dict:
         "passenger_python_directives": [],
         "passenger_app_root_matches": False,
         "passenger_enabled_on": False,
-        "cpanel_virtualenv_root_present": False,
+        "cpanel_virtualenv_root_present": False,\n        "cpanel_virtualenv_roots_present": [],
         "cpanel_virtualenv_candidates": [],
         "proc_scan_completed": False,
         "owned_processes_scanned": 0,
@@ -247,14 +247,17 @@ def report() -> dict:
             out.update(_static_interpreter_signals(entry))
         htaccess = _safe_owned_file(APP_ROOT / ".htaccess", os.geteuid(), 65536)
         out.update(_htaccess_signals(htaccess))
-        try:
-            vstat = VENV_ROOT.lstat()
-            out["cpanel_virtualenv_root_present"] = (
-                stat.S_ISDIR(vstat.st_mode) and vstat.st_uid == os.geteuid()
-                and not vstat.st_mode & 0o022
-            )
-        except OSError:
-            pass
+        present_roots = []
+        for root in VENV_ROOTS:
+            try:
+                vstat = root.lstat()
+                if (stat.S_ISDIR(vstat.st_mode) and vstat.st_uid == os.geteuid()
+                        and not vstat.st_mode & 0o022):
+                    present_roots.append(str(root))
+            except OSError:
+                continue
+        out["cpanel_virtualenv_roots_present"] = present_roots
+        out["cpanel_virtualenv_root_present"] = bool(present_roots)
         out["cpanel_virtualenv_candidates"] = _virtualenv_candidates(os.geteuid())
         out.update(_proc_worker_signals(os.geteuid()))
         paths = set(out["interpreter_literals"])
