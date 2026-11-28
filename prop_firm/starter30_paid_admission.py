@@ -189,6 +189,8 @@ _REQUIRED_ISOLATED_MIGRATIONS = frozenset((
     "0004_simulation_payout_commitment",
     "0005_optional_payer_wallet",
     "0006_unique_invoice_receivers",
+    "0007_alter_propsimulationaccount_policy_version",
+    "0008_simulation_stage_transition",
     "0009_single_owner_receiver",
 ))
 
