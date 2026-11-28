@@ -221,7 +221,7 @@ def audit(*, backup_manifest: str | None = None) -> dict:
     # The cPanel workflow streams this file over SSH (stdin), so Python's
     # current directory is the account home, not the Django project root.
     # Pin the reviewed staging application explicitly before importing Django.
-    app_root = Path("/home/zomorod2/Saeit-staging")
+    app_root = Path("/home/zomorod2/Saeit-mojprop-candidate-20261122")
     if pwd.getpwuid(os.geteuid()).pw_name != "zomorod2":
         raise PermissionError("MOJPROP_OWNER_ACCOUNT_MISMATCH")
     if app_root.is_symlink() or not app_root.is_dir():
@@ -264,7 +264,7 @@ def audit(*, backup_manifest: str | None = None) -> dict:
             "runtime_models_module_present": False,
             "runtime_package_loaded": _APP in sys.modules,
             "runtime_blocker": "prop_firm_not_registered_in_effective_django_settings",
-            "blockers": ["effective_staging_django_registry_does_not_register_prop_firm"],
+            "blockers": ["effective_mojprop_django_registry_does_not_register_prop_firm"],
             "never_automatically_apply_migrations": True,
         }
 
@@ -298,7 +298,7 @@ def audit(*, backup_manifest: str | None = None) -> dict:
             "runtime_package_loaded": _APP in sys.modules,
             "runtime_blocker": "prop_firm_model_import_failed",
             "missing_module_class": safe_missing,
-            "blockers": ["effective_staging_model_module_unavailable"],
+            "blockers": ["effective_mojprop_model_module_unavailable"],
             "never_automatically_apply_migrations": True,
         }
 
