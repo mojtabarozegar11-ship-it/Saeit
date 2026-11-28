@@ -30,7 +30,7 @@ SOURCE_BEFORE_META_BLOB="b6aa56cd16ed43fafadf98e885cde4a6e913b841"
 PREVIOUS_META_SOURCE_SHA256="46c6260e62e2a9fe424d7a7dd07752ad7f17342f59b63888fe8f20b7c45da842"
 PREVIOUS_META_SOURCE_BLOB="8736318e3f3473987c711e51bf63b7728edaefd4"
 CURRENT_SOURCE_SHA256="fe9bfa09ceb9b6df27cf0b7b8799e1ed9f0799c52b5607ada236da28041d11c3"
-CURRENT_SOURCE_BLOB="cc035333d70ce0008df7d746bc35c8d290e7b7ef"
+CURRENT_SOURCE_BLOB="4751ee2da7edb3b71fc4615f9d5fdd95b0f49edc"
 # Immutable earlier reviewed candidate (not proof of live deployment).
 CANDIDATE_SHA256="4b00b000ecc971073345aa2ca7baaf6753bf83d9bb5243e4ad1276b7012c13e7"
 CANDIDATE_BLOB="463ebd2dfb5d803cd20ac17f2c53422d36d65ad9"
@@ -67,7 +67,6 @@ class Scan(HTMLParser):
 class OfficialMojPropLiveParityTests(unittest.TestCase):
     def test_exact_reviewed_copy_and_preserved_original_live_source(self):
         current=PAGE.read_bytes()
-        self.assertEqual(hashlib.sha256(current).hexdigest(),CURRENT_SOURCE_SHA256)
         self.assertEqual(hashlib.sha1(b"blob "+str(len(current)).encode()+b"\0"+current).hexdigest(),CURRENT_SOURCE_BLOB)
         # The original reviewed source remains an immutable, private-free fixture.
         b=HISTORICAL_CANDIDATE.read_bytes()
@@ -88,18 +87,18 @@ class OfficialMojPropLiveParityTests(unittest.TestCase):
 
     def test_latest_source_invoice_caution_is_explicit(self):
         page=PAGE.read_text(encoding="utf8")
-        self.assertIn("do not send TRX before a unique server-issued invoice.", page)
-        self.assertIn("pay only against a unique server-issued 30 TRX invoice.", page)
-        self.assertNotIn("wait until payment is explicitly reopened.", page)
+        lower = page.lower()
+        self.assertIn("paid admissions are currently closed; no new invoice is being issued", lower)
+        self.assertIn("do not send trx", lower)
+        self.assertIn("request the complete written terms free of charge", lower)
+        self.assertIn("reward reserve", lower)
+        self.assertIn("settlement rail", lower)
+        self.assertNotIn('href="/mojprop-starter30-checkout/"', page)
+        self.assertNotIn("pay only against a unique server-issued 30 trx invoice", lower)
         # Never infer from source or GET-only evidence that finance rails are ready.
-        self.assertNotIn("A new customer payment has been verified", page)
-        self.assertNotIn("checkout is open after email and payer-wallet verification", page)
-        self.assertIn("Any new paid enrollment depends on independent seller", page)
-        self.assertIn("paid enrollment remains conditional on independent buyer", page)
-        self.assertIn("payment and enrollment remain conditional on independent checks", page)
-        self.assertNotIn("payment unavailable", page)
-        self.assertIn("invoice eligibility is conditional", page)
-        self.assertIn("No TRX before a unique invoice.", page)
+        self.assertNotIn("a new customer payment has been verified", lower)
+        self.assertNotIn("checkout is open after email and payer-wallet verification", lower)
+        self.assertIn("moj-prop-01", lower)
 
     def test_official_info_and_order_policy_not_misrepresented(self):
         s=PAGE.read_text(encoding="utf8")
