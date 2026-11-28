@@ -69,7 +69,8 @@ class Starter30ContractTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[1] / "docs/mojprop/starter30-first-product-release.md"
         contract = path.read_text(encoding="utf-8").lower()
         self.assertIn("2026-11-21/simulation-v2", contract)
-        self.assertIn("100% of independently verified eligible simulated profit", contract)
+        self.assertIn("100% of independently verified eligible trader-earned", contract)
+        self.assertIn("simulated net profit", contract)
         self.assertIn("company-funded", contract)
         self.assertIn("reward reserve", contract)
         self.assertNotIn("cash payout, prize", contract)
