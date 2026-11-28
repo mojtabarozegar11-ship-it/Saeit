@@ -17,6 +17,10 @@ on:
       - "tests/test_mojprop_starter30_public_presence_readonly_c122.py"
       - "scripts/mojprop_path_permissions_readonly_c123.py"
       - "tests/test_mojprop_path_permissions_readonly_c123.py"
+      - "scripts/mojprop_domain_identity_readonly_c124.py"
+      - "tests/test_mojprop_domain_identity_readonly_c124.py"
+      - "scripts/mojprop_passenger_worker_interpreter_readonly_c128.py"
+      - "tests/test_mojprop_passenger_worker_interpreter_readonly_c128.py"
 
 permissions:
   contents: read
@@ -63,6 +67,10 @@ jobs:
           grep -Fq 'WEBROOT = ROOT' scripts/mojprop_live_intake_source_drift_readonly_c95.py
           python3 -B -m py_compile scripts/mojprop_path_permissions_readonly_c123.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_path_permissions_readonly_c123 -q
+          python3 -B -m py_compile scripts/mojprop_domain_identity_readonly_c124.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_domain_identity_readonly_c124 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_worker_interpreter_readonly_c128.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_worker_interpreter_readonly_c128 -q
       - name: Connect only through pinned factory runner to the existing cPanel
         shell: bash
         env:
@@ -81,6 +89,14 @@ jobs:
           printf 'Host cpanel\n HostName 178.239.147.125\n User zomorod2\n Port 1396\n IdentityFile %s/host.key\n UserKnownHostsFile %s/known\n StrictHostKeyChecking yes\n IdentitiesOnly yes\n BatchMode yes\n ConnectTimeout 15\n ConnectionAttempts 1\n ForwardAgent no\n RequestTTY no\n' "$work" "$work" > "$work/config"
           chmod 600 "$work/config"
           timeout 40s ssh -T -F "$work/config" cpanel 'test "$(id -un)" = "zomorod2" && test -d /home/zomorod2/Saeit-mojprop-candidate-20261122'
+      - name: Reconfirm mojprop.top Document Root and Passenger registration via cPanel UAPI — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 45s ssh -T -F "$work/config" cpanel 'python3 -B -' < scripts/mojprop_domain_identity_readonly_c124.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C124_DOMAIN_IDENTITY_READONLY="; rows=[x for x in sys.stdin.read(12000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C124"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.domain_identity.readonly.c124.v1" and d["read_only"] is True and d["owner_identity_verified"] is True and d["uapi_binary_safe"] is True; assert d["domain_list_contains_mojprop"] is True and d["passenger_applications_for_domain"]==1; assert d["domain_docroot"]=="/home/zomorod2/Saeit-mojprop-candidate-20261122" and d["passenger_application_root"]==d["domain_docroot"]; assert all(d[k] is False for k in ("files_read","database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","deployment_authorized","cost_incurred")); print(json.dumps(d,sort_keys=True))'
+          echo 'C124_MOJPROP_DOMAIN_AND_PASSENGER_ROOT_RECONFIRMED=READ_ONLY' >> "$GITHUB_STEP_SUMMARY"
       - name: Verify MojProp deployed source identity; defer Django routes until Passenger interpreter is proven
         shell: bash
         run: |
@@ -102,6 +118,14 @@ jobs:
             < scripts/mojprop_passenger_source_readonly_c118.py \
             | python3 -c 'import json,sys; raw=sys.stdin.read(7000); prefix="MOJPROP_C118_PASSENGER_SOURCE_READONLY="; lines=[x for x in raw.splitlines() if x.startswith(prefix)]; assert len(lines)==1,"MISSING_SANITIZED_C118"; d=json.loads(lines[0][len(prefix):]); assert d["schema"]=="mojprop.passenger.source_identity.readonly.c118.v1" and d["read_only"] is True and d["crm_lead_created"] is False and d["payment_created"] is False and d["email_sent"] is False and d["deploy_authorized"] is False and d["runtime_worker_identity_proven"] is False and d["full_db_app_media_restore_proven"] is False; assert d["target_app_root"]=="/home/zomorod2/Saeit-mojprop-candidate-20261122" and d["app_root_safe"] in (True,False); assert set(d["app_sources"])=={"core/mojprop_views.py","core/mojprop_receipts.py","core/mojprop_accessible_intake.py","config/urls.py","core/management/commands/mojprop_sales_action_queue.py"}; assert all(v in ("present","missing","unsafe","unavailable") for v in d["app_sources"].values()); print(lines[0])'
           echo 'C118_OWNER_PASSENGER_AST_READONLY=COMPLETE_NOT_DEPLOY_PROOF' >> "$GITHUB_STEP_SUMMARY"
+      - name: Identify actual MojProp Passenger worker interpreter from WSGI, virtualenv and owned /proc metadata — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 45s ssh -T -F "$work/config" cpanel 'python3 -B -' < scripts/mojprop_passenger_worker_interpreter_readonly_c128.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C128_PASSENGER_WORKER_INTERPRETER_READONLY="; rows=[x for x in sys.stdin.read(12000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C128"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger.worker_interpreter.readonly.c128.v1" and d["read_only"] is True and d["owner_identity_verified"] is True and d["app_root_verified"] is True; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","deployment_authorized","cost_incurred")); print(json.dumps(d,sort_keys=True))'
+          echo 'C128_PASSENGER_WORKER_INTERPRETER_IDENTITY_READONLY=COMPLETE_NOT_RESTART_OR_DEPLOY_PROOF' >> "$GITHUB_STEP_SUMMARY"
       - name: Classify fixed MojProp app-root and ancestor ownership/modes — read only
         shell: bash
         run: |
