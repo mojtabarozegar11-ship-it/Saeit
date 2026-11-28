@@ -218,7 +218,7 @@ def _virtualenv_candidates(euid: int) -> list:
 
 def _process_argv_signals(raw: bytes) -> dict:
     """Return booleans only; never expose process arguments or environment values."""
-    args = [item for item in raw[:8192].split(b"\\x00") if item]
+    args = [item for item in raw[:8192].split(b"\x00") if item]
     root = str(APP_ROOT).encode("utf-8")
     return {
         "argv_mentions_app_root": any(root in item for item in args),
@@ -258,7 +258,7 @@ def _proc_worker_signals(euid: int) -> dict:
                 status = (base / "status").read_text(
                     encoding="ascii", errors="ignore"
                 )[:8192]
-                match = re.search(r"(?m)^Uid:\\s+\\d+\\s+(\\d+)", status)
+                match = re.search(r"(?m)^Uid:\s+\d+\s+(\d+)", status)
                 if not match or int(match.group(1)) != euid:
                     continue
                 out["owned_processes_scanned"] += 1
@@ -269,11 +269,11 @@ def _proc_worker_signals(euid: int) -> dict:
                 ).strip()[:64].lower()
                 argv_raw = (base / "cmdline").read_bytes()[:8192]
                 argv = _process_argv_signals(argv_raw)
-                first_arg = argv_raw.split(b"\\x00", 1)[0].rsplit(b"/", 1)[-1].lower()
+                first_arg = argv_raw.split(b"\x00", 1)[0].rsplit(b"/", 1)[-1].lower()
                 is_python = bool(
-                    re.search(r"(?:^|/)python(?:\\d+(?:\\.\\d+)*)?$", exe)
-                    or re.fullmatch(r"python(?:\\d+(?:\\.\\d+)*)?", comm)
-                    or re.fullmatch(rb"python(?:\\d+(?:\\.\\d+)*)?", first_arg)
+                    re.search(r"(?:^|/)python(?:\d+(?:\.\d+)*)?$", exe)
+                    or re.fullmatch(r"python(?:\d+(?:\.\d+)*)?", comm)
+                    or re.fullmatch(rb"python(?:\d+(?:\.\d+)*)?", first_arg)
                 )
                 if not is_python:
                     continue
@@ -287,7 +287,7 @@ def _proc_worker_signals(euid: int) -> dict:
                 env_match = False
                 try:
                     raw = (base / "environ").read_bytes()[:MAX_ENV_BYTES]
-                    for item in raw.split(b"\\x00"):
+                    for item in raw.split(b"\x00"):
                         if item.startswith(b"PASSENGER_APP_ROOT="):
                             value = item.split(b"=", 1)[1].decode("utf-8", "replace")
                             env_match = value == str(APP_ROOT)
