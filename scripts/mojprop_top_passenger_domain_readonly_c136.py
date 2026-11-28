@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Bounded, owner-only, read-only identity probe for the standalone MojProp domains.
+"""Owner-only read-only cPanel docroot and Passenger identity probe for MojProp.
 
-Inspects only fixed candidate document roots under the cPanel account home.
-Never reads .env, application settings, databases, customer data or arbitrary paths.
-It does not import Django, make HTTP requests, write files, deploy or restart Passenger.
+Uses the documented cPanel UAPI DomainInfo::domains_data read-only operation
+as the authoritative domain-to-document-root source. It inspects only the exact
+docroots returned for mojprop.top/www.mojprop.top, plus fixed fallback candidates.
+Never reads .env, Django settings, databases, customer data or arbitrary files.
+No HTTP, POST, file writes, deployment, restart, email or financial operations.
 """
 from __future__ import annotations
 import ast
@@ -12,15 +14,19 @@ import os
 from pathlib import Path
 import pwd
 import stat
+import subprocess
 
 HOME = Path("/home/zomorod2")
-CANDIDATES = (
+UAPI = "/usr/bin/uapi"
+TARGETS = {"mojprop.top", "www.mojprop.top"}
+FALLBACKS = (
     HOME / "mojprop.top",
     HOME / "mojprop.top" / "public_html",
     HOME / "domains" / "mojprop.top" / "public_html",
     HOME / "public_html",
 )
 MAX_FILE = 65536
+MAX_UAPI = 65536
 
 def safe_dir(path: Path) -> bool:
     try:
@@ -48,7 +54,7 @@ def safe_file(path: Path, root: Path):
         return None
 
 def inspect_root(root: Path):
-    result = {"candidate": str(root.relative_to(HOME)), "directory_state": "missing",
+    result = {"document_root": str(root.relative_to(HOME)), "directory_state": "missing",
               "passenger_wsgi_state": "missing", "wsgi_ast_valid": False,
               "wsgi_config_application_import": False, "htaccess_state": "missing",
               "passenger_directive_count": 0, "document_root_index_present": False}
@@ -86,17 +92,68 @@ def inspect_root(root: Path):
         except Exception:
             result["htaccess_state"] = "unreadable"
     idx = root / "index.html"
-    result["document_root_index_present"] = (
-        not idx.is_symlink() and idx.is_file() and idx.stat().st_uid == os.geteuid()
-        and idx.stat().st_size <= MAX_FILE
-    ) if idx.exists() else False
+    try:
+        result["document_root_index_present"] = (
+            not idx.is_symlink() and idx.is_file() and idx.stat().st_uid == os.geteuid()
+            and idx.stat().st_size <= MAX_FILE
+        )
+    except OSError:
+        result["document_root_index_present"] = False
     return result
+
+def extract_domain_rows(data):
+    rows = []
+    if type(data) is list:
+        rows.extend(x for x in data if type(x) is dict)
+    elif type(data) is dict:
+        for key in ("main_domain", "addon_domains", "sub_domains", "parked_domains"):
+            value = data.get(key)
+            if type(value) is dict:
+                rows.append(value)
+            elif type(value) is list:
+                rows.extend(x for x in value if type(x) is dict)
+    return rows
+
+def query_docroots():
+    info = os.lstat(UAPI)
+    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022 or info.st_uid not in (0, os.geteuid()):
+        return False, []
+    env = {"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/local/bin",
+           "HOME": str(HOME), "USER": "zomorod2", "LOGNAME": "zomorod2"}
+    for args in (
+        [UAPI, "--output=json", "--user=zomorod2", "DomainInfo", "domains_data"],
+        [UAPI, "--output=json", "DomainInfo", "domains_data"],
+    ):
+        try:
+            p = subprocess.run(args, capture_output=True, timeout=15, check=False, env=env)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if p.returncode != 0 or not 0 < len(p.stdout) <= MAX_UAPI:
+            continue
+        try:
+            payload = json.loads(p.stdout)
+        except (UnicodeError, ValueError, TypeError):
+            continue
+        envelope = payload.get("result") if type(payload) is dict else None
+        if type(envelope) is not dict or envelope.get("status") != 1:
+            continue
+        rows = []
+        for row in extract_domain_rows(envelope.get("data")):
+            domain = row.get("domain")
+            docroot = row.get("documentroot", row.get("docroot", row.get("document_root")))
+            if type(domain) is str and domain.lower() in TARGETS and type(docroot) is str:
+                path = Path(docroot)
+                if path.is_absolute() and ".." not in path.parts and HOME in path.parents:
+                    rows.append((domain.lower(), path))
+        return True, rows
+    return False, []
 
 def main():
     out = {"schema": "mojprop.top.passenger_domain_identity.readonly.c136.v1",
            "read_only": True, "owner_identity_verified": False,
-           "home_directory_safe": False, "candidate_roots": [],
-           "domain_mapping_proven": False, "passenger_runtime_proven": False,
+           "home_directory_safe": False, "uapi_query_completed": False,
+           "domain_mapping_proven": False, "domain_docroots": [],
+           "candidate_roots": [], "passenger_runtime_proven": False,
            "http_public_delivery_proven": False, "customer_data_accessed": False,
            "database_accessed": False, "payment_created": False,
            "email_sent": False, "files_modified": False, "deployment_authorized": False}
@@ -107,8 +164,19 @@ def main():
         out["owner_identity_verified"] = True
         out["home_directory_safe"] = safe_dir(HOME)
         if out["home_directory_safe"]:
-            out["candidate_roots"] = [inspect_root(p) for p in CANDIDATES]
-    except (OSError, KeyError, ValueError):
+            ok, rows = query_docroots()
+            out["uapi_query_completed"] = ok
+            unique = {}
+            for domain, root in rows:
+                unique[(domain, str(root))] = root
+            out["domain_mapping_proven"] = bool(unique)
+            out["domain_docroots"] = [
+                {"domain": domain, "document_root": str(root.relative_to(HOME))}
+                for domain, root in sorted(unique.items())
+            ]
+            roots = list(dict.fromkeys(unique.values())) or list(FALLBACKS)
+            out["candidate_roots"] = [inspect_root(p) for p in roots]
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
         pass
     print("MOJPROP_C136_DOMAIN_READONLY=" + json.dumps(out, sort_keys=True))
 
