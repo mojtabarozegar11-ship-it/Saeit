@@ -7,6 +7,7 @@ Git SHA-1 is for precise source identity, not a cryptographic trust signature.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import inspect
 import json
