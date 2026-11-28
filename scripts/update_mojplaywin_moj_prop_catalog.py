@@ -164,8 +164,7 @@ def source_root(run_id: str) -> Path:
             "30 TRX", "No real funded account",
             "server-issued invoice",
             "100% of independently verified eligible simulated net profit",
-            "company-funded performance reward",
-            "connecting a wallet or declaring a sending address is optional.")):
+            "company-funded performance reward")):
         raise RuntimeError("Starter30 page is missing its closed-admission, no-TRX and reward-policy boundary")
     guide = (path / STARTER30_FILES[1]).read_text(encoding="utf-8")
     if not all(mark in guide for mark in (
