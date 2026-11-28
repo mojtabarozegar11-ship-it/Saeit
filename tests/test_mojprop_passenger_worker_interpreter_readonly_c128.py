@@ -59,6 +59,7 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
     def test_htaccess_extracts_only_allowlisted_passenger_directives(self):
         source = (
             b"PassengerAppRoot /home/zomorod2/Saeit-mojprop-candidate-20261122\n"
+            b"PassengerPython /home/zomorod2/virtualenv/app/3.10/bin/python\n"
             b"PassengerPython /home/zomorod2/virtualenv/app/3.11/bin/python\n"
             b"PassengerEnabled on\n"
             b"SetEnv SECRET_TOKEN should-never-be-returned\n"
@@ -67,7 +68,12 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
         self.assertTrue(found["passenger_app_root_matches"])
         self.assertTrue(found["passenger_enabled_on"])
         self.assertEqual(found["passenger_python_directives"], [
-            "/home/zomorod2/virtualenv/app/3.11/bin/python"
+            "/home/zomorod2/virtualenv/app/3.10/bin/python",
+            "/home/zomorod2/virtualenv/app/3.11/bin/python",
+        ])
+        self.assertEqual(found["passenger_python_directive_lines"], [
+            {"line": 2, "path": "/home/zomorod2/virtualenv/app/3.10/bin/python"},
+            {"line": 3, "path": "/home/zomorod2/virtualenv/app/3.11/bin/python"},
         ])
         self.assertNotIn("SECRET_TOKEN", repr(found))
 
