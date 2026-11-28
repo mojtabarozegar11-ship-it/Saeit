@@ -16,8 +16,8 @@ import pwd
 import stat
 import sys
 
-ROOT = Path("/home/zomorod2/Saeit-staging")
-WEBROOT = Path("/home/zomorod2/mojplaywin.com")
+ROOT = Path("/home/zomorod2/Saeit-mojprop-candidate-20261122")
+WEBROOT = ROOT
 APP_USER = "zomorod2"
 EXPECTED = {
     # Candidate source hash reviewed on the Plan1 prelaunch PR head;
@@ -83,12 +83,12 @@ def main():
         "schema": "mojprop.intake.live_source_drift.readonly.v1",
         "read_only": True,
         "owner_identity_verified": False,
-        "staging_root_verified": False,
+        "app_root_verified": False,
         "source_identity": {},
         "django_route_map_available": False,
         "canonical_intake_route_maps_to_mojprop_view": False,
         "legacy_intake_route_maps_to_mojprop_view": False,
-        "public_wsgi_mentions_expected_staging": False,
+        "public_wsgi_mentions_expected_app_root": False,
         "browser_public_endpoint_post_verified": False,
         "production_mysql_schema_upgrade_proven": False,
         "public_runtime_equals_cli_runtime_proven": False,
@@ -102,14 +102,14 @@ def main():
         out["owner_identity_verified"] = True
         if any(p.is_symlink() or not p.is_dir() for p in (ROOT, WEBROOT)):
             raise ValueError("app path not trusted")
-        out["staging_root_verified"] = True
+        out["app_root_verified"] = True
         out["source_identity"] = {
             p: safe_source_state(ROOT, p, v) for p, v in EXPECTED.items()
         }
         wsgi = WEBROOT / "passenger_wsgi.py"
         if wsgi.is_file() and not wsgi.is_symlink():
             data = wsgi.read_bytes()[:4096]
-            out["public_wsgi_mentions_expected_staging"] = b"Saeit-staging" in data
+            out["public_wsgi_mentions_expected_app_root"] = str(ROOT).encode() in data
         os.chdir(ROOT)
         sys.path.insert(0, str(ROOT))
         os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
