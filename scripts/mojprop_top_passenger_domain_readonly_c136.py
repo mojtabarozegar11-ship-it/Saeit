@@ -10,6 +10,7 @@ No HTTP, POST, file writes, deployment, restart, email or financial operations.
 from __future__ import annotations
 import ast
 import json
+import hashlib
 import os
 from pathlib import Path
 import pwd
@@ -27,6 +28,14 @@ FALLBACKS = (
 )
 MAX_FILE = 65536
 MAX_UAPI = 65536
+EXPECTED_GIT_BLOBS = {
+    "config/urls.py": "10e5b040ee0d9661ff28cc1c8498afef94c0c80e",
+    "core/mojprop_views.py": "d69ec8fbf2fb167e716d55ced8abf7952ddcd6aa",
+    "core/mojprop_receipts.py": "9fe6eb1ad13857143440517b14b3f2ebcfef6db3",
+    "core/mojprop_accessible_intake.py": "dbe747c0f451f0d173872fdd2929a71b3267fadd",
+    "core/management/commands/mojprop_sales_action_queue.py": "095dcf51e005694f4cb24df1e39ce8a4f6a0cf08",
+    "templates/moj-prop-v4/index.html": "cc035333d70ce0008df7d746bc35c8d290e7b7ef",
+}
 
 def safe_dir(path: Path) -> bool:
     try:
@@ -57,7 +66,7 @@ def inspect_root(root: Path):
     result = {"document_root": str(root.relative_to(HOME)), "directory_state": "missing",
               "passenger_wsgi_state": "missing", "wsgi_ast_valid": False,
               "wsgi_config_application_import": False, "htaccess_state": "missing",
-              "passenger_directive_count": 0, "document_root_index_present": False}
+              "passenger_directive_count": 0, "document_root_index_present": False, "source_identity": {}}
     if root.is_symlink():
         result["directory_state"] = "symlink_denied"
         return result
@@ -99,6 +108,20 @@ def inspect_root(root: Path):
         )
     except OSError:
         result["document_root_index_present"] = False
+    for rel, expected_blob in EXPECTED_GIT_BLOBS.items():
+        target = root / rel
+        data = safe_file(target, root)
+        if data is None:
+            state = "unsafe" if target.exists() or target.is_symlink() else "missing"
+            result["source_identity"][rel] = {"state": state}
+            continue
+        blob = hashlib.sha1(
+            b"blob " + str(len(data)).encode("ascii") + bytes([0]) + data
+        ).hexdigest()
+        result["source_identity"][rel] = {
+            "state": "matches_main" if blob == expected_blob else "drifted",
+            "git_blob_sha": blob,
+        }
     return result
 
 def extract_domain_rows(data):
