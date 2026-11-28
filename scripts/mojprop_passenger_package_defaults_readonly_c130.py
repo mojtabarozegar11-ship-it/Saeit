@@ -18,7 +18,7 @@ SETTING_FILES = (
 )
 SAFE_PREFIXES = ("/usr/bin/", "/usr/local/bin/", "/opt/cpanel/ea-python",
                  "/home/zomorod2/virtualenv/")
-PATH_RE = re.compile(r"/[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)*\\Z")
+PATH_RE = re.compile(r"/[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)*\Z")
 
 def parse_setting(raw: bytes) -> str | None:
     if type(raw) is not bytes or not 0 < len(raw) <= 1024:
