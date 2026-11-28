@@ -47,13 +47,16 @@ class Starter30NavigationAndPaymentCopyTests(unittest.TestCase):
         self.assertIn("Starter30 payment:", source)
         self.assertNotIn("paid challenges, live accounts, KYC, automatic payment and profit guarantees are not active", source)
 
-    def test_starter30_uses_current_payment_message(self):
+    def test_starter30_uses_current_closed_admission_and_reward_message(self):
         source = STARTER30.read_text(encoding="utf-8")
-        self.assertIn("Checkout uses a valid email for the receipt and account recovery; no email code or wallet connection is required to begin.", source)
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", source)
-        self.assertIn("Current status:</strong> Starter30 is the separate 60-day simulated product.", source)
-        self.assertNotIn("Payment is currently unavailable", source)
-        self.assertNotIn("Current status:</strong> payable simulated challenge", source)
+        self.assertIn("PAID ADMISSIONS ARE CURRENTLY CLOSED — DO NOT SEND TRX.", source)
+        self.assertIn("no new invoice is being issued", source.lower())
+        self.assertIn("2026-11-21/simulation-v2", source)
+        self.assertIn("100% of independently verified eligible simulated net profit", source)
+        self.assertIn("company-funded performance reward", source)
+        self.assertIn("reward reserve and actual settlement rail are not yet independently verified", source)
+        self.assertNotIn('href="/mojprop-starter30-checkout/"', source)
+        self.assertNotIn("100% of every profit earned by the trader is paid", source)
 
 
 if __name__ == "__main__":
