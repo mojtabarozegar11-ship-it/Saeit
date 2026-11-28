@@ -3,7 +3,10 @@
 Pure tests: no database, network, customer, external settlement or trading.
 """
 import unittest
+from pathlib import Path
+from decimal import Decimal
 
+from prop_firm.simulation_policy import SIMULATION_POLICY
 from scripts.mojprop_starter30 import (
     InvalidJournal, PRODUCT_ID, PRICE_TRX, PRICE_SUN,
     assess_journal, public_product
@@ -31,8 +34,54 @@ class Starter30ContractTests(unittest.TestCase):
         self.assertFalse(public_product()["charge_approved"])
 
     def test_no_real_funding_or_brokerage(self):
-        for k in ("funded_account", "withdrawals", "profit_sharing", "broker_account", "investment_service"):
-            self.assertIs(public_product()[k], False, k)
+        product = public_product()
+        for key in (
+            "funded_account", "virtual_principal_withdrawable",
+            "live_broker_profit_sharing", "broker_account", "investment_service",
+        ):
+            self.assertIs(product[key], False, key)
+
+    def test_simulation_v2_company_funded_reward_terms_are_explicit_but_closed(self):
+        product = public_product()
+        self.assertEqual(product["payout_mode"], "real_performance_reward")
+        self.assertEqual(product["payout_mode"], SIMULATION_POLICY.payout_mode)
+        self.assertTrue(product["real_performance_reward"])
+        self.assertEqual(product["trader_eligible_profit_share_percent"], "100")
+        self.assertEqual(product["company_eligible_profit_share_percent"], "0")
+        self.assertEqual(
+            Decimal(product["minimum_payout_request_usd"]),
+            SIMULATION_POLICY.minimum_payout_request_usd,
+        )
+        self.assertEqual(
+            product["first_payout_min_activity_days"],
+            SIMULATION_POLICY.first_payout_min_activity_days,
+        )
+        self.assertEqual(
+            product["subsequent_payout_interval_days"],
+            SIMULATION_POLICY.subsequent_payout_interval_days,
+        )
+        self.assertTrue(product["transfer_network_fees_paid_by_company"])
+        self.assertTrue(product["entry_fee_refund_with_first_successful_profit_withdrawal"])
+        self.assertFalse(product["reward_settlement_available_for_new_enrolment"])
+        self.assertFalse(product["new_enrolment_available"])
+
+    def test_release_contract_does_not_deny_the_canonical_v2_reward(self):
+        path = Path(__file__).resolve().parents[1] / "docs/mojprop/starter30-first-product-release.md"
+        contract = path.read_text(encoding="utf-8").lower()
+        self.assertIn("2026-11-21/simulation-v2", contract)
+        self.assertIn("100% of independently verified eligible trader-earned", contract)
+        self.assertIn("simulated net profit", contract)
+        self.assertIn("company-funded", contract)
+        self.assertIn("reward reserve", contract)
+        self.assertNotIn("cash payout, prize", contract)
+        settlement = (
+            Path(__file__).resolve().parents[1]
+            / "docs/mojprop/starter30-native-trx-settlement-gates.md"
+        ).read_text(encoding="utf-8").lower()
+        self.assertIn("distinct from the 30 trx entry payment", settlement)
+        self.assertIn("company-controlled reward reserve", settlement)
+        self.assertIn("pending liability", settlement)
+        self.assertIn("separate financial flows", settlement)
 
     def test_manual_request_only(self):
         self.assertEqual(public_product()["availability"],

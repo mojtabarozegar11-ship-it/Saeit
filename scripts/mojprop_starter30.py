@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
+from prop_firm.simulation_policy import SIMULATION_POLICY
+
 PRODUCT_ID = "MOJPROP-STARTER30"
 PRICE_TRX = 30
 PRICE_SUN = 30_000_000
@@ -27,7 +29,7 @@ def public_product() -> dict:
     """Commercial product specification only; no public wallet or checkout is enabled."""
     return {
         "code": PRODUCT_ID,
-        "title": "Moj Prop Starter 30 — paid simulated prop challenge",
+        "title": "Moj Prop Starter 30 — simulated challenge with conditional company-funded performance reward",
         "product_type": "prop_challenge",
         "commercial_product": True,
         "education_only": False,
@@ -44,14 +46,26 @@ def public_product() -> dict:
         "best_day_profit_cap_percent": "50.00",
         "journal_peak_drawdown_alert_percent": str(MAX_PEAK_DRAWDOWN_PERCENT),
         "deliverables": [
-            "60-day simulated challenge scorecard",
+            "60-day simulated challenge journal and scorecard",
             "Risk-limit and rule-breach report",
-            "Operator eligibility record; no guaranteed pass or reward",
+            "Individual written educational recommendations after review",
         ],
         "funded_account": False,
-        "withdrawals": False,
-        "profit_sharing": False,
+        "virtual_principal_withdrawable": False,
         "broker_account": False,
+        "live_broker_profit_sharing": False,
+        "payout_mode": SIMULATION_POLICY.payout_mode,
+        "real_performance_reward": True,
+        "trader_eligible_profit_share_percent": str(SIMULATION_POLICY.trader_eligible_profit_share_pct),
+        "company_eligible_profit_share_percent": str(SIMULATION_POLICY.company_eligible_profit_share_pct),
+        "first_payout_min_activity_days": SIMULATION_POLICY.first_payout_min_activity_days,
+        "subsequent_payout_interval_days": SIMULATION_POLICY.subsequent_payout_interval_days,
+        "minimum_payout_request_usd": str(SIMULATION_POLICY.minimum_payout_request_usd),
+        "transfer_network_fees_paid_by_company": SIMULATION_POLICY.transfer_network_fees_paid_by_company,
+        "entry_fee_refund_with_first_successful_profit_withdrawal": SIMULATION_POLICY.entry_fee_refund_with_first_successful_profit_withdrawal,
+        "reward_settlement_available_for_new_enrolment": False,
+        "new_enrolment_available": False,
+        "no_profit_or_pass_guarantee": True,
         "investment_service": False,
         "automatic_checkout": False,
         "charge_approved": False,

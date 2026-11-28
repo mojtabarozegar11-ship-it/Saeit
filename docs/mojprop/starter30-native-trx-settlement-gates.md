@@ -20,6 +20,22 @@ This document describes the exact *unmet* production integration gates. Source t
 5. For automatic assignment on a *shared* receiver, first bind an authenticated customer to a proven sender address. Payments from exchanges or different senders need manual, authenticated reconciliation — a copied public txID is not proof that a customer owns it.
 6. Publish a payment UI only after a real cPanel deployment, verified HTTP purchase flow and documented buyer invoice, confirmed refund rights and unique delivery/receipt path. Until then, Starter30 is inquiry-only.
 
+## Real performance reward — distinct from the 30 TRX entry payment
+
+The canonical owner-approved policy is `2026-11-21/simulation-v2` in `prop_firm/simulation_policy.py`. It defines a **real company-funded performance reward** of 100% of independently verified eligible simulated net profit for the trader and 0% company share of that eligible profit. This does not turn the virtual USD 1,000 balance into withdrawable principal, create a live brokerage account, or guarantee a pass or positive result.
+
+The current policy also specifies: first request after at least 14 qualifying activity days; subsequent requests at least 14 days apart; USD 10 minimum request; transfer-network fees paid by the company; and refund of the verified original 30 TRX entry fee with the first successful profit withdrawal. These are owner-approved terms, not proof that a reserve exists or that a reward has been transferred.
+
+**Admission and settlement remain blocked** until each of the following is independently evidenced:
+
+1. A ring-fenced, company-controlled reward reserve sized for a conservative stress case. The reserve estimate must use applicant volume, pass rate, reward-claim rate and average eligible reward; entry fees are not presumed to be a reward reserve.
+2. A lawful, owner-authorized settlement rail matching the written terms. The source configuration currently selects `manual_owner`; the database commitment module records a pending liability and does not broadcast a transfer.
+3. Buyer-accepted immutable terms covering the exact `2026-11-21/simulation-v2` rules, qualifying simulated net-profit calculation, eligibility, activity intervals, minimum amount, company-paid network fee, original entry-fee refund timing, and dispute process.
+4. Independently verified pass evidence, eligible net profit, account/contract version, and beneficiary identity before recording a payout commitment.
+5. A manual-owner or approved-provider settlement receipt and independent reconciliation before any commitment is marked settled or reported as a paid reward.
+
+The **30 TRX invoice settlement** and the **subsequent company-funded reward settlement** are separate financial flows. A paid entry invoice is not proof of reward funding; a simulated profit score is not proof of a real payout; and a pending commitment is not a completed transfer. Do not open new admissions until both flows and their separate accounting are proven.
+
 ## Atomic on-chain confirmation (NOT implemented)
 
 1. Use an authenticated, known mainnet SolidityNode endpoint, not a broadcast result nor a generic `/wallet` FullNode observation.

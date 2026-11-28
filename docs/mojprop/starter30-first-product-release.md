@@ -1,43 +1,32 @@
 # MOJPROP-STARTER30 — single-product launch and release contract
 
-**Status (2026-11-20): SOURCE-ONLY / NO-PAYMENT / NO-LIVE-FUNDING.**
-This contract creates an independently reviewable English educational product,
-not a funded trading challenge. Public sale, TRX transfer instructions,
-broker/payout claims and customer commitments remain BLOCKED until evidence
-from the actual seller, host and payment rail is independently verified.
+**Status (2026-11-28): SOURCE-ONLY / NEW ADMISSIONS CLOSED / NO PAYMENT OR PAYOUT RELEASE.**
+
+This contract describes the owner-approved `2026-11-21/simulation-v2` product policy. The product is a simulated trading evaluation with a separate, real company-funded performance-reward obligation. It is **not** a real brokerage account, customer-capital investment, or withdrawal of virtual principal. New paid admissions remain blocked until seller eligibility, written terms, reward reserve, settlement rail, isolated database, invoice custody and actual delivery are independently verified.
 
 ## Product and fulfilment
 
-- Product: Moj Prop Starter 30; operator identity: mojtaba.bot.ai.
-- Indicative fixed service fee: **30 native TRX** (30,000,000 sun). The on-chain
-  transfer fee, if any, is a separate network expense; it is not a sale receipt.
-- Buyer: an adult customer in a lawful supported jurisdiction after applicable
-  consumer and crypto-payment obligations are satisfied.
-- The $1,000 reference balance is **virtual simulated USD**, NOT client funds, broker
-  equity, a funded account, available cash or a withdrawal entitlement.
-- A bounded 60-day simulated challenge window with closing simulation equity,
-  explicit risk-plan and reflection indicators. Maximum daily simulated drawdown
-  is 6%; maximum risk per trade is 3%; maximum open-position risk is 4%; the
-  best trading day may contribute no more than 50% of counted net profit.
-- Deliverables: (1) journal guidance/template (2) deterministic risk report
-  (3) individualized written recommendations based on consented submissions.
-- Manual review of submissions is necessary: the scorer cannot verify any
-  simulated results as real trades.
-- The 30 TRX product contains **no** capital allocation, $1,000 funded
-  account, cash payout, prize, investment service, auto-execution, broker
-  connection, guarantee or entitlement to a later account.
-- For a separate *funded* challenge at 30 TRX, retain legal/capital hold under
-  Karegar #15 until seller identity, jurisdiction, capital commitments, written
-  broker arrangement, customer contract, KYC/AML and payout reserve are proven.
+- Product: Moj Prop Starter 30; canonical operator identity: `mojtaba.bot.ai`.
+- Indicative one-time entry amount: **30 native TRX = 30,000,000 sun**. It is not 30 USDT, 30 USD, or a TRC-20 token. A transfer is not a sale receipt until it is tied to a valid invoice, solidified on-chain and reconciled with delivery.
+- Buyer eligibility: adults in a jurisdiction where the seller may lawfully offer this product, after required consumer, tax, privacy and crypto-payment obligations are checked.
+- The **USD 1,000 reference balance is virtual simulated capital**. It is not customer money, broker equity, a funded brokerage balance, cash, or withdrawable principal. No live broker account, live order execution, investment custody or use of customer deposits is included.
+- The simulated challenge window is 60 days. The policy includes 6% maximum daily simulated loss, 8% total simulated loss, 3% planned risk per trade, 4% aggregate open risk, and a 50% best-day consistency cap. The separately documented journal scorecard is educational and does not independently verify broker trades.
+- Deliverables: (1) 60-day simulated journal and exercise guide; (2) deterministic risk and rule-breach scorecard; (3) individualized written educational recommendations after review of consented submissions.
+- The product **does include a conditional real performance reward** under immutable policy version `2026-11-21/simulation-v2`: 100% of independently verified eligible trader-earned **simulated net profit** is allocated to the trader; the company's share of that eligible profit is 0%. This is a company-funded reward obligation, not a share of live brokerage profits, not withdrawable virtual principal and not an investment return.
+- Reward request terms in the canonical policy: first request only after at least 14 qualifying activity days; later requests at intervals of at least 14 days; minimum request USD 10; transfer network fees paid by the company; the verified original 30 TRX entry fee is refunded with the first successful profit withdrawal. A passed challenge, policy entry or payout commitment is not itself proof of a completed transfer.
+- Rewards are **not guaranteed**: no pass, positive simulated result, qualifying profit, or payment amount is promised. The reward calculation applies only after the exact contract-version rules, an independently verified pass, eligible net profit, beneficiary identity, and all payout checks are satisfied.
+- Payout execution is a separate company obligation. The application's current mode is `manual_owner`; the commitment ledger records a pending liability and does not transfer funds. No completed reward disbursement or independently verified reward reserve is claimed in this source contract.
+- **Current sales status:** no new Starter30 invoice or paid admission is available. Do not send TRX. New admission stays blocked until the real reward reserve, a lawful and tested reward settlement method, seller eligibility, accepted buyer terms, customer delivery/recovery, and all other release gates below are independently evidenced.
+- For a distinct *live funded brokerage challenge*, maintain a separate legal/capital hold under Karegar #15 until seller identity, jurisdiction, capital commitments, broker agreement, customer contract, KYC/AML and live-capital safeguards are proven. It is not part of Starter30.
 
-## Twenty evidence-bound commercial release gates
+## Twenty-four evidence-bound commercial release gates
 
 1. Confirm legal seller's exact legal name, registration and country.
 2. Confirm countries and customers to which this educational product can lawfully be offered.
 3. Document whether seller needs any registration, tax, consumer or crypto-payment compliance.
-4. Approve English contract and precise training-only scope.
+4. Approve English contract and precise simulation-v2 scope, including the conditional 100% company-funded reward obligation, qualifying-profit definition and refund timing.
 5. Publish seller contact, privacy and customer complaints channel.
-6. Publish cancellation/refund terms including what happens if payment is misdirected.
+6. Publish cancellation/refund terms, including the 30 TRX entry-fee refund condition, network fees, payment misdirection and reward dispute process.
 7. Publish service delivery deadline and buyer acceptance criteria.
 8. Confirm educational exercise/journal and actual personalized report can be delivered.
 9. Verify rights to every included text/template and customer-facing sample.
@@ -64,7 +53,7 @@ from the actual seller, host and payment rail is independently verified.
 ### Fail-closed release decision
 
 - Source/CI completed is not production deployment.
-- Public HTTP 200 is not a lawful offer, completed order or payment.
+- Public HTTP 200 is not a lawful offer, completed order, reward-reserve proof, payment or reward settlement.
 - No shared receiving address + manual "I paid" screenshot can automatically
   mark paid. The receiver, amount, txID, customer order and solidification must
   all be cross-checked; txID cannot be reused across orders.
