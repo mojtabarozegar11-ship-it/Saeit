@@ -168,7 +168,7 @@ def _proc_worker_signals(euid: int) -> dict:
         "owned_processes_scanned": 0,
         "python_processes_with_app_root_cwd": 0,
         "passenger_app_root_env_matches": 0,
-        "python_processes_with_passenger_app_root_env": 0,
+        "python_processes_with_passenger_app_root_env": 0,\n        "python_processes_with_passenger_root_env_and_app_root_cwd": 0,\n        "python_processes_with_passenger_root_env_and_app_root_cwd": 0,
         "worker_executable_paths": [],
     }
     proc = Path("/proc")
@@ -212,6 +212,8 @@ def _proc_worker_signals(euid: int) -> dict:
                     out["passenger_app_root_env_matches"] += 1
                     if is_python:
                         out["python_processes_with_passenger_app_root_env"] += 1
+                        if cwd == str(APP_ROOT):
+                            out["python_processes_with_passenger_root_env_and_app_root_cwd"] += 1
                         if exe.startswith("/"):
                             paths.add(exe[:512])
             except (OSError, ValueError, UnicodeError):
