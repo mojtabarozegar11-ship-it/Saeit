@@ -54,21 +54,24 @@ class Starter30ClosedPaymentContract(unittest.TestCase):
             parser.feed(text)
             cls.pages[key] = parser
 
-    def test_two_pages_agree_on_simulation_and_safe_checkout_boundary(self):
+    def test_two_pages_agree_on_closed_paid_admission_and_reward_boundary(self):
         for key, source in self.sources.items():
             with self.subTest(page=key):
                 self.assertIn("mojprop-starter30", source.lower())
                 self.assertNotIn("walletconnect", source.lower())
                 self.assertNotIn("tronweb.trx.sendtransaction", source.lower())
         starter = self.sources["starter"].lower()
-        self.assertIn("checkout uses a valid email for the receipt and account recovery; no email code or wallet connection is required to begin.", starter)
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", starter)
-        self.assertIn("/mojprop-starter30-checkout/", self.sources["starter"])
-        self.assertNotIn("payment is currently unavailable", starter)
-        self.assertNotIn(
-            "prelaunch “no payment” message does not apply",
-            starter,
-        )
+        home = self.sources["home"].lower()
+        for source in (starter, home):
+            self.assertIn("paid admissions are currently closed", source)
+            self.assertIn("do not send trx", source)
+            self.assertIn("no new invoice is being issued", source)
+            self.assertIn("company-funded", source)
+        self.assertIn("2026-11-21/simulation-v2", starter)
+        self.assertIn("100% of independently verified eligible simulated net profit", starter)
+        self.assertIn("reward reserve", starter)
+        self.assertNotIn("/mojprop-starter30-checkout/", self.sources["starter"])
+        self.assertNotIn("100% of every profit earned by the trader is paid", starter)
 
     def test_free_terms_attribution_is_fixed_and_payment_never_leaks_into_link(self):
         starter = self.pages["starter"]
@@ -76,7 +79,7 @@ class Starter30ClosedPaymentContract(unittest.TestCase):
         self.assertTrue(all(not link or "wallet=" not in link and "email=" not in link
                             for link in starter.links))
         self.assertTrue(any(link == FREE_TERMS for link in self.pages["home"].links))
-        self.assertEqual(starter.links.count("/mojprop-starter30-checkout/"), 1)
+        self.assertEqual(starter.links.count("/mojprop-starter30-checkout/"), 0)
 
     def test_public_invoice_form_is_read_only_and_not_an_order(self):
         forms = self.pages["starter"].forms
@@ -93,11 +96,8 @@ class Starter30ClosedPaymentContract(unittest.TestCase):
                 self.assertLessEqual(len(description), 200)
                 self.assertIn("30 trx", description.lower())
                 self.assertTrue(
-                    "payment unavailable" in description.lower()
-                    or "secure checkout" in description.lower()
-                    or "secure 30 trx checkout" in description.lower()
-                    or "checkout opens" in description.lower()
-                    or "invoice eligibility is conditional" in description.lower()
+                    "paid admissions are currently closed" in description.lower()
+                    and "do not send trx" in description.lower()
                 )
                 for field in ("og:description", "twitter:description"):
                     snippets = page.meta[field]
