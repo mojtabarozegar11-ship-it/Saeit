@@ -80,7 +80,19 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
             {"line": 1, "path": "/home/zomorod2/Saeit-mojprop-candidate-20261122"},
             {"line": 3, "path": "/home/zomorod2/other-app"},
         ])
+        self.assertTrue(found["htaccess_block_balance_valid"])
+        self.assertEqual(found["passenger_directive_scopes"], [
+            {"line": 1, "kind": "PassengerAppRoot",
+             "path": "/home/zomorod2/Saeit-mojprop-candidate-20261122", "scope": []},
+            {"line": 2, "kind": "PassengerPython",
+             "path": "/home/zomorod2/virtualenv/app/3.10/bin/python", "scope": []},
+            {"line": 3, "kind": "PassengerAppRoot",
+             "path": "/home/zomorod2/other-app", "scope": []},
+            {"line": 4, "kind": "PassengerPython",
+             "path": "/home/zomorod2/virtualenv/app/3.11/bin/python", "scope": []},
+        ])
         self.assertNotIn("SECRET_TOKEN", repr(found))
+        self.assertNotIn("should-never-be-returned", repr(found))
 
     def test_cpanel_virtualenv_probe_discovers_only_bounded_python_roots(self):
         with tempfile.TemporaryDirectory() as temporary:
