@@ -153,8 +153,13 @@ def require_live_unique_invoice_recipient_schema() -> None:
                     raise Starter30PaidAdmissionHold(
                         "single-receiver mode requires payer-wallet binding column"
                     )
-                # One receive-only wallet is intentional; payer binding,
-                # exact amount, dual-RPC finality and unique txid provide attribution.
+                # One receive-only wallet is intentional. Migration 0009 must
+                # have removed the exact single-column UNIQUE(recipient) index;
+                # otherwise repeat invoices to the shared receiver will fail.
+                if _has_unique_recipient_index(constraints):
+                    raise Starter30PaidAdmissionHold(
+                        "single-receiver mode requires a non-unique recipient column"
+                    )
                 return
     except Exception as exc:
         raise Starter30PaidAdmissionHold(
@@ -184,6 +189,7 @@ _REQUIRED_ISOLATED_MIGRATIONS = frozenset((
     "0004_simulation_payout_commitment",
     "0005_optional_payer_wallet",
     "0006_unique_invoice_receivers",
+    "0009_single_owner_receiver",
 ))
 
 
@@ -199,7 +205,7 @@ def _isolated_migration_lineage_defects(
         return ("isolated_migration_provenance_unavailable",)
     reasons = []
     if not _REQUIRED_ISOLATED_MIGRATIONS <= applied_names:
-        reasons.append("isolated_native_trx_unique_receiver_migration_incomplete")
+        reasons.append("isolated_shared_receiver_migration_lineage_incomplete")
     if (_LEGACY_INITIAL_MIGRATION in applied_names
             and not _LEGACY_SOURCE_TABLES <= physical_tables):
         reasons.append("historical_migrations_not_backed_by_isolated_schema")
@@ -214,7 +220,9 @@ def require_live_isolated_migration_lineage() -> None:
     Read-only physical-table introspection and a SELECT on the existing
     isolated django_migrations table. No MigrationExecutor, --fake, DDL, DML,
     migrations or restore operation. The UNIQUE index is checked by the
-    separately required physical recipient schema gate.
+    separately required physical recipient schema gate. For shared-receiver
+    mode, migration 0009 and a physically non-unique recipient column are
+    mandatory; migration 0006 alone is not sufficient.
     """
     try:
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
