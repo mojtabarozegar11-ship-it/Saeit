@@ -26,14 +26,14 @@ permissions:
   contents: read
 
 jobs:
-  read_only_live_intake_source_identity:
+  unit_readonly_diagnostics:
     if: >-
       github.repository == 'mojtabarozegar11-ship-it/Saeit' &&
       github.actor == 'mojtabarozegar11-ship-it' &&
       github.event.pull_request.user.login == 'mojtabarozegar11-ship-it' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, factory-vps]
-    timeout-minutes: 6
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
       - name: Checkout exact owner-authored PR head
         uses: actions/checkout@v4
@@ -41,7 +41,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 1
           persist-credentials: false
-      - name: Validate exact immutable read-only diagnostic and privacy regressions
+      - name: Run bounded read-only diagnostic contracts without server access or secrets
+        shell: bash
         run: |
           set -euo pipefail
           python3 -B -m py_compile scripts/mojprop_live_intake_source_drift_readonly_c95.py
@@ -71,6 +72,23 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_domain_identity_readonly_c124 -q
           python3 -B -m py_compile scripts/mojprop_passenger_worker_interpreter_readonly_c128.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_worker_interpreter_readonly_c128 -q
+          echo 'MOJPROP_READONLY_DIAGNOSTIC_UNIT_CONTRACTS=PASS' >> "$GITHUB_STEP_SUMMARY"
+  read_only_live_intake_source_identity:
+    needs: unit_readonly_diagnostics
+    if: >-
+      github.repository == 'mojtabarozegar11-ship-it/Saeit' &&
+      github.actor == 'mojtabarozegar11-ship-it' &&
+      github.event.pull_request.user.login == 'mojtabarozegar11-ship-it' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, factory-vps]
+    timeout-minutes: 6
+    steps:
+      - name: Checkout exact owner-authored PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
       - name: Connect only through pinned factory runner to the existing cPanel
         shell: bash
         env:
