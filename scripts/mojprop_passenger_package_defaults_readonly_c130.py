@@ -63,14 +63,14 @@ def _setting(path: Path, euid: int) -> dict:
         result["present"] = True
         if not (stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode)):
             return result
-        if st.st_uid not in (0, euid) or st.st_mode & 0o022:
-            return result
         if stat.S_ISLNK(st.st_mode):
             target = path.resolve(strict=True)
             target_st = target.stat()
             if target_st.st_uid not in (0, euid) or target_st.st_mode & 0o022:
                 return result
         else:
+            if st.st_uid not in (0, euid) or st.st_mode & 0o022:
+                return result
             target = path
         raw = path.read_bytes()
         candidate = parse_setting(raw)
