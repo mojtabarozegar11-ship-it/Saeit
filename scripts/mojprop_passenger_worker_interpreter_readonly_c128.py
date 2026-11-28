@@ -215,7 +215,8 @@ def _proc_worker_signals(euid: int) -> dict:
                         out["python_processes_with_passenger_app_root_env"] += 1
                         if cwd == str(APP_ROOT):
                             out["python_processes_with_passenger_root_env_and_app_root_cwd"] += 1
-                        if (cwd == str(APP_ROOT)\n                                and re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", exe)):
+                        if (cwd == str(APP_ROOT)
+                                and re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", exe)):
                             paths.add(exe[:512])
             except (OSError, ValueError, UnicodeError):
                 continue
