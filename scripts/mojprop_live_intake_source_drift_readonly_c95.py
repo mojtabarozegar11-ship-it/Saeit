@@ -86,6 +86,7 @@ def main():
         "app_root_verified": False,
         "source_identity": {},
         "django_route_map_available": False,
+        "django_route_map_probe_skipped_until_passenger_interpreter_verified": True,
         "canonical_intake_route_maps_to_mojprop_view": False,
         "legacy_intake_route_maps_to_mojprop_view": False,
         "public_wsgi_mentions_expected_app_root": False,
@@ -110,15 +111,9 @@ def main():
         if wsgi.is_file() and not wsgi.is_symlink():
             data = wsgi.read_bytes()[:4096]
             out["public_wsgi_mentions_expected_app_root"] = str(ROOT).encode() in data
-        os.chdir(ROOT)
-        sys.path.insert(0, str(ROOT))
-        os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
-        import django
-        django.setup()
-        routes = read_only_route_snapshot()
-        out["django_route_map_available"] = True
-        out["canonical_intake_route_maps_to_mojprop_view"] = routes["canonical"]
-        out["legacy_intake_route_maps_to_mojprop_view"] = routes["legacy"]
+        # Do not import Django with the staging virtualenv interpreter.
+        # Passenger's app-specific interpreter has not yet been proven.
+        # Source identity is still collected; route binding stays explicitly unknown.
     except Exception as exc:
         out["probe_error_type"] = type(exc).__name__
     print("MOJPROP_C95_LIVE_INTAKE_SOURCE_READONLY=" + json.dumps(out, sort_keys=True))
