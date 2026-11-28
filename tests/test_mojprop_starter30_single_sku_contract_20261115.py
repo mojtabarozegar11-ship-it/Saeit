@@ -26,7 +26,7 @@ class Starter30SingleSkuTests(unittest.TestCase):
         cls.archived = ARCHIVED.read_text(encoding="utf-8")
 
     def test_one_educational_60_day_service_not_funded_prop_challenge(self):
-        self.assertIn("A bounded 60-day simulated challenge window", self.contract)
+        self.assertIn("The simulated challenge window is 60 days", self.contract)
         self.assertIn("journal guidance/template", self.contract)
         self.assertIn("deterministic risk report", self.contract)
         self.assertIn("30 native TRX", self.contract)
@@ -42,7 +42,7 @@ class Starter30SingleSkuTests(unittest.TestCase):
         self.assertEqual(self.catalog.count(marker), 1)
         starter = self.catalog.split(marker, 1)[1].split("</article>", 1)[0]
         self.assertIn("30 native TRX", starter)
-        self.assertIn("payment admission under independent verification", starter)
+        self.assertIn("30 native TRX indicative only · paid admissions closed", starter)
         self.assertIn('href="/moj-prop-intake/?format=html&amp;service=blueprint&amp;package=starter-30-trx"', starter)
         self.assertNotIn('href="/mojprop-starter30-checkout/"', starter)
         self.assertIn("Paid admissions are currently closed", starter)
