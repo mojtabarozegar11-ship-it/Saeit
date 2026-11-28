@@ -60,33 +60,92 @@ def _find_path(value, keys):
                 return candidate
     return None
 
-def _path_candidates(value, keys):
-    """Return only bounded, allow-listed account-home path metadata."""
-    found = []
-    seen = set()
-    for key, item in _walk(value):
-        if key not in keys:
+
+def _iter_dicts(value, depth=0):
+    """Yield bounded nested records without flattening parent/child identities."""
+    if depth > MAX_DEPTH:
+        return
+    if type(value) is dict:
+        yield value
+        for item in value.values():
+            yield from _iter_dicts(item, depth + 1)
+    elif type(value) is list:
+        for item in value[:100]:
+            yield from _iter_dicts(item, depth + 1)
+
+
+def _direct_domain_match(record):
+    """Match only a domain field on this application record."""
+    domain_keys = {"domain", "app_domain", "application_domain", "hostname"}
+    for key, value in record.items():
+        if str(key).lower() not in domain_keys:
             continue
-        candidate = _safe_home_path(item)
-        if candidate and (key, candidate) not in seen:
-            seen.add((key, candidate))
-            found.append({"key": key, "path": candidate})
-        if len(found) >= 12:
+        if type(value) is str and value.rstrip(".").lower() == DOMAIN:
+            return True
+        if type(value) is list and any(
+            type(item) is str and item.rstrip(".").lower() == DOMAIN
+            for item in value[:20]
+        ):
+            return True
+    return False
+
+
+def _direct_path(record):
+    """Read only the application record's own path fields."""
+    for key in ("path", "app_root", "application_root", "root"):
+        value = next(
+            (item for name, item in record.items()
+             if str(name).lower() == key),
+            None,
+        )
+        candidate = _safe_home_path(value)
+        if candidate:
+            return candidate, key
+    return None, None
+
+
+def _direct_uri(record):
+    for key in ("base_uri", "app_uri", "uri"):
+        value = next(
+            (item for name, item in record.items()
+             if str(name).lower() == key),
+            None,
+        )
+        if (type(value) is str and value.startswith("/")
+                and len(value) <= 160 and not any(ord(ch) < 32 for ch in value)):
+            return value
+    return None
+
+
+def _matching_passenger_applications(value):
+    """Select exact mojprop.top records; emit only bounded path/URI metadata."""
+    matches = []
+    seen = set()
+    for record in _iter_dicts(value):
+        if not _direct_domain_match(record):
+            continue
+        root, root_key = _direct_path(record)
+        uri = _direct_uri(record)
+        name = next(
+            (item[:80] for key, item in record.items()
+             if str(key).lower() in {"name", "app_name", "application_name"}
+             and type(item) is str
+             and re.fullmatch(r"[A-Za-z0-9_. -]{1,80}", item)),
+            None,
+        )
+        signature = (root, root_key, uri, name)
+        if signature in seen:
+            continue
+        seen.add(signature)
+        matches.append({
+            "name": name,
+            "root": root,
+            "root_key": root_key,
+            "uri": uri,
+        })
+        if len(matches) >= 20:
             break
-    return found
-
-
-def _passenger_application_root(value):
-    """Prefer cPanel's explicit application path over generic nested 'root' fields."""
-    candidates = _path_candidates(
-        value, {"path", "app_root", "application_root", "root"}
-    )
-    for preferred_key in ("path", "app_root", "application_root", "root"):
-        match = next((item for item in candidates if item["key"] == preferred_key), None)
-        if match:
-            return match["path"], candidates, preferred_key
-    return None, candidates, None
-
+    return matches
 
 def _safe_error_tokens(stderr):
     """Return only generic allow-listed CLI words; never emit provider text."""
@@ -176,7 +235,7 @@ def inspect():
         "passenger_application_root": None,
         "passenger_application_root_key": None,
         "passenger_application_root_candidates": [],
-        "passenger_application_uri": None,
+        "passenger_application_uri": None,\n        "passenger_application_name": None,
         "passenger_startup_file": None,
         "passenger_python_version": None,
         "passenger_app_type": None,
@@ -227,39 +286,18 @@ def inspect():
         out["uapi_io_diagnostics"]["passenger_list"] = dict(_LAST_UAPI_IO)
         if passenger_status == "success":
             out["passenger_list_query_succeeded"] = True
-            records = apps if type(apps) is list else [apps]
-            matches = [item for item in records
-                       if type(item) is dict and _domain_in(item)]
-            out["passenger_applications_for_domain"] = min(len(matches), 20)
-            if matches:
+            matches = _matching_passenger_applications(apps)
+            out["passenger_applications_for_domain"] = len(matches)
+            if len(matches) == 1:
                 app = matches[0]
-                (out["passenger_application_root"],
-                 out["passenger_application_root_candidates"],
-                 out["passenger_application_root_key"]) = _passenger_application_root(app)
-                out["passenger_application_uri"] = next(
-                    (v[:160] for k, v in _walk(app)
-                     if k in {"base_uri", "app_uri", "uri"}
-                     and type(v) is str and v.startswith("/")), None
+                out["passenger_application_root"] = app["root"]
+                out["passenger_application_root_key"] = app["root_key"]
+                out["passenger_application_root_candidates"] = (
+                    [{"key": app["root_key"], "path": app["root"]}]
+                    if app["root"] else []
                 )
-                out["passenger_startup_file"] = next(
-                    (v[:128] for k, v in _walk(app)
-                     if k in {"startup_file", "startupfile"}
-                     and type(v) is str and "/" not in v and "\\" not in v), None
-                )
-                out["passenger_python_version"] = next(
-                    (v[:16] for k, v in _walk(app)
-                     if k in {"python_version", "pythonversion", "python"}
-                     and type(v) is str and re.fullmatch(r"3\.\d{1,2}", v)), None
-                )
-                out["passenger_app_type"] = next(
-                    (v.lower() for k, v in _walk(app)
-                     if k in {"app_type", "application_type", "type"}
-                     and type(v) is str and v.lower() in {"python", "wsgi", "python3"}), None
-                )
-                enabled = next((v for k, v in _walk(app)
-                                if k in {"enabled", "is_enabled"}
-                                and type(v) is bool), None)
-                out["passenger_enabled"] = enabled
+                out["passenger_application_uri"] = app["uri"]
+                out["passenger_application_name"] = app["name"]
     except (OSError, subprocess.SubprocessError, ValueError, KeyError):
         pass
     return out
