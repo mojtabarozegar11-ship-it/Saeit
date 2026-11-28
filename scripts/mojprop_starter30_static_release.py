@@ -25,7 +25,7 @@ FILES = LEGACY_FILES + ("checkout-attribution.js",)
 # The owner must explicitly review/re-pin any revision; do not trust staged
 # tarballs or a caller-supplied commit string as proof of identical bytes.
 REVIEWED_GIT_BLOBS = {
-    "index.html": "224fc9a452fbc44e7526bc1f630e65634bca163f",
+    "index.html": "307f336ce5657e11db6b12518b010e573eabdfbd",
     "journal-template.csv": "2d732321f1c1f431685e514789cf26bf2a977d84",
     "journal-guide.txt": "1e02213de4bed3fc9211e388b3f8b135ef2c0f0a",
     "checkout-attribution.js": "dbf6035a9cfeb65dd92995d1302081123ebfbe5c",
