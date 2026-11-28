@@ -60,6 +60,33 @@ def _find_path(value, keys):
                 return candidate
     return None
 
+def _path_candidates(value, keys):
+    """Return only bounded, allow-listed account-home path metadata."""
+    found = []
+    seen = set()
+    for key, item in _walk(value):
+        if key not in keys:
+            continue
+        candidate = _safe_home_path(item)
+        if candidate and (key, candidate) not in seen:
+            seen.add((key, candidate))
+            found.append({"key": key, "path": candidate})
+        if len(found) >= 12:
+            break
+    return found
+
+
+def _passenger_application_root(value):
+    """Prefer cPanel's explicit application path over generic nested 'root' fields."""
+    candidates = _path_candidates(
+        value, {"path", "app_root", "application_root", "root"}
+    )
+    for preferred_key in ("path", "app_root", "application_root", "root"):
+        match = next((item for item in candidates if item["key"] == preferred_key), None)
+        if match:
+            return match["path"], candidates, preferred_key
+    return None, candidates, None
+
 
 def _safe_error_tokens(stderr):
     """Return only generic allow-listed CLI words; never emit provider text."""
@@ -146,7 +173,7 @@ def inspect():
         "domain_docroot": None,
         "passenger_list_query_succeeded": False,
         "passenger_applications_for_domain": 0,
-        "passenger_application_root": None,
+        "passenger_application_root": None,\n        "passenger_application_root_key": None,\n        "passenger_application_root_candidates": [],
         "passenger_application_uri": None,
         "passenger_startup_file": None,
         "passenger_python_version": None,
@@ -204,9 +231,9 @@ def inspect():
             out["passenger_applications_for_domain"] = min(len(matches), 20)
             if matches:
                 app = matches[0]
-                out["passenger_application_root"] = _find_path(
-                    app, {"path", "app_root", "application_root", "root"}
-                )
+                (out["passenger_application_root"],
+                 out["passenger_application_root_candidates"],
+                 out["passenger_application_root_key"]) = _passenger_application_root(app)
                 out["passenger_application_uri"] = next(
                     (v[:160] for k, v in _walk(app)
                      if k in {"base_uri", "app_uri", "uri"}
