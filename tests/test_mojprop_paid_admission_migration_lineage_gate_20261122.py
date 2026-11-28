@@ -7,7 +7,7 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from prop_firm import starter30_paid_admission as admission
 from prop_firm import starter30_live
@@ -55,7 +55,14 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
             applied_names=NEW - {"0006_unique_invoice_receivers"},
             physical_tables={PAYMENT}
         )
-        self.assertIn("isolated_native_trx_unique_receiver_migration_incomplete", defects)
+        self.assertIn("isolated_shared_receiver_migration_lineage_incomplete", defects)
+
+    def test_04b_shared_receiver_correction_0009_is_mandatory(self):
+        defects = admission._isolated_migration_lineage_defects(
+            applied_names=NEW - {"0009_single_owner_receiver"},
+            physical_tables={PAYMENT}
+        )
+        self.assertIn("isolated_shared_receiver_migration_lineage_incomplete", defects)
 
     def test_05_missing_simulation_payment_table_refused(self):
         defects = admission._isolated_migration_lineage_defects(
@@ -81,6 +88,45 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
             ["prop_firm"],
         )
         cursor.fetchall.assert_called_once()
+
+
+    def test_07b_single_receiver_schema_rejects_unique_recipient_index(self):
+        from config.mojprop_db_router import MOJPROP_DB_ALIAS
+        from prop_firm.models import PropSimulationPayment
+        cursor = Mock()
+        fake = SimpleNamespace(
+            cursor=lambda: nullcontext(cursor),
+            introspection=SimpleNamespace(
+                get_constraints=lambda actual_cursor, table: {
+                    "recipient_unique": {"unique": True, "columns": ["recipient"]}
+                },
+                get_table_description=lambda actual_cursor, table: [
+                    SimpleNamespace(name="payer_hex41")
+                ],
+            ),
+        )
+        with patch("django.db.connections", {MOJPROP_DB_ALIAS: fake}), \
+             override_settings(MPW_MOJPROP_SINGLE_RECEIVER_MODE=True):
+            with self.assertRaises(admission.Starter30PaidAdmissionHold):
+                admission.require_live_unique_invoice_recipient_schema()
+
+    def test_07c_single_receiver_schema_accepts_non_unique_recipient_index(self):
+        from config.mojprop_db_router import MOJPROP_DB_ALIAS
+        cursor = Mock()
+        fake = SimpleNamespace(
+            cursor=lambda: nullcontext(cursor),
+            introspection=SimpleNamespace(
+                get_constraints=lambda actual_cursor, table: {
+                    "txid_unique": {"unique": True, "columns": ["txid"]}
+                },
+                get_table_description=lambda actual_cursor, table: [
+                    SimpleNamespace(name="payer_hex41")
+                ],
+            ),
+        )
+        with patch("django.db.connections", {MOJPROP_DB_ALIAS: fake}), \
+             override_settings(MPW_MOJPROP_SINGLE_RECEIVER_MODE=True):
+            self.assertIsNone(admission.require_live_unique_invoice_recipient_schema())
 
     def test_08_false_applied_legacy_root_refuses_new_paid_invoice(self):
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
