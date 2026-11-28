@@ -113,8 +113,8 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
 
     def test_process_argv_probe_returns_only_safe_identity_booleans(self):
         raw = (
-            b"/usr/bin/python3\\x00/home/zomorod2/Saeit-mojprop-candidate-20261122/"
-            b"passenger_wsgi.py\\x00--token=NEVER-RETURN-THIS\\x00"
+            b"/usr/bin/python3\x00/home/zomorod2/Saeit-mojprop-candidate-20261122/"
+            b"passenger_wsgi.py\x00--token=NEVER-RETURN-THIS\x00"
         )
         found = _process_argv_signals(raw)
         self.assertTrue(found["argv_mentions_app_root"])
