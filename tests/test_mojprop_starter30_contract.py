@@ -73,6 +73,14 @@ class Starter30ContractTests(unittest.TestCase):
         self.assertIn("company-funded", contract)
         self.assertIn("reward reserve", contract)
         self.assertNotIn("cash payout, prize", contract)
+        settlement = (
+            Path(__file__).resolve().parents[1]
+            / "docs/mojprop/starter30-native-trx-settlement-gates.md"
+        ).read_text(encoding="utf-8").lower()
+        self.assertIn("distinct from the 30 trx entry payment", settlement)
+        self.assertIn("company-controlled reward reserve", settlement)
+        self.assertIn("pending liability", settlement)
+        self.assertIn("separate financial flows", settlement)
 
     def test_manual_request_only(self):
         self.assertEqual(public_product()["availability"],
