@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 from scripts.mojprop_live_intake_source_drift_readonly_c95 import (
-    EXPECTED, MAX_SOURCE, exact_git_blob, safe_source_state
+    EXPECTED, MAX_SOURCE, ROOT, WEBROOT, exact_git_blob, safe_source_state
 )
 
 
@@ -184,3 +184,10 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
         self.assertIn('if host in {"mojprop.top", "www.mojprop.top"}:', source)
         self.assertIn('path("", _host_aware_home, name="home")', source)
 
+
+    def test_live_probe_targets_only_the_discovered_mojprop_app_root(self):
+        expected = Path("/home/zomorod2/Saeit-mojprop-candidate-20261122")
+        self.assertEqual(ROOT, expected)
+        self.assertEqual(WEBROOT, expected)
+        self.assertNotIn("Saeit-staging", str(ROOT))
+        self.assertNotIn("mojplaywin.com", str(WEBROOT))
