@@ -47,9 +47,12 @@ class Starter30PublicOwnerPolicyParityTests(unittest.TestCase):
         import hashlib
         raw = STATIC_PAGE.read_bytes()
         blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-        self.assertEqual(blob, "f59c5c919b7c0c13358ced7fa751f8132399bc08")
+        self.assertEqual(blob, "TO_BE_REPINNED_AFTER_HTML")
         self.assertNotIn('id="profit-reward-schedule"', self.page)
-        self.assertIn("no wallet connection is required", self.page.lower())\n        self.assertIn("paid admissions are currently closed", self.page.lower())\n        self.assertNotIn("/mojprop-starter30-checkout/", self.page)
+        self.assertIn("no wallet connection is required", self.page.lower())
+        self.assertIn("paid admissions are currently closed", self.page.lower())
+        self.assertIn("do not send trx", self.page.lower())
+        self.assertNotIn("/mojprop-starter30-checkout/", self.page)
 
     def test_04_guide_discloses_policy_not_actual_paid_reward(self):
         t = self.guide.lower()
@@ -61,7 +64,7 @@ class Starter30PublicOwnerPolicyParityTests(unittest.TestCase):
 
     def test_05_no_direct_wallet_or_paid_fee_collection_created(self):
         self.assertIn('action="/mojprop-starter30-status/"', self.page)
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", self.page.lower())
+        self.assertIn("no wallet connection is required", self.page.lower())
         self.assertIn("unique server-issued invoice", self.guide.lower())
         self.assertIn("no customer capital is accepted", self.page.lower())
         self.assertNotIn('action="/mojprop-starter30-checkout/" method="post"', self.page)
