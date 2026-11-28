@@ -47,7 +47,7 @@ class Starter30PublicOwnerPolicyParityTests(unittest.TestCase):
         import hashlib
         raw = STATIC_PAGE.read_bytes()
         blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-        self.assertEqual(blob, "TO_BE_REPINNED_AFTER_HTML")
+        self.assertEqual(blob, "b859c446709e102cb7b2363ade8c71ef62c37709")
         self.assertNotIn('id="profit-reward-schedule"', self.page)
         self.assertIn("no wallet connection is required", self.page.lower())
         self.assertIn("paid admissions are currently closed", self.page.lower())
