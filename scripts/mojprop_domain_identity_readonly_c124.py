@@ -148,7 +148,9 @@ def inspect():
         "passenger_applications_for_domain": 0,
         "passenger_application_root": None,
         "passenger_application_uri": None,
-        "passenger_startup_file": None,\n        "passenger_python_version": None,\n        "passenger_app_type": None,
+        "passenger_startup_file": None,
+        "passenger_python_version": None,
+        "passenger_app_type": None,
         "passenger_enabled": None,
         "raw_provider_data_emitted": False,
         "files_read": False,
@@ -218,7 +220,7 @@ def inspect():
                 out["passenger_python_version"] = next(
                     (v[:16] for k, v in _walk(app)
                      if k in {"python_version", "pythonversion", "python"}
-                     and type(v) is str and re.fullmatch(r"3\\.\\d{1,2}", v)), None
+                     and type(v) is str and re.fullmatch(r"3\.\d{1,2}", v)), None
                 )
                 out["passenger_app_type"] = next(
                     (v.lower() for k, v in _walk(app)
