@@ -216,14 +216,30 @@ def _virtualenv_candidates(euid: int) -> list:
     return [unique[key] for key in sorted(unique)][:18]
 
 
+def _process_argv_signals(raw: bytes) -> dict:
+    """Return booleans only; never expose process arguments or environment values."""
+    args = [item for item in raw[:8192].split(b"\\x00") if item]
+    root = str(APP_ROOT).encode("utf-8")
+    return {
+        "argv_mentions_app_root": any(root in item for item in args),
+        "argv_mentions_passenger_wsgi": any(
+            item.rsplit(b"/", 1)[-1] == b"passenger_wsgi.py" for item in args
+        ),
+    }
+
+
 def _proc_worker_signals(euid: int) -> dict:
     out = {
         "proc_scan_completed": False,
         "owned_processes_scanned": 0,
+        "owned_python_processes_scanned": 0,
         "python_processes_with_app_root_cwd": 0,
+        "python_processes_with_app_root_argv": 0,
+        "python_processes_with_wsgi_argv": 0,
         "passenger_app_root_env_matches": 0,
         "python_processes_with_passenger_app_root_env": 0,
         "python_processes_with_passenger_root_env_and_app_root_cwd": 0,
+        "candidate_worker_executable_paths": [],
         "worker_executable_paths": [],
     }
     proc = Path("/proc")
@@ -235,28 +251,43 @@ def _proc_worker_signals(euid: int) -> dict:
                     pids.append(entry.name)
                 if len(pids) >= MAX_PROC_ENTRIES:
                     break
-        paths = set()
+        paths, candidates = set(), set()
         for pid in pids:
             base = proc / pid
             try:
                 status = (base / "status").read_text(
                     encoding="ascii", errors="ignore"
                 )[:8192]
-                match = re.search(r"(?m)^Uid:\s+\d+\s+(\d+)", status)
+                match = re.search(r"(?m)^Uid:\\s+\\d+\\s+(\\d+)", status)
                 if not match or int(match.group(1)) != euid:
                     continue
                 out["owned_processes_scanned"] += 1
                 cwd = os.readlink(base / "cwd")
                 exe = os.readlink(base / "exe")
+                comm = (base / "comm").read_text(
+                    encoding="ascii", errors="ignore"
+                ).strip()[:64].lower()
+                argv_raw = (base / "cmdline").read_bytes()[:8192]
+                argv = _process_argv_signals(argv_raw)
+                first_arg = argv_raw.split(b"\\x00", 1)[0].rsplit(b"/", 1)[-1].lower()
                 is_python = bool(
-                    re.search(r"/python(?:\d+(?:\.\d+)*)?(?:\s|$)", exe)
+                    re.search(r"(?:^|/)python(?:\\d+(?:\\.\\d+)*)?$", exe)
+                    or re.fullmatch(r"python(?:\\d+(?:\\.\\d+)*)?", comm)
+                    or re.fullmatch(rb"python(?:\\d+(?:\\.\\d+)*)?", first_arg)
                 )
-                if cwd == str(APP_ROOT) and is_python:
+                if not is_python:
+                    continue
+                out["owned_python_processes_scanned"] += 1
+                if cwd == str(APP_ROOT):
                     out["python_processes_with_app_root_cwd"] += 1
+                if argv["argv_mentions_app_root"]:
+                    out["python_processes_with_app_root_argv"] += 1
+                if argv["argv_mentions_passenger_wsgi"]:
+                    out["python_processes_with_wsgi_argv"] += 1
                 env_match = False
                 try:
                     raw = (base / "environ").read_bytes()[:MAX_ENV_BYTES]
-                    for item in raw.split(b"\x00"):
+                    for item in raw.split(b"\\x00"):
                         if item.startswith(b"PASSENGER_APP_ROOT="):
                             value = item.split(b"=", 1)[1].decode("utf-8", "replace")
                             env_match = value == str(APP_ROOT)
@@ -265,16 +296,20 @@ def _proc_worker_signals(euid: int) -> dict:
                     pass
                 if env_match:
                     out["passenger_app_root_env_matches"] += 1
-                    if is_python:
-                        out["python_processes_with_passenger_app_root_env"] += 1
-                        if cwd == str(APP_ROOT):
-                            out["python_processes_with_passenger_root_env_and_app_root_cwd"] += 1
-                        if (cwd == str(APP_ROOT)
-                                and re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", exe)):
-                            paths.add(exe[:512])
+                    out["python_processes_with_passenger_app_root_env"] += 1
+                    if cwd == str(APP_ROOT):
+                        out["python_processes_with_passenger_root_env_and_app_root_cwd"] += 1
+                if ((env_match or argv["argv_mentions_app_root"]
+                     or argv["argv_mentions_passenger_wsgi"])
+                        and re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", exe)):
+                    candidates.add(exe[:512])
+                if (env_match and cwd == str(APP_ROOT)
+                        and re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", exe)):
+                    paths.add(exe[:512])
             except (OSError, ValueError, UnicodeError):
                 continue
         out["proc_scan_completed"] = True
+        out["candidate_worker_executable_paths"] = sorted(candidates)[:8]
         out["worker_executable_paths"] = sorted(paths)[:6]
     except OSError:
         pass
