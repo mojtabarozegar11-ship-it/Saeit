@@ -37,30 +37,35 @@ def exact_git_blob(data):
         raise ValueError("unexpected source")
     return hashlib.sha1(b"blob " + str(len(data)).encode() + bytes([0]) + data).hexdigest()
 
-def safe_source_state(root, rel, reference):
-    """Only path identity/boolean returned; no byte content or arbitrary path."""
+def safe_source_identity(root, rel, reference):
+    """Return a bounded state and Git blob ID; never emit source bytes."""
     target = root / rel
     if not root.is_dir() or root.is_symlink():
-        return "unavailable"
+        return "unavailable", None
     cursor = target
     while cursor != root:
         if cursor.is_symlink() or root not in cursor.parents:
-            return "unavailable"
+            return "unavailable", None
         cursor = cursor.parent
     try:
         meta = target.lstat()
         if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.geteuid()
                 or meta.st_size > MAX_SOURCE or meta.st_mode & 0o002):
-            return "unsafe"
+            return "unsafe", None
         with target.open("rb") as handle:
             body = handle.read(MAX_SOURCE + 1)
-        return "matches" if exact_git_blob(body) == reference else "drifted"
+        actual = exact_git_blob(body)
+        return ("matches" if actual == reference else "drifted"), actual
     except FileNotFoundError:
-        # Distinguish a genuinely absent reviewed module from unreadable
-        # content; never disclose arbitrary paths or exception messages.
-        return "missing"
+        return "missing", None
     except (OSError, ValueError):
-        return "unavailable"
+        return "unavailable", None
+
+
+def safe_source_state(root, rel, reference):
+    """Compatibility wrapper for the string-only source state."""
+    return safe_source_identity(root, rel, reference)[0]
+
 
 def read_only_route_snapshot():
     from django.urls import resolve
@@ -104,8 +109,14 @@ def main():
         if any(p.is_symlink() or not p.is_dir() for p in (ROOT, WEBROOT)):
             raise ValueError("app path not trusted")
         out["app_root_verified"] = True
+        observations = {
+            p: safe_source_identity(ROOT, p, v) for p, v in EXPECTED.items()
+        }
         out["source_identity"] = {
-            p: safe_source_state(ROOT, p, v) for p, v in EXPECTED.items()
+            p: state for p, (state, _digest) in observations.items()
+        }
+        out["source_git_blobs"] = {
+            p: digest for p, (_state, digest) in observations.items()
         }
         wsgi = WEBROOT / "passenger_wsgi.py"
         if wsgi.is_file() and not wsgi.is_symlink():
