@@ -106,7 +106,7 @@ jobs:
           test ! -L scripts/mojprop_critical_routes_readonly_c149.py
           test "$(git hash-object -- scripts/mojprop_critical_routes_readonly_c149.py)" = "768deb6c7cc338a1d03d4e87ec8bcf6e8a5bc811"
           test ! -L tests/test_mojprop_critical_routes_readonly_c149.py
-          test "$(git hash-object -- tests/test_mojprop_critical_routes_readonly_c149.py)" = "9ae3a59f3c2157a6687f0f5f8eb77b657ea9e5f0"
+          test "$(git hash-object -- tests/test_mojprop_critical_routes_readonly_c149.py)" = "0a49ea043af017b7f5b3a01f3a3162682aa48a1d"
           test ! -L tests/test_mojprop_passenger_context_readonly_c144.py
           test "$(git hash-object -- tests/test_mojprop_passenger_context_readonly_c144.py)" = "43ab755d3c9a402a858153dbae76b0e85574677d"
           test ! -L scripts/mojprop_addon_domain_passenger_readonly_c140.py
