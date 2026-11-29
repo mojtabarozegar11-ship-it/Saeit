@@ -36,9 +36,9 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         config.mkdir()
         (config / "wsgi.py").write_text("application = object()\n", encoding="utf-8")
         self.payload = {
-            "result": {
-                "status": 1,
+            "cpanelresult": {
                 "data": [{"domain": "mojprop.top", "docroot": str(self.docroot)}],
+                "event": {"result": 1},
             }
         }
         self.passenger_apps_payload = {
@@ -52,7 +52,7 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         owner = SimpleNamespace(pw_name="zomorod2")
         with patch.object(probe.pwd, "getpwuid", return_value=owner):
             return probe.inspect(
-                uapi_payload=self.payload,
+                api2_payload=self.payload,
                 uapi_passenger_apps_payload=self.passenger_apps_payload,
                 home=self.home,
                 workers={"candidate_count": 2, "cwd_docroot_count": 1,
@@ -61,17 +61,24 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
                 **kwargs,
             )
 
-    def test_both_uapi_lookups_are_explicitly_scoped_to_the_cpanel_owner(self):
-        result = SimpleNamespace(returncode=0, stdout=b'{"result":{"status":1,"data":[]}}')
-        with patch.object(probe.shutil, "which", return_value="/usr/bin/uapi"), patch.object(
-            probe.subprocess, "run", return_value=result
+    def test_docroot_api2_and_passenger_uapi_are_explicitly_scoped_to_owner(self):
+        api2_result = SimpleNamespace(
+            returncode=0,
+            stdout=b'{"cpanelresult":{"data":[],"event":{"result":1}}}',
+        )
+        uapi_result = SimpleNamespace(
+            returncode=0,
+            stdout=b'{"result":{"status":1,"data":[]}}',
+        )
+        with patch.object(probe.shutil, "which", side_effect=["/usr/bin/cpapi2", "/usr/bin/uapi"]), patch.object(
+            probe.subprocess, "run", side_effect=[api2_result, uapi_result]
         ) as run:
-            probe._uapi_payload()
-            domain_args = run.call_args.args[0]
-            self.assertIn("--user=zomorod2", domain_args)
-            self.assertEqual(domain_args[-3:], ["DomainInfo", "domains_data", "format=list"])
+            probe._cpapi2_docroots_payload()
+            docroot_args = run.call_args_list[0].args[0]
+            self.assertIn("--user=zomorod2", docroot_args)
+            self.assertEqual(docroot_args[-2:], ["DomainLookup", "getdocroots"])
             probe._uapi_passenger_apps_payload()
-            passenger_args = run.call_args.args[0]
+            passenger_args = run.call_args_list[1].args[0]
             self.assertIn("--user=zomorod2", passenger_args)
             self.assertEqual(passenger_args[-2:], ["PassengerApps", "list_applications"])
 
