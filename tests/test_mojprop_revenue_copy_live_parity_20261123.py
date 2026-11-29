@@ -25,18 +25,8 @@ class CommercialPaymentCopyParityTests(unittest.TestCase):
                     "MOJ-PROP-01 and live funded accounts remain prelaunch",
                     page,
                 )
-                self.assertIn(
-                    "unambiguous transaction-to-invoice attribution",
-                    page,
-                )
-                self.assertIn(
-                    "No customer should transfer TRX before a unique checkout invoice is issued",
-                    page,
-                )
-                self.assertIn(
-                    'href="/mojprop-starter30-checkout/"',
-                    page,
-                )
+                self.assertIn("A written-terms enquiry is not an order, invoice, receipt or authorization to pay.", page)
+                self.assertNotIn('href="/mojprop-starter30-checkout/"', page)
 
     def test_fixed_price_and_conditional_issuance_remain_clear(self):
         for path in (PAYMENT, PAYMENT_V4):
@@ -64,10 +54,8 @@ class CommercialPaymentCopyParityTests(unittest.TestCase):
             "not payable through this page",
             guide,
         )
-        self.assertIn(
-            "do not transfer TRX until that checkout issues your own unique invoice",
-            guide,
-        )
+        self.assertIn("Do not transfer 30 TRX for Starter30", guide)
+        self.assertNotIn('href="/mojprop-starter30-checkout/"', guide)
 
 
 if __name__ == "__main__":
