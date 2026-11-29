@@ -250,7 +250,10 @@ def _venv_config_summary(interpreter, *, configured_version, project, home=HOME,
         "configured_version_matches": False,
         "runtime_version": None,
         "base_python_home_class": "unknown",
+        "base_python_version": None,
+        "version_key": None,
         "include_system_site_packages": None,
+        "config_keys": [],
         "app_root_candidate_labels": [],
         "config_sha256": None,
     }
@@ -276,13 +279,20 @@ def _venv_config_summary(interpreter, *, configured_version, project, home=HOME,
         key = key.strip().lower()
         if key in ("version", "home", "include-system-site-packages"):
             values[key] = value.strip()
-    version_match = re.fullmatch(r"([0-9]+\.[0-9]+)(?:\.[0-9]+)?", values.get("version", ""))
-    if version_match:
-        result["runtime_version"] = version_match.group(1)
-        result["configured_version_matches"] = (
-            configured_version is not None and version_match.group(1) == configured_version
+    result["config_keys"] = sorted(values.keys())
+    for key in ("version", "version_info", "version-info", "python-version"):
+        version_match = re.search(
+            r"(?<![0-9])([0-9]+\.[0-9]+)(?:\.[0-9]+)?",
+            values.get(key, ""),
         )
+        if version_match:
+            result["runtime_version"] = version_match.group(1)
+            result["version_key"] = key
+            break
     base = values.get("home", "").rstrip("/").lower()
+    base_version = re.search(r"python(?:3[._-]?)([0-9]{2})(?:/|$)", base)
+    if base_version:
+        result["base_python_version"] = "3." + base_version.group(1)
     if "/opt/alt/" in base:
         result["base_python_home_class"] = "alt_python"
     elif "/opt/cpanel/ea-python" in base:
@@ -291,6 +301,10 @@ def _venv_config_summary(interpreter, *, configured_version, project, home=HOME,
         result["base_python_home_class"] = "system"
     elif base:
         result["base_python_home_class"] = "other"
+    observed_version = result["runtime_version"] or result["base_python_version"]
+    result["configured_version_matches"] = (
+        configured_version is not None and observed_version == configured_version
+    )
     flag = values.get("include-system-site-packages", "").lower()
     if flag in ("true", "false"):
         result["include_system_site_packages"] = (flag == "true")
@@ -347,8 +361,9 @@ def _python_directive_summaries(htaccess, home=HOME):
             venv = {
                 "state": "not_applicable", "configured_version_matches": False,
                 "runtime_version": None, "base_python_home_class": "system",
-                "include_system_site_packages": None, "app_root_candidate_labels": [],
-                "config_sha256": None,
+                "base_python_version": None, "version_key": None,
+                "include_system_site_packages": None, "config_keys": [],
+                "app_root_candidate_labels": [], "config_sha256": None,
             }
         else:
             project_class = "unknown"
