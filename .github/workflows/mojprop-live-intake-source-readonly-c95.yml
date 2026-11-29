@@ -227,9 +227,13 @@ jobs:
           ready=(valid and d.get("runtime_source_ready") is True
                  and all(key in d for key in required))
           if not ready:
+              missing=d.get("runtime_import_error")
+              if not isinstance(missing,str) or not missing or not all(part.isidentifier() for part in missing.split(".")):
+                  missing=None
               summary={"read_only":True,"available":False,
                        "runtime_source_ready":d.get("runtime_source_ready") is True,
-                       "import_error_present":bool(d.get("runtime_import_error")),
+                       "import_error_present":bool(missing),
+                       "missing_module":missing,
                        "probe_exit":int(sys.argv[2])}
           else:
               flags=d.get("payment_flags") if isinstance(d.get("payment_flags"),dict) else {}
@@ -312,6 +316,6 @@ jobs:
         run: |
           work="$RUNNER_TEMP/mojprop-source-c95"
           if test -d "$work"; then
-            rm -f "$work/host.key" "$work/known" "$work/config" "$work/signal-runtime.json" "$work/signal-products.json"
+            rm -f "$work/host.key" "$work/known" "$work/config" "$work/signal-runtime.json" "$work/signal-products.json" "$work/mojprop-signal-project-root"
             rmdir "$work"
           fi
