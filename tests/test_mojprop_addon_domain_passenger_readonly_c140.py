@@ -87,6 +87,19 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
             self.assertIn("--user=zomorod2", passenger_args)
             self.assertEqual(passenger_args[-2:], ["PassengerApps", "list_applications"])
 
+    def test_cpapi2_probe_failure_states_are_explicit_and_redacted(self):
+        for state in (
+            "cpapi2_binary_missing",
+            "cpapi2_output_too_large",
+            "cpapi2_command_failed",
+            "cpapi2_invalid_json",
+            "cpapi2_invalid_response",
+            "cpapi2_timeout",
+            "cpapi2_execution_error",
+        ):
+            with self.subTest(state=state):
+                self.assertEqual(probe._target_docroot({"_c140_status": state}), (state, None))
+
     def test_exact_domain_docroot_is_found_without_exposing_the_path(self):
         report = self._inspect()
         self.assertEqual(report["domain_mapping"], "found")
