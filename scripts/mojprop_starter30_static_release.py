@@ -25,7 +25,7 @@ FILES = LEGACY_FILES + ("checkout-attribution.js",)
 # The owner must explicitly review/re-pin any revision; do not trust staged
 # tarballs or a caller-supplied commit string as proof of identical bytes.
 REVIEWED_GIT_BLOBS = {
-    "index.html": "7f49075e7b48dce6a67997ef5d01db616f869ce4",
+    "index.html": "c18df7eff14d8ec50fded1667f6a85b60c18d2f6",
     "journal-template.csv": "2d732321f1c1f431685e514789cf26bf2a977d84",
     "journal-guide.txt": "1e02213de4bed3fc9211e388b3f8b135ef2c0f0a",
     "checkout-attribution.js": "dbf6035a9cfeb65dd92995d1302081123ebfbe5c",
@@ -169,13 +169,20 @@ def _stage_bytes(run_id: str) -> dict[str, bytes]:
     for item in FILES:
         out[item] = _read_reviewed_stage_file(stage, item)
     page = out["index.html"].decode("utf-8")
+    # Current reviewed source is deliberately CLOSED: this static installer
+    # may publish only the no-payment information page, never a purchase CTA.
     if (not all(mark in page for mark in (
-            "MOJPROP-STARTER30", "Checkout uses a valid email for the receipt and account recovery; no email code or wallet connection is required to begin.",
-            "Review 30 TRX checkout requirements", "connecting a wallet or declaring a sending address is optional.",
-            "100% of every profit earned", "No real funded account",
+            "MOJPROP-STARTER30", "Payment status: closed.",
+            "New paid admissions and invoice issuance are currently closed.",
+            "Do not send TRX.", "100% of every profit earned",
+            "No real funded account", "No customer capital is accepted",
+            '<form action="/mojprop-starter30-status/" method="get"',
             '<script defer src="/moj-prop/starter-30-trx/checkout-attribution.js"></script>'))
             or 'index,follow' not in page
-            or 'href="/mojprop-starter30-checkout/"' not in page
+            or 'href="/mojprop-starter30-checkout/"' in page
+            or 'method="post"' in page.lower()
+            or 'name="txid"' in page
+            or 'name="payer_address"' in page
             or "Payment is currently unavailable" in page
             or '/moj-prop-intake/?format=html&amp;service=blueprint&amp;package=starter-30-trx' not in page
             or b"session,closing_equity_usd,risk_plan_recorded,reflection_recorded" not in out["journal-template.csv"]
