@@ -1068,7 +1068,7 @@ jobs:
                   print("MOJPROP_" + label + "_HTACCESS=ABSENT_OR_UNREADABLE")
               else:
                   text = config.decode("utf-8", "replace")
-                      app_roots = re.findall(
+                  app_roots = re.findall(
                       r"(?im)^\s*PassengerAppRoot\s+([^\r\n#]+)", text
                   )
                   python_directives = re.findall(
