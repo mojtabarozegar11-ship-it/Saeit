@@ -107,6 +107,12 @@ jobs:
               else
                 echo "PUBLIC_MOJPROP_TOP_STARTER_LINK=no"
               fi
+              if grep -Fqi 'Buy the 9.90 USD Educational Weekly Brief' "$check_dir/$name.body"; then
+                echo "PUBLIC_MOJPROP_TOP_LEGACY_PAID_CTA=yes"
+                mojprop_top_copy_issues=$((mojprop_top_copy_issues+1))
+              else
+                echo "PUBLIC_MOJPROP_TOP_LEGACY_PAID_CTA=no"
+              fi
             fi
             if [[ "$code" == "200" && "$name" == "mojprop_top_starter30" ]]; then
               if grep -Fqi 'new paid admissions and invoice issuance are currently closed' "$check_dir/$name.body" &&
