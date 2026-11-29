@@ -191,6 +191,9 @@ def issue_invoice(
     emails competing for the same address; no exposed address is ever recycled.
     """
     require_release()
+    # Do not issue a new invoice (and thereby invite a customer transfer)
+    # until invoice-bound wallet ownership proof is implemented.
+    _require_wallet_ownership_proof()
     if terms_accepted is not True:
         raise Starter30PaymentRejected("simulation disclosure must be accepted")
     verify_pre_invoice_configuration()
