@@ -21,7 +21,7 @@ class EnglishFreeTermsSourceParityTests(unittest.TestCase):
     def test_product_does_not_invite_unverified_invoice_or_trx_payment(self):
         content = PRODUCT.read_text(encoding="utf-8")
         self.assertIn("Request written Starter30 conditions — no payment", content)
-        self.assertIn("Payment status: closed.", content.lower())
+        self.assertIn("payment status: closed.", content.lower())
         self.assertIn("New paid admissions and invoice issuance are currently closed.", content)
         self.assertIn(FREE, content)
         self.assertNotIn(">Review 30 TRX checkout requirements</a>", content)
