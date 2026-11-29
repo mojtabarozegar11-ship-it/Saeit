@@ -1,0 +1,427 @@
+#!/usr/bin/env python3
+"""Read-only cPanel UAPI discovery of mojprop.top's real docroot and Passenger wiring.
+
+This diagnostic does not guess document roots, mutate files, restart Passenger,
+import Django, read databases/customer records, or authorize a release.
+"""
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import stat
+import subprocess
+import time
+
+HOME = Path("/home/zomorod2")
+DOMAIN = "mojprop.top"
+UAPI_DOMAIN_MODULE = "DomainLookup"
+UAPI_DOMAIN_FUNCTION = "getdocroots"
+MAX_UAPI_BYTES = 2_000_000
+MAX_SOURCE_BYTES = 65_536
+MAX_STATUS_BYTES = 1_000_000
+
+
+def _uapi_payload():
+    """Call only the cPanel read-only UAPI docroot inventory."""
+    executable = shutil.which("uapi") or (
+        "/usr/local/cpanel/bin/uapi"
+        if Path("/usr/local/cpanel/bin/uapi").is_file()
+        else None
+    )
+    if not executable:
+        return None
+    try:
+        result = subprocess.run(
+            [executable, "--output=json", UAPI_DOMAIN_MODULE, UAPI_DOMAIN_FUNCTION],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=20,
+            check=False,
+            env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+                 "LANG": "C", "LC_ALL": "C"},
+        )
+        if result.returncode != 0 or len(result.stdout) > MAX_UAPI_BYTES:
+            return None
+        value = json.loads(result.stdout)
+        return value if isinstance(value, dict) else None
+    except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
+        return None
+
+
+def _target_docroot(payload):
+    """Return only the exact domain's docroot; never return other domain records."""
+    if not isinstance(payload, dict):
+        return "uapi_unavailable", None
+    result = payload.get("result")
+    if not isinstance(result, dict) or result.get("status") != 1:
+        return "uapi_unavailable", None
+    rows = result.get("data")
+    if not isinstance(rows, list) or len(rows) > 256:
+        return "uapi_unavailable", None
+    matches = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        domain = row.get("domain")
+        if type(domain) is str and domain.strip().lower().rstrip(".") == DOMAIN:
+            matches.append(row)
+    if not matches:
+        return "not_found", None
+    if len(matches) != 1:
+        return "ambiguous", None
+    row = matches[0]
+    root = row.get("docroot") or row.get("documentroot")
+    if type(root) is not str or not root:
+        return "missing_docroot_field", None
+    return "found", root
+
+
+def _safe_owned_directory(path, home=HOME):
+    """No symlinks, no traversal, fixed home boundary, owner-controlled directories."""
+    try:
+        if type(path) is not Path or not path.is_absolute() or ".." in path.parts:
+            return "unsafe"
+        home_info = home.lstat()
+        if (not stat.S_ISDIR(home_info.st_mode) or home_info.st_uid != os.geteuid()
+                or home.is_symlink() or home_info.st_mode & 0o022):
+            return "unsafe"
+        if path == home or home not in path.parents:
+            return "outside_home"
+        cursor = home
+        for part in path.relative_to(home).parts:
+            cursor = cursor / part
+            info = cursor.lstat()
+            if (stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+                    or info.st_uid != os.geteuid() or info.st_mode & 0o022):
+                return "unsafe"
+        return "safe"
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "unavailable"
+
+
+def _safe_file(path, max_bytes=MAX_SOURCE_BYTES):
+    try:
+        info = path.lstat()
+        if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.geteuid() or info.st_mode & 0o022
+                or info.st_nlink != 1 or info.st_size > max_bytes):
+            return "unsafe", None
+        return "present", path.read_bytes()
+    except FileNotFoundError:
+        return "missing", None
+    except OSError:
+        return "unavailable", None
+
+
+def _passenger_directives(htaccess):
+    if not isinstance(htaccess, str) or len(htaccess) > MAX_SOURCE_BYTES:
+        return {"app_root_state": "unavailable",
+                "python_directive_count": 0,
+                "python_311": False,
+                "python_expected_venv": False,
+                "startup_file_count": 0,
+                "startup_file_is_wsgi": False,
+                "rewrite_rule_count": 0}, None
+    roots = re.findall(r"(?im)^\s*PassengerAppRoot\s+([^\r\n#]+)", htaccess)
+    pythons = re.findall(r"(?im)^\s*PassengerPython\s+([^\r\n#]+)", htaccess)
+    startup = re.findall(r"(?im)^\s*PassengerStartupFile\s+([^\r\n#]+)", htaccess)
+    root = roots[0].strip().strip('"') if len(roots) == 1 else None
+    return {
+        "app_root_state": "one_declared" if len(roots) == 1 else
+                          "missing" if not roots else "ambiguous",
+        "python_directive_count": min(8, len(pythons)),
+        "python_311": any("/3.11/" in value for value in pythons),
+        "python_expected_venv": any(
+            "/virtualenv/Saeit-staging/3.11/" in value for value in pythons
+        ),
+        "startup_file_count": min(8, len(startup)),
+        "startup_file_is_wsgi": len(startup) == 1 and
+                                Path(startup[0].strip()).name == "passenger_wsgi.py",
+        "rewrite_rule_count": min(32, len(re.findall(
+            r"(?im)^\s*RewriteRule\b", htaccess
+        ))),
+    }, root
+
+
+def _wsgi_summary(data):
+    result = {
+        "state": "missing",
+        "sha256": None,
+        "ast_parsed": False,
+        "application_binding": False,
+        "django_wsgi_entrypoint": False,
+        "staging_literal": False,
+    }
+    if data is None:
+        return result
+    result["state"] = "unsafe"
+    try:
+        tree = ast.parse(data.decode("utf-8"), mode="exec")
+    except (UnicodeDecodeError, SyntaxError, ValueError, RecursionError, MemoryError):
+        return result
+    result["ast_parsed"] = True
+    result["state"] = "present"
+    result["sha256"] = hashlib.sha256(data).hexdigest()
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == "application" for t in targets):
+                result["application_binding"] = True
+        if isinstance(node, ast.ImportFrom) and node.module == "config.wsgi":
+            if any(alias.name == "application" for alias in node.names):
+                result["application_binding"] = True
+    strings = [n.value for n in ast.walk(tree)
+               if isinstance(n, ast.Constant) and type(n.value) is str]
+    result["django_wsgi_entrypoint"] = (
+        "config.wsgi" in strings or "get_wsgi_application" in strings
+    )
+    result["staging_literal"] = any(
+        value in strings for value in (
+            "/home/zomorod2/Saeit-staging",
+            "/home/zomorod2/Saeit-mojprop-candidate-20261122",
+        )
+    )
+    return result
+
+
+def _worker_summary(docroot, app_root):
+    result = {"candidate_count": 0, "cwd_docroot_count": 0, "cwd_app_root_count": 0}
+    proc = Path("/proc")
+    if not proc.is_dir():
+        return result
+    uid = os.geteuid()
+    try:
+        for entry in proc.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                if entry.stat().st_uid != uid:
+                    continue
+                cmd = (entry / "cmdline").read_bytes()[:4096].lower()
+                if not any(marker in cmd for marker in (b"python", b"passenger", b"wsgi")):
+                    continue
+                result["candidate_count"] = min(100, result["candidate_count"] + 1)
+                cwd = Path(os.readlink(entry / "cwd"))
+                if cwd == docroot or docroot in cwd.parents:
+                    result["cwd_docroot_count"] = min(100, result["cwd_docroot_count"] + 1)
+                if app_root and (cwd == app_root or app_root in cwd.parents):
+                    result["cwd_app_root_count"] = min(100, result["cwd_app_root_count"] + 1)
+            except (OSError, ValueError):
+                continue
+    except OSError:
+        pass
+    return result
+
+
+def _passenger_status_summary(docroot, app_root):
+    executable = shutil.which("passenger-status")
+    if not executable:
+        return {"available": False, "readable": False,
+                "app_root_matches_docroot": False, "app_root_matches_declared": False}
+    try:
+        result = subprocess.run(
+            [executable], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=12, check=False,
+        )
+        if result.returncode or len(result.stdout) > MAX_STATUS_BYTES:
+            raise ValueError("unreadable passenger status")
+        text = result.stdout.decode("utf-8", "replace")
+        roots = [Path(value.strip()) for value in re.findall(
+            r"(?im)^\s*App root:\s*([^\r\n]+)", text
+        )]
+        return {
+            "available": True,
+            "readable": bool(roots or "Application groups" in text),
+            "app_root_matches_docroot": any(v == docroot for v in roots),
+            "app_root_matches_declared": bool(app_root and any(v == app_root for v in roots)),
+        }
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return {"available": True, "readable": False,
+                "app_root_matches_docroot": False, "app_root_matches_declared": False}
+
+
+def inspect(*, uapi_payload=None, home=HOME, workers=None, passenger_status_text=None):
+    if pwd.getpwuid(os.geteuid()).pw_name != "zomorod2":
+        return {
+            "schema": "mojprop.addon_domain_passenger.readonly.c140.v1",
+            "read_only": True, "cPanel_owner_verified": False,
+            "domain": DOMAIN, "domain_mapping": "wrong_owner",
+            "docroot_state": "unavailable", "docroot_class": "unknown",
+            "files": {}, "passenger": {}, "workers": {},
+            "financial_writes": False, "customer_data_accessed": False,
+            "release_permitted": False,
+        }
+    payload = _uapi_payload() if uapi_payload is None else uapi_payload
+    mapping_state, root_value = _target_docroot(payload)
+    docroot = None
+    root_state = "unavailable"
+    if mapping_state == "found":
+        try:
+            candidate = Path(root_value)
+            root_state = _safe_owned_directory(candidate, home=home)
+            if root_state == "safe":
+                docroot = candidate
+        except (TypeError, ValueError):
+            root_state = "unsafe"
+
+    report = {
+        "schema": "mojprop.addon_domain_passenger.readonly.c140.v1",
+        "read_only": True,
+        "cPanel_owner_verified": True,
+        "domain": DOMAIN,
+        "domain_mapping": mapping_state,
+        "docroot_state": root_state,
+        "docroot_class": "unknown",
+        "files": {
+            "htaccess": "not_checked", "passenger_wsgi": "not_checked",
+            "manage_py": "not_checked", "index_html": "not_checked",
+            "config_wsgi": "not_checked",
+        },
+        "passenger": {
+            "app_root_state": "not_checked", "python_directive_count": 0,
+            "python_311": False, "python_expected_venv": False,
+            "startup_file_count": 0, "startup_file_is_wsgi": False,
+            "rewrite_rule_count": 0, "app_root_class": "unknown",
+            "wsgi_state": "not_checked", "wsgi_sha256": None,
+            "wsgi_ast_parsed": False, "application_binding": False,
+            "django_wsgi_entrypoint": False, "staging_literal": False,
+            "status_available": False, "status_readable": False,
+            "status_app_root_matches_docroot": False,
+            "status_app_root_matches_declared": False,
+        },
+        "workers": {"candidate_count": 0, "cwd_docroot_count": 0,
+                    "cwd_app_root_count": 0},
+        "customer_data_accessed": False,
+        "database_accessed": False,
+        "email_sent": False,
+        "payment_created": False,
+        "files_modified": False,
+        "passenger_restarted": False,
+        "release_permitted": False,
+        "financial_writes": False,
+    }
+    if docroot is None:
+        return report
+
+    if docroot == home / "mojplaywin.com":
+        report["docroot_class"] = "mojplaywin_public_root"
+    elif docroot == home / "Saeit-staging":
+        report["docroot_class"] = "staging_repository_root"
+    elif docroot == home / "public_html":
+        report["docroot_class"] = "account_public_html"
+    else:
+        report["docroot_class"] = "separate_account_docroot"
+
+    for name, rel in (
+        ("htaccess", ".htaccess"),
+        ("passenger_wsgi", "passenger_wsgi.py"),
+        ("manage_py", "manage.py"),
+        ("index_html", "index.html"),
+        ("config_wsgi", "config/wsgi.py"),
+    ):
+        path = docroot / rel
+        state, _ = _safe_file(path)
+        report["files"][name] = state
+
+    ht_state, ht_bytes = _safe_file(docroot / ".htaccess")
+    directives, declared_text = _passenger_directives(
+        ht_bytes.decode("utf-8", "replace") if ht_bytes is not None else None
+    )
+    declared_root = None
+    declared_state = directives["app_root_state"]
+    if declared_text:
+        try:
+            declared_candidate = Path(declared_text)
+            declared_root_state = _safe_owned_directory(declared_candidate, home=home)
+            if declared_root_state == "safe":
+                declared_root = declared_candidate
+            else:
+                declared_state = declared_root_state
+        except (TypeError, ValueError):
+            declared_state = "unsafe"
+
+    app_root_class = "unknown"
+    if declared_root:
+        if declared_root == docroot:
+            app_root_class = "same_as_docroot"
+        elif docroot in declared_root.parents:
+            app_root_class = "child_of_docroot"
+        elif declared_root == home / "Saeit-staging":
+            app_root_class = "staging_repository_root"
+        elif declared_root == home / "Saeit":
+            app_root_class = "main_repository_root"
+        else:
+            app_root_class = "separate_home_application"
+
+    wsgi_state, wsgi_data = _safe_file(docroot / "passenger_wsgi.py")
+    wsgi = _wsgi_summary(wsgi_data)
+    app_root_wsgi = "missing"
+    app_root_manage = False
+    if declared_root:
+        app_root_wsgi, _ = _safe_file(declared_root / "passenger_wsgi.py")
+        app_root_manage = _safe_file(declared_root / "manage.py")[0] == "present"
+
+    status = _passenger_status_summary(docroot, declared_root)
+    if passenger_status_text is not None:
+        roots = [Path(value.strip()) for value in re.findall(
+            r"(?im)^\s*App root:\s*([^\r\n]+)", passenger_status_text
+        )]
+        status = {
+            "available": True, "readable": bool(roots or "Application groups" in passenger_status_text),
+            "app_root_matches_docroot": any(value == docroot for value in roots),
+            "app_root_matches_declared": bool(declared_root and any(value == declared_root for value in roots)),
+        }
+    worker_data = _worker_summary(docroot, declared_root) if workers is None else workers
+
+    report["passenger"] = {
+        **directives,
+        "app_root_state": declared_state,
+        "app_root_class": app_root_class,
+        "app_root_has_wsgi": app_root_wsgi == "present",
+        "app_root_has_manage_py": app_root_manage,
+        "wsgi_state": wsgi_state,
+        "wsgi_sha256": wsgi["sha256"],
+        "wsgi_ast_parsed": wsgi["ast_parsed"],
+        "application_binding": wsgi["application_binding"],
+        "django_wsgi_entrypoint": wsgi["django_wsgi_entrypoint"],
+        "staging_literal": wsgi["staging_literal"],
+        "status_available": status["available"],
+        "status_readable": status["readable"],
+        "status_app_root_matches_docroot": status["app_root_matches_docroot"],
+        "status_app_root_matches_declared": status["app_root_matches_declared"],
+    }
+    report["workers"] = worker_data
+    return report
+
+
+if __name__ == "__main__":
+    try:
+        print("MOJPROP_C140_ADDON_DOMAIN_READONLY=" + json.dumps(
+            inspect(), sort_keys=True, separators=(",", ":")
+        ))
+    except Exception as exc:
+        # Return only the fixed exception class; never include paths or content.
+        print("MOJPROP_C140_ADDON_DOMAIN_READONLY=" + json.dumps({
+            "schema": "mojprop.addon_domain_passenger.readonly.c140.v1",
+            "read_only": True,
+            "cPanel_owner_verified": False,
+            "domain": DOMAIN,
+            "domain_mapping": "probe_error",
+            "probe_error_type": type(exc).__name__,
+            "customer_data_accessed": False,
+            "database_accessed": False,
+            "email_sent": False,
+            "payment_created": False,
+            "files_modified": False,
+            "passenger_restarted": False,
+            "release_permitted": False,
+            "financial_writes": False,
+        }, sort_keys=True, separators=(",", ":")))
