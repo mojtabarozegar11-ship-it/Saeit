@@ -70,6 +70,7 @@ def collect_report() -> dict:
     }
     return {
         "read_only": True,
+        "runtime_source_ready": True,
         "database_alias": connection.alias,
         "database_vendor": connection.vendor,
         "signal_subscription_table": model._meta.db_table,
