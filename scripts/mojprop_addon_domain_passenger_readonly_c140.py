@@ -38,7 +38,7 @@ def _uapi_payload():
         return None
     try:
         result = subprocess.run(
-            [executable, "--output=json", UAPI_DOMAIN_MODULE, UAPI_DOMAIN_FUNCTION],
+            [executable, "--user=zomorod2", "--output=json", UAPI_DOMAIN_MODULE, UAPI_DOMAIN_FUNCTION],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=20,
@@ -203,7 +203,7 @@ def _uapi_passenger_apps_payload():
         return None
     try:
         result = subprocess.run(
-            [executable, "--output=json", "PassengerApps", "list_applications"],
+            [executable, "--user=zomorod2", "--output=json", "PassengerApps", "list_applications"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=20, check=False,
             env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
