@@ -359,6 +359,16 @@ def _settle_verified_invoice(*, invoice_ref: str, transfer_a):
             if payment.txid == transfer_a.tx_hash:
                 return _paid_result(payment)
             raise Starter30PaymentRejected("invoice is already settled")
+        # P0 containment: a public payer address is not proof that the buyer
+        # controls that wallet. The current checkout has no cryptographic,
+        # invoice-bound wallet challenge/signature verifier. Do not mark an
+        # invoice paid, activate an identity, or create an account until that
+        # verifier is implemented and its durable one-time nonce is consumed
+        # atomically. This intentionally blocks all new automatic settlements;
+        # historical already-paid idempotent reads above remain available.
+        raise Starter30PaymentRejected(
+            "wallet ownership proof is not available; automatic settlement is disabled"
+        )
         if payment.status not in (
             PropSimulationPayment.Status.AWAITING,
             PropSimulationPayment.Status.EXPIRED,
