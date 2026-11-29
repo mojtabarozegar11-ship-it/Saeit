@@ -52,7 +52,7 @@ class RestoreSourceAdmissionOrdering(unittest.TestCase):
         self.assertLess(guard[0], mkdir[0])
 
     def test_reviewed_0047_target_is_not_downgraded(self):
-        self.assertIn('migration_target = "0047_mpw_guest_email_recovery"',
+        self.assertIn('migration_target = "0049_alter_mojproprequest_route"',
                       self.source)
         self.assertIn('"core", migration_target, "--noinput"', self.source)
         self.assertIn("mark_schema_migration_started(backup)", self.source)
