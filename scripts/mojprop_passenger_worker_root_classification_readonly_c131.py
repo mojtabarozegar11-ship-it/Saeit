@@ -33,12 +33,14 @@ LSWGI = {
 def _wsgi_argv(raw: bytes) -> tuple[bool, list[str]]:
     args = [item for item in raw[:8192].split(b"\x00") if item]
     roots = []
-    for path, label in ROOTS.items():
-        marker = path.encode("utf-8")
-        if any(marker in item for item in args):
-            roots.append(label)
+    for item in args:
+        for path, label in sorted(ROOTS.items(), key=lambda entry: len(entry[0]), reverse=True):
+            marker = path.encode("utf-8")
+            if item == marker or item.startswith(marker + b"/"):
+                roots.append(label)
+                break
     is_wsgi = any(item.rsplit(b"/", 1)[-1] == b"passenger_wsgi.py" for item in args)
-    return is_wsgi, roots
+    return is_wsgi, sorted(set(roots))
 
 
 def _environment_labels(raw: bytes) -> tuple[str | None, str | None]:
