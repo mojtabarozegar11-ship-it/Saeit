@@ -70,7 +70,7 @@ class Starter30PublicOfferTests(unittest.TestCase):
         for required in ("30 TRX", "one-time simulated access",
                          'href="/moj-prop-intake/?format=html&amp;service=blueprint&amp;package=starter-30-trx&amp;utm_source=moj_prop&amp;utm_medium=onsite&amp;utm_campaign=starter30_lead&amp;utm_content=free_terms"',
                          "server-issued invoice",
-                         "connecting a wallet or declaring a sending address is optional."):
+                         "Payment status: closed.", "Do not send TRX to any address or wallet."):
             self.assertIn(required, page)
         self.assertEqual(page.lower().count("<form"), 1)
         self.assertIn('<form action="/mojprop-starter30-status/" method="get"', page)
@@ -80,8 +80,8 @@ class Starter30PublicOfferTests(unittest.TestCase):
     def test_current_simulation_and_reward_disclosure(self):
         page = PUBLIC.read_text("utf-8")
         for required in ("No real funded account or customer capital is involved",
-                         "$1,000", "60 days", "100%", "after verification",
-                         "does not guarantee that the trader will generate profit or pass",
+                         "$1,000", "60 days", "100%", "after a successful pass and verification",
+                         "no profit or successful pass is guaranteed",
                          "no real brokerage account or live trade execution",
                          "index,follow"):
             self.assertIn(required, page)
@@ -91,7 +91,7 @@ class Starter30PublicOfferTests(unittest.TestCase):
         for required in ("MOJPROP-STARTER30",
                          "?service=blueprint&amp;package=starter-30-trx#request",
                          "not a CRM request ID, order, invoice, receipt or authorization",
-                         "does not create an order or a paid agreement",
+                         "This enquiry does not create an order, invoice, account or payment authorization.",
                          "Cancellation and refund:", "Current status:"):
             self.assertIn(required, page)
         self.assertNotIn("mailto:", page)
