@@ -188,7 +188,7 @@ def _passenger_directives(htaccess):
         "startup_file_is_wsgi": bool(startup_raw) and len(startup) == 1
                                  and Path(startup[0]).name == "passenger_wsgi.py",
         "rewrite_rule_count": min(32, len(re.findall(
-            r"(?im)^\\s*RewriteRule\\b", htaccess
+            r"(?im)^\s*RewriteRule\b", htaccess
         ))),
     }, root
 
