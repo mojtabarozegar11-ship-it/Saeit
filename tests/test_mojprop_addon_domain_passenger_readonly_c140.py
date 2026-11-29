@@ -181,6 +181,57 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         self.assertNotIn("/home/zomorod2", json.dumps(rows))
         self.assertNotIn("/usr/bin", json.dumps(rows))
 
+    def test_python_directive_uses_safe_pyvenv_metadata_and_maps_root_without_paths(self):
+        project = self.home / "Saeit-staging"
+        project.mkdir()
+        venv = self.home / "virtualenv" / "Saeit-staging" / "3.11"
+        binary_dir = venv / "bin"
+        binary_dir.mkdir(parents=True)
+        executable = binary_dir / "python"
+        executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        executable.chmod(0o755)
+        (venv / "pyvenv.cfg").write_text(
+            "home = /opt/alt/python311\n"
+            "include-system-site-packages = false\n"
+            "version = 3.11.8\n",
+            encoding="utf-8",
+        )
+        text = (
+            "PassengerAppRoot " + str(project) + "\n"
+            "PassengerPython " + str(executable) + "\n"
+        )
+        rows = probe._python_directive_summaries(text, home=self.home)
+        self.assertEqual(len(rows), 1)
+        v = rows[0]["venv"]
+        self.assertEqual(v["state"], "present")
+        self.assertTrue(v["configured_version_matches"])
+        self.assertEqual(v["runtime_version"], "3.11")
+        self.assertEqual(v["base_python_home_class"], "alt_python")
+        self.assertFalse(v["include_system_site_packages"])
+        self.assertEqual(v["app_root_candidate_labels"], ["candidate_1"])
+        self.assertEqual(len(v["config_sha256"]), 16)
+        self.assertNotIn(str(self.home), json.dumps(rows))
+        self.assertNotIn("/opt/alt", json.dumps(rows))
+
+    def test_python_directive_rejects_symlinked_or_unsafe_pyvenv_config(self):
+        project = self.home / "Saeit-staging"
+        project.mkdir()
+        venv = self.home / "virtualenv" / "Saeit-staging" / "3.11"
+        binary_dir = venv / "bin"
+        binary_dir.mkdir(parents=True)
+        executable = binary_dir / "python"
+        executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        executable.chmod(0o755)
+        external = self.home / "outside.cfg"
+        external.write_text("version = 3.11.8\nhome = /usr\n", encoding="utf-8")
+        (venv / "pyvenv.cfg").symlink_to(external)
+        rows = probe._python_directive_summaries(
+            "PassengerPython " + str(executable) + "\n", home=self.home
+        )
+        self.assertEqual(rows[0]["venv"]["state"], "unsafe")
+        self.assertIsNone(rows[0]["venv"]["runtime_version"])
+        self.assertNotIn(str(self.home), json.dumps(rows))
+
     def test_app_root_candidate_rows_link_to_exact_directive_lines_without_paths(self):
         other = self.home / "alternate"
         other.mkdir()
