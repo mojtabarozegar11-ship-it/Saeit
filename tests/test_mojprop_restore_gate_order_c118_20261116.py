@@ -58,7 +58,7 @@ class RestoreGateOrderingTests(unittest.TestCase):
             and any(isinstance(t, ast.Name) and t.id == "migration_target" for t in node.targets)
         ]
         self.assertEqual(len(assignments), 1)
-        self.assertEqual(ast.literal_eval(assignments[0].value), "0047_mpw_guest_email_recovery")
+        self.assertEqual(ast.literal_eval(assignments[0].value), "0049_alter_mojproprequest_route")
 
 
 if __name__ == "__main__":
