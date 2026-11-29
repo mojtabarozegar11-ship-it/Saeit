@@ -204,13 +204,21 @@ jobs:
           except (OSError, UnicodeError, ValueError, TypeError):
               d={}
               valid=False
-          if not valid:
-              summary={"read_only":True,"available":False,"probe_exit":int(sys.argv[2])}
+          required=("runtime_source_ready","signal_subscription_table_exists",
+                    "weekly_terms_migration_applied","terms_match_expected",
+                    "catalog_plan_ids_match_terms","catalog_prices_usd","payment_flags")
+          ready=(valid and d.get("runtime_source_ready") is not False
+                 and all(key in d for key in required))
+          if not ready:
+              summary={"read_only":True,"available":False,
+                       "runtime_source_ready":d.get("runtime_source_ready") is True,
+                       "import_error_present":bool(d.get("runtime_import_error")),
+                       "probe_exit":int(sys.argv[2])}
           else:
               flags=d.get("payment_flags") if isinstance(d.get("payment_flags"),dict) else {}
               prices=d.get("catalog_prices_usd") if isinstance(d.get("catalog_prices_usd"),dict) else {}
               summary={
-                  "read_only":True,"available":True,
+                  "read_only":True,"available":True,"runtime_source_ready":True,
                   "database_alias":d.get("database_alias"),
                   "signal_subscription_table_exists":d.get("signal_subscription_table_exists") is True,
                   "weekly_terms_migration_applied":d.get("weekly_terms_migration_applied") is True,
