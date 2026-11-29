@@ -104,6 +104,20 @@ def _starter30_selection(lead) -> str:
     return "none"
 
 
+def _educational_brief_selection(lead) -> str:
+    """Classify the one-time brief request without treating buyer text as SKU proof."""
+    if lead.route != "brief":
+        return "none"
+    notes = _normalise_line_breaks(lead.notes)
+    code = "EDUCATIONAL-WEEKLY-BRIEF"
+    first_line = notes.splitlines()[0].strip() if notes.splitlines() else ""
+    if first_line.startswith("Requested product: " + code + " ("):
+        return "buyer_claim"
+    if code in notes:
+        return "ambiguous"
+    return "none"
+
+
 def build_offer_draft(lead) -> str:
     """Render a traceable customer-specific written-scope draft; never charge."""
     if not offer_draft_eligible(lead):
@@ -116,6 +130,7 @@ def build_offer_draft(lead) -> str:
         raise ValueError("unverified_lead_reference")
     details = str(lead.notes).strip()
     starter_selection = _starter30_selection(lead)
+    brief_selection = _educational_brief_selection(lead)
     if len(details) < 20:
         raise ValueError("scope_missing")
     if not lead.email or not lead.name:
@@ -128,7 +143,9 @@ def build_offer_draft(lead) -> str:
         f"Contact email (not yet messaged): {_one_line(lead.email)}",
         ("Requested service: Moj Prop Starter 30 (buyer-claimed, NOT approved)"
          if starter_selection == "buyer_claim"
-         else f"Requested service: {service['title']}"),
+         else ("Requested service: Educational Weekly Brief (buyer-claimed, NOT approved)"
+               if brief_selection == "buyer_claim"
+               else f"Requested service: {service['title']}")),
         f"Requested timing: {lead.get_horizon_display()}",
         "Client objective / scope supplied:",
         _quoted_scope(details),
@@ -141,10 +158,16 @@ def build_offer_draft(lead) -> str:
                else ("Price WITHHELD: ambiguous Starter30 identifier in a generic Blueprint inquiry; "
                      "operator must clarify, never substitute the USD 149 blueprint tariff."
                      if starter_selection == "ambiguous"
-                     else f"Indicative starting amount: USD {service['indicative_from_usd']}; final quote NOT APPROVED."))),
+                     else ("Price WITHHELD: Educational Weekly Brief is a separate one-time buyer-claimed product; do not substitute the USD 39 Private market brief tariff or the indicative USD 9.90 page amount as an approved quote."
+                           if brief_selection == "buyer_claim"
+                           else ("Price WITHHELD: ambiguous Educational Weekly Brief identifier in a generic Private market brief inquiry; operator must clarify product identity."
+                                 if brief_selection == "ambiguous"
+                                 else f"Indicative starting amount: USD {service['indicative_from_usd']}; final quote NOT APPROVED."))))),
         ("Reference material: 60-day simulated challenge journal and scorecard; live publication UNVERIFIED."
          if starter_selection != "none"
-         else "Deliverable sample: " + service["sample_url"]),
+         else ("Educational Weekly Brief: one-time workbook request; exact scope, sources, date coverage and delivery terms require manual confirmation."
+               if brief_selection != "none"
+               else "Deliverable sample: " + service["sample_url"])),
         "Jurisdiction, taxes, precise scope, revisions and delivery date: require separate human confirmation.",
         "Payment: DISABLED until valid written offer and approved lawful receiver/checkout.",
         "No funded trading account, investment advice, automatic orders, promised profits or paid entitlement.",
