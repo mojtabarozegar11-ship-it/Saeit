@@ -97,3 +97,41 @@ def test_starter30_settlement_fails_closed_without_wallet_ownership_proof():
 
     with pytest.raises(Starter30PaymentRejected, match="wallet ownership proof"):
         _require_wallet_ownership_proof()
+
+
+def test_starter30_invoice_issuance_fails_closed_after_preflight_before_identity_writes():
+    from unittest.mock import patch
+    from django.test import override_settings
+    from prop_firm.starter30_live import (
+        Starter30PaymentRejected,
+        issue_invoice,
+    )
+
+    release = {
+        "MPW_MOJPROP_DB_ALIAS_ENABLED": True,
+        "MPW_MOJPROP_DEPLOYMENT_ENV": "production",
+        "MPW_MOJPROP_PRODUCTION_RELEASE_APPROVED": True,
+        "MPW_MOJPROP_TRX_RELEASE_ENABLED": True,
+        "MPW_MOJPROP_TRX_RPC_ATTESTED": True,
+        "MPW_MOJPROP_SELLER_ELIGIBILITY_VERIFIED": True,
+        "MPW_MOJPROP_INVOICE_CUSTODY_VERIFIED": True,
+        "MPW_MOJPROP_REWARD_RESERVE_VERIFIED": True,
+        "MPW_MOJPROP_REWARD_SETTLEMENT_RAIL_VERIFIED": True,
+        "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED": True,
+    }
+    with override_settings(**release), patch(
+        "prop_firm.starter30_live.verify_pre_invoice_configuration"
+    ) as preflight, patch(
+        "prop_firm.starter30_live.normalize_email"
+    ) as normalize, patch(
+        "prop_firm.starter30_live.PropSimulationIdentity.objects"
+    ) as identities:
+        with pytest.raises(Starter30PaymentRejected, match="wallet ownership proof"):
+            issue_invoice(
+                email="buyer@example.com",
+                payer_address="",
+                terms_accepted=True,
+            )
+    preflight.assert_called_once_with()
+    normalize.assert_not_called()
+    identities.using.assert_not_called()
