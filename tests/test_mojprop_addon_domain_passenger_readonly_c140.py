@@ -173,6 +173,26 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         self.assertEqual(summary["candidates"][0]["directory_state"], "unsafe")
         self.assertNotIn(str(self.home), json.dumps(summary))
 
+    def test_inspect_reports_each_root_candidate_without_exposing_paths(self):
+        other = self.home / "alternate"
+        other.mkdir()
+        (other / "manage.py").write_text("# alternate only\n", encoding="utf-8")
+        (self.docroot / ".htaccess").write_text(
+            "PassengerAppRoot " + str(self.docroot) + "\n"
+            "PassengerAppRoot " + str(other) + "\n"
+            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\n"
+            "PassengerStartupFile passenger_wsgi.py\n",
+            encoding="utf-8",
+        )
+        report = self._inspect()
+        passenger = report["passenger"]
+        self.assertEqual(passenger["app_root_state"], "ambiguous")
+        self.assertEqual(passenger["app_root_candidate_count"], 2)
+        self.assertEqual(passenger["app_root_candidates"][0]["path_class"], "same_as_docroot")
+        self.assertTrue(passenger["app_root_candidates"][0]["django_layout_ready"])
+        self.assertFalse(passenger["app_root_candidates"][1]["django_layout_ready"])
+        self.assertNotIn(str(self.home), json.dumps(report))
+
     def test_repeated_identical_directives_are_coalesced_without_path_disclosure(self):
         text = (
             "PassengerAppRoot " + str(self.docroot) + "\n"
