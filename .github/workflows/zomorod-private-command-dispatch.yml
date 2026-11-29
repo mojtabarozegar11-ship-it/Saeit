@@ -1467,6 +1467,65 @@ jobs:
           echo "MOJPROP_PASSENGER_RESTARTS=NONE"
           echo "MOJPROP_ORDERS_CREATED=0;PAYMENTS_CREATED=0"
 
+      - name: Effective MojProp live WSGI worker identity
+        if: steps.gate.outputs.operation == 'cpanel_readonly'
+        shell: bash
+        env:
+          COMMAND_HOST: saeit-cpanel-direct
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$COMMAND_HOST" in saeit-cpanel-direct) ;; *) exit 1 ;; esac
+          d="$RUNNER_TEMP/zomorod-command-channel/mojprop-deep"
+          install -d -m 700 "$d"
+
+          # C130 checks only owner-owned WSGI process metadata and returns
+          # allowlisted Python minor/virtualenv labels, never environment values.
+          timeout 45s ssh -T -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST" 'python3 -B -' \
+            < scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py \
+            > "$d/c130.out"
+
+          # C131 maps each owner WSGI process to fixed CWD, Passenger-root,
+          # argv-root and virtualenv labels. It never emits PIDs, argv or paths.
+          timeout 45s ssh -T -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST" 'python3 -B -' \
+            < scripts/mojprop_passenger_worker_root_classification_readonly_c131.py \
+            > "$d/c131.out"
+
+          python3 - "$d" <<'MOJPROP_WORKER_VALIDATE_PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          root = Path(sys.argv[1])
+          for filename, prefix in (
+              ("c130.out", "MOJPROP_C130_LSWGI_WORKER_IDENTITY_READONLY="),
+              ("c131.out", "MOJPROP_C131_WORKER_ROOT_CLASSIFICATION_READONLY="),
+          ):
+              raw = (root / filename).read_bytes()
+              if len(raw) > 100000 or b"\x00" in raw:
+                  raise SystemExit("MOJPROP_WORKER_AUDIT_OUTPUT_REJECTED")
+              lines = raw.decode("utf-8", "strict").splitlines()
+              if len(lines) != 1 or not lines[0].startswith(prefix):
+                  raise SystemExit("MOJPROP_WORKER_AUDIT_RECEIPT_MISSING")
+              report = json.loads(lines[0][len(prefix):])
+              if not isinstance(report, dict) or report.get("read_only") is not True:
+                  raise SystemExit("MOJPROP_WORKER_AUDIT_READONLY_CONTRACT_REJECTED")
+              for key in (
+                  "database_accessed", "customer_data_accessed", "files_modified",
+                  "service_restarted", "payment_created", "email_sent",
+                  "network_accessed", "deployment_authorized", "cost_incurred",
+              ):
+                  if key in report and report[key] is not False:
+                      raise SystemExit("MOJPROP_WORKER_AUDIT_SIDE_EFFECT_FLAG_REJECTED")
+              print(prefix + json.dumps(report, sort_keys=True, separators=(",", ":")))
+          print("MOJPROP_WORKER_AUDITS=2_VALIDATED")
+          MOJPROP_WORKER_VALIDATE_PY
+          echo "MOJPROP_APP_IMPORTS=NONE"
+          echo "MOJPROP_DATABASE_CONTENT_READS=NONE"
+          echo "MOJPROP_PRODUCTION_FILE_WRITES=NONE"
+          echo "MOJPROP_PASSENGER_RESTARTS=NONE"
+          echo "MOJPROP_ORDERS_CREATED=0;PAYMENTS_CREATED=0"
+
       - name: Return private queue contract as sealed owner-only receipt
         if: steps.gate.outputs.operation == 'sealed_schema'
         shell: bash
