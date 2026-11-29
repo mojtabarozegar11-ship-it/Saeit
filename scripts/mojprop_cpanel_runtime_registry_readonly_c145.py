@@ -25,7 +25,7 @@ MAX_TOOL_BYTES = 32_768
 VERSION_RE = re.compile(r"(?<![0-9])([0-9]+\.[0-9]+(?:\.[0-9]+)?)(?![0-9])")
 
 
-def _run_uapi(module, function, timeout=20):
+def _run_uapi(module, function, *parameters, timeout=20):
     executable = shutil.which("uapi") or (
         "/usr/local/cpanel/bin/uapi"
         if Path("/usr/local/cpanel/bin/uapi").is_file() else None
@@ -34,7 +34,7 @@ def _run_uapi(module, function, timeout=20):
         return {"available": False, "readable": False, "payload": None}
     try:
         result = subprocess.run(
-            [executable, "--output=json", module, function],
+            [executable, "--output=json", module, function, *parameters],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=timeout, check=False,
             env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
@@ -263,7 +263,7 @@ def _default_python_config():
 def inspect():
     if pwd.getpwuid(os.geteuid()).pw_name != OWNER:
         raise ValueError("wrong_owner")
-    domain_payload = _run_uapi("DomainInfo", "domains_data")
+    domain_payload = _run_uapi("DomainInfo", "domains_data", "format=list")
     # Preserve the documented list format via a second exact call if needed.
     if not domain_payload["readable"]:
         raise ValueError("domain_uapi_unavailable")
