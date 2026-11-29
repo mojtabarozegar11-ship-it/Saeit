@@ -58,7 +58,7 @@ from services.mojtaba_tron_owner_receiver import approved_recipient
 
 NETWORK = "tron-mainnet"
 TERMS_REF = SIMULATION_POLICY.contract_version  # Immutable new invoice policy identifier.
-_PAYER_HEX41 = re.compile(r"41[0-9a-f]{40}\\Z")
+_PAYER_HEX41 = re.compile(r"41[0-9a-f]{40}\Z")
 _RELEASE_FLAGS = (
     "MPW_MOJPROP_PRODUCTION_RELEASE_APPROVED",
     "MPW_MOJPROP_TRX_RELEASE_ENABLED",
