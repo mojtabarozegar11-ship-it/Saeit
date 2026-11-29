@@ -63,7 +63,11 @@ def check_pages(root, pages):
         if not slug and root.name == "moj-prop-v4":
             # Django renders canonical_url at runtime when the request host is
             # MojProp.top; offline parsing may see both template branches.
-            assert parser.canonical in ([url], ["{{ canonical_url }}", url])
+            template_canonical = (
+                "{% if canonical_url %}{{ canonical_url }}{% else %}"
+                "https://mojplaywin.com/moj-prop/{% endif %}"
+            )
+            assert parser.canonical in ([url], [template_canonical])
         else:
             assert parser.canonical == [url]
         assert len(parser.titles) == 1
@@ -80,7 +84,11 @@ def check_pages(root, pages):
         for key in ("og:description", "twitter:description"):
             assert parser.meta[key] == [desc]
         if not slug and root.name == "moj-prop-v4":
-            assert parser.meta["og:url"] in ([url], ["{{ canonical_url }}", url])
+            template_canonical = (
+                "{% if canonical_url %}{{ canonical_url }}{% else %}"
+                "https://mojplaywin.com/moj-prop/{% endif %}"
+            )
+            assert parser.meta["og:url"] in ([url], [template_canonical])
         else:
             assert parser.meta["og:url"] == [url]
         assert parser.meta["robots"] == ["index,follow,max-image-preview:large"]
