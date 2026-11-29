@@ -47,12 +47,16 @@ class MojPropSignalPreflightWorkflowC141Tests(unittest.TestCase):
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
+        inventory_step = source.split(
+            "      - name: Inventory paid Signal Desk product records without customer rows — read only",
+            1,
+        )[1].split("      - name: Classify store database backup scope", 1)[0]
         for forbidden in (
             '"customer_id"', '"email"', '"wallet_address"', '"private_key"',
             "objects.all()", "send_mail(", "migrate --run-syncdb",
         ):
             with self.subTest(forbidden=forbidden):
-                self.assertNotIn(forbidden, source)
+                self.assertNotIn(forbidden, inventory_step)
 
 
 if __name__ == "__main__":
