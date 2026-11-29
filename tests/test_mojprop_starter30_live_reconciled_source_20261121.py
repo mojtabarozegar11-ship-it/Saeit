@@ -47,7 +47,7 @@ class OfficialStarter30LiveSourceTests(unittest.TestCase):
         self.assertNotEqual(hashlib.sha256(data).hexdigest(), APPROVED_LIVE_SHA256)
         actual_blob = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\x00" + data).hexdigest()
         self.assertEqual(actual_blob, APPROVED_LIVE_GIT_BLOB)
-        self.assertIn('"index.html": "7f49075e7b48dce6a67997ef5d01db616f869ce4"', PIN.read_text())
+        self.assertIn('"index.html": "' + APPROVED_LIVE_GIT_BLOB + '"', PIN.read_text())
         self.assertNotEqual(APPROVED_LIVE_GIT_BLOB, "7f49075e7b48dce6a67997ef5d01db616f869ce4")
 
     def test_checkout_and_lossless_status_recovery(self):
