@@ -140,18 +140,27 @@ class PassengerWorkerInterpreterC128Tests(unittest.TestCase):
         )
         self.assertIn('env_match and cwd == str(APP_ROOT)', source)
         self.assertIn('argv["argv_mentions_passenger_wsgi"]', source)
-        self.assertIn("PASSENGER_APP_ROOT and cwd are inherited", source)
+        self.assertIn('argv["argv0_matches_passenger_python"]', source)
+        self.assertIn("owned_processes_with_full_passenger_identity", source)
+        self.assertIn("python_wrapper", source)
+        self.assertIn("PASSENGER_APP_ROOT", source)
 
-    def test_process_argv_probe_returns_only_safe_identity_booleans(self):
+    def test_process_argv_probe_matches_only_exact_allowlisted_interpreter_and_safe_identity(self):
+        interpreter = "/home/zomorod2/virtualenv/Saeit-mojprop-live-20261127/3.11/bin/python"
         raw = (
-            b"/usr/bin/python3\x00/home/zomorod2/Saeit-mojprop-candidate-20261122/"
+            interpreter.encode() + b"\x00/home/zomorod2/Saeit-mojprop-candidate-20261122/"
             b"passenger_wsgi.py\x00--token=NEVER-RETURN-THIS\x00"
         )
-        found = _process_argv_signals(raw)
+        found = _process_argv_signals(raw, (interpreter,))
         self.assertTrue(found["argv_mentions_app_root"])
         self.assertTrue(found["argv_mentions_passenger_wsgi"])
+        self.assertTrue(found["argv0_matches_passenger_python"])
+        self.assertEqual(found["argv0_passenger_python_path"], interpreter)
         self.assertNotIn("NEVER-RETURN-THIS", repr(found))
         self.assertNotIn(str(APP_ROOT), repr(found))
+        rejected = _process_argv_signals(raw, ("/different/python",))
+        self.assertFalse(rejected["argv0_matches_passenger_python"])
+        self.assertIsNone(rejected["argv0_passenger_python_path"])
 
     def test_app_root_is_fixed_and_report_is_fail_closed(self):
         self.assertEqual(
