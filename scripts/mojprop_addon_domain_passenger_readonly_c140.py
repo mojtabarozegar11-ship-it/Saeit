@@ -242,12 +242,79 @@ def _passenger_directives(htaccess):
 
 
 
+def _venv_config_summary(interpreter, *, configured_version, project, home=HOME,
+                         app_root_values=()):
+    """Inspect the fixed pyvenv.cfg beside one configured interpreter, redacted."""
+    result = {
+        "state": "unavailable",
+        "configured_version_matches": False,
+        "runtime_version": None,
+        "base_python_home_class": "unknown",
+        "include_system_site_packages": None,
+        "app_root_candidate_labels": [],
+        "config_sha256": None,
+    }
+    candidate = Path(interpreter)
+    if not candidate.is_absolute() or home not in candidate.parents:
+        result["state"] = "out_of_scope"
+        return result
+    config = candidate.parent.parent / "pyvenv.cfg"
+    state, raw = _safe_file(config, max_bytes=4096, root=home)
+    result["state"] = state
+    if state != "present" or raw is None:
+        return result
+    try:
+        source = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        result["state"] = "invalid_encoding"
+        return result
+    values = {}
+    for line in source.splitlines():
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip().lower()
+        if key in ("version", "home", "include-system-site-packages"):
+            values[key] = value.strip()
+    version_match = re.fullmatch(r"([0-9]+\.[0-9]+)(?:\.[0-9]+)?", values.get("version", ""))
+    if version_match:
+        result["runtime_version"] = version_match.group(1)
+        result["configured_version_matches"] = (
+            configured_version is not None and version_match.group(1) == configured_version
+        )
+    base = values.get("home", "").rstrip("/").lower()
+    if "/opt/alt/" in base:
+        result["base_python_home_class"] = "alt_python"
+    elif "/opt/cpanel/ea-python" in base:
+        result["base_python_home_class"] = "cpanel_ea_python"
+    elif base.startswith(("/usr/", "/usr")):
+        result["base_python_home_class"] = "system"
+    elif base:
+        result["base_python_home_class"] = "other"
+    flag = values.get("include-system-site-packages", "").lower()
+    if flag in ("true", "false"):
+        result["include_system_site_packages"] = (flag == "true")
+    result["config_sha256"] = hashlib.sha256(raw).hexdigest()[:16]
+    labels = []
+    for index, root_value in enumerate(app_root_values[:8], start=1):
+        try:
+            if Path(root_value).name == project:
+                labels.append("candidate_" + str(index))
+        except (TypeError, ValueError):
+            continue
+    result["app_root_candidate_labels"] = labels
+    return result
+
+
 def _python_directive_summaries(htaccess, home=HOME):
-    """Classify each configured interpreter without emitting filesystem paths."""
+    """Classify each configured interpreter and its venv without emitting paths."""
     if not isinstance(htaccess, str) or len(htaccess) > MAX_SOURCE_BYTES:
         return []
     rows = []
     pattern = r"(?im)^\s*PassengerPython\s+([^\r\n#]+)"
+    root_values = _directive_values(re.findall(
+        r"(?im)^\s*PassengerAppRoot\s+([^\r\n#]+)", htaccess
+    ))
     for line_number, line in enumerate(htaccess.splitlines(), start=1):
         match = re.match(pattern, line)
         if not match:
@@ -269,14 +336,30 @@ def _python_directive_summaries(htaccess, home=HOME):
             )
             path_class = "account_virtualenv"
             configured_version = configured.group(2)
+            venv = _venv_config_summary(
+                value, configured_version=configured_version, project=project,
+                home=home, app_root_values=root_values,
+            )
         elif value.startswith(("/usr/bin/python", "/usr/local/bin/python")):
             project_class = "system"
             path_class = "system_interpreter"
             configured_version = None
+            venv = {
+                "state": "not_applicable", "configured_version_matches": False,
+                "runtime_version": None, "base_python_home_class": "system",
+                "include_system_site_packages": None, "app_root_candidate_labels": [],
+                "config_sha256": None,
+            }
         else:
             project_class = "unknown"
             path_class = "other_interpreter"
             configured_version = None
+            venv = {
+                "state": "not_classified", "configured_version_matches": False,
+                "runtime_version": None, "base_python_home_class": "unknown",
+                "include_system_site_packages": None, "app_root_candidate_labels": [],
+                "config_sha256": None,
+            }
         candidate = Path(value)
         try:
             info = candidate.lstat()
@@ -293,6 +376,8 @@ def _python_directive_summaries(htaccess, home=HOME):
                 resolved_scope = "account_home"
             elif str(resolved).startswith("/opt/alt/"):
                 resolved_scope = "alt_python"
+            elif str(resolved).startswith("/opt/cpanel/"):
+                resolved_scope = "cpanel_python"
             elif str(resolved).startswith("/usr/"):
                 resolved_scope = "system"
             else:
@@ -309,6 +394,7 @@ def _python_directive_summaries(htaccess, home=HOME):
             "is_symlink": is_symlink,
             "executable": executable,
             "resolved_scope": resolved_scope,
+            "venv": venv,
         })
     return rows[:8]
 
