@@ -106,7 +106,7 @@ def _safe_service_prefill(request, *, allow_starter30_post_retry=False, allow_br
             return service, (
                 "Requested product: EDUCATIONAL-WEEKLY-BRIEF "
                 "(one-time educational market-research workbook; indicative "
-                "USD 9.90; individual written invoice requested; NOT paid)\\n"
+                "USD 9.90; individual written invoice requested; NOT paid)\n"
                 "Please confirm the workbook scope, covered markets, source "
                 "and timestamp policy, delivery format, delivery date, "
                 "cancellation and refund terms. This is an unpaid request, "
