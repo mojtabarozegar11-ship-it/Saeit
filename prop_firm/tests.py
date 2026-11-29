@@ -85,3 +85,15 @@ def test_simulation_policy_contains_canonical_commercial_contract():
     assert SIMULATION_POLICY.entry_fee_trx == 30
     assert SIMULATION_POLICY.retry_fee_trx == 18
     assert SIMULATION_POLICY.retry_discount_pct == 40
+
+
+def test_starter30_settlement_fails_closed_without_wallet_ownership_proof():
+    from prop_firm.starter30_live import (
+        Starter30PaymentRejected,
+        _require_wallet_ownership_proof,
+    )
+
+    import pytest
+
+    with pytest.raises(Starter30PaymentRejected, match="wallet ownership proof"):
+        _require_wallet_ownership_proof()
