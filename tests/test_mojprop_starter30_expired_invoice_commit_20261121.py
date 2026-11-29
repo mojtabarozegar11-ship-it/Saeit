@@ -21,6 +21,7 @@ RELEASE = {
     "MPW_MOJPROP_REWARD_RESERVE_VERIFIED": True,
     "MPW_MOJPROP_REWARD_SETTLEMENT_RAIL_VERIFIED": True,
     "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED": True,
+    "MPW_MOJPROP_SHARED_RECEIVER_PAYER_BINDING_VERIFIED": True,
 }
 
 
@@ -83,6 +84,9 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
                 "prop_firm.starter30_live.require_payment_binding",
                 side_effect=_exclusive_receiver_check,
             )
+        )
+        self.mock_payer_claim = self.enterContext(
+            patch("prop_firm.starter30_live.require_unambiguous_payer_claim")
         )
         self.mock_accounts = self.enterContext(
             patch("prop_firm.starter30_live.PropSimulationAccount")
@@ -223,32 +227,20 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
         self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.EXPIRED)
         self.mock_accounts.assert_not_called()
 
-    def test_on_time_transfer_without_prior_payer_wallet_binding_is_credited(self):
+    def test_on_time_transfer_without_prior_payer_wallet_binding_is_rejected(self):
         self.transfer.block_time = self.now - timedelta(minutes=5)
         self.payment.payer_hex41 = None
         self.payment.payment_ref = "PAY-walletless"
-        owner = MagicMock()
-        owner.invoice_ref = "invoice-1"
-        owner.contract_version = m.TERMS_REF
-        owner.identity = MagicMock()
-        self.payment.invoice_owner = owner
         self.mock_manager.using.return_value.filter.return_value.exists.return_value = False
-        self.mock_accounts.return_value.account_ref = "MOJPROP30-ACC-walletless"
-        with patch("prop_firm.starter30_live.hex_to_tron_address") as decoder, patch(
-            "prop_firm.starter30_live._hex_recipient",
-            return_value="41" + "1" * 40,
-        ) as encoder, patch(
-            "prop_firm.starter30_live._token",
-            return_value="MOJPROP30-ACC-walletless",
+        with self.assertRaisesRegex(
+            m.Starter30PaymentRejected, "no valid bound sending-wallet address"
         ):
-            result = self._settle()
-        decoder.assert_not_called()
-        self.assertEqual(result["status"], "paid")
-        encoder.assert_called_once_with(self.transfer.sender)
-        self.assertEqual(self.payment.sender_hex41, "41" + "1" * 40)
-        self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.PAID)
-        self.assertIn("commit", self.events)
-        self.mock_accounts.return_value.save.assert_called_once()
+            self._settle()
+        self.payment.save.assert_not_called()
+        self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.AWAITING)
+        self.mock_accounts.assert_not_called()
+        self.assertIn("rollback", self.events)
+        self.assertNotIn("commit", self.events)
 
     def test_real_base58_to_hex41_converter_round_trips_valid_network_address(self):
         from services.mpw_tron_independent_solidified_rpc import hex_to_tron_address
@@ -269,7 +261,7 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
         self.txid = "b" * 64
         self.transfer.tx_hash = self.txid
         self.transfer.block_time = self.now - timedelta(minutes=5)
-        self.payment.payer_hex41 = None
+        self.payment.payer_hex41 = "41" + "0" * 40
         self.payment.payment_ref = "PAY-recovered"
         owner = MagicMock()
         owner.identity = MagicMock()
@@ -278,8 +270,10 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
         self.payment.invoice_owner = owner
         self.mock_accounts.return_value.account_ref = "MOJPROP30-ACC-recovered"
         self.mock_manager.using.return_value.filter.return_value.exists.return_value = False
-        with patch("prop_firm.starter30_live._hex_recipient",
-                   return_value="41" + "1" * 40), patch(
+        with patch("prop_firm.starter30_live.hex_to_tron_address",
+                   return_value=self.transfer.sender), patch(
+                "prop_firm.starter30_live._hex_recipient",
+                return_value="41" + "1" * 40), patch(
                 "prop_firm.starter30_live._token",
                 return_value="MOJPROP30-ACC-recovered"):
             result = self._settle()
