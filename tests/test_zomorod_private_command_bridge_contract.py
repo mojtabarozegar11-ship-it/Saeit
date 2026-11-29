@@ -296,7 +296,8 @@ def test_queue_receipt_is_required_and_execution_is_not_claimed():
     assert "if: steps.gate.outputs.operation == 'accept'" in source
     assert "if: steps.gate.outputs.operation == 'show_public_key'" in source
     assert "if: always()" in source
-    assert 'rm -rf "$RUNNER_TEMP/zomorod-command-channel"' in source
+    assert 'ssh -F "$d/config" -O exit saeit-cpanel-direct' in source
+    assert 'rm -rf "$d" "$RUNNER_TEMP/recipient-key.txt" "$RUNNER_TEMP/zomorod-sealed-command.txt"' in source
 
 
 def test_action_actor_identity_is_checked_for_manual_and_app_comments(tmp_path):
