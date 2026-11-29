@@ -13,15 +13,24 @@ import os
 import sys
 from decimal import Decimal
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-
-import django
-
-django.setup()
-
-from core.models import Product  # noqa: E402
-
-
+def _runtime_imports():
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+    try:
+        import django
+        django.setup()
+        from core.models import Product
+        return Product, None
+    except ModuleNotFoundError as exc:
+        module = exc.name if isinstance(exc.name, str) else ""
+        if not module or not all(part.isidentifier() for part in module.split(".")):
+            module = None
+        return None, {"runtime_source_ready": False,
+                      "runtime_error_type": type(exc).__name__,
+                      "missing_module": module}
+    except Exception as exc:
+        return None, {"runtime_source_ready": False,
+                      "runtime_error_type": type(exc).__name__,
+                      "missing_module": None}
 EXPECTED = {
     "education-weekly": {"price": Decimal("9.90"), "weeks": 1},
     "education-monthly": {"price": Decimal("29.90"), "weeks": 4},
@@ -33,7 +42,7 @@ def _safe_metadata(value):
     return value if isinstance(value, dict) else {}
 
 
-def _inspect(plan_id, rule):
+def _inspect(Product, plan_id, rule):
     candidates = list(
         Product.objects.filter(metadata__signal_plan_id=plan_id)
         .order_by("pk")
@@ -86,11 +95,25 @@ def _inspect(plan_id, rule):
 
 
 def main():
-    plans = {plan_id: _inspect(plan_id, rule) for plan_id, rule in EXPECTED.items()}
+    Product, error = _runtime_imports()
+    if error is not None:
+        report = {
+            "schema": "mojtaba.signal.product_runtime_preflight.v1",
+            "read_only": True,
+            **error,
+            "public_signal_subscription_enabled": False,
+            "public_sale_changed": False,
+            "all_expected_products_present": False,
+            "plans": {},
+        }
+        print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+        return 2
+    plans = {plan_id: _inspect(Product, plan_id, rule) for plan_id, rule in EXPECTED.items()}
     all_inventory_ready = all(item["ready_for_adapter"] for item in plans.values())
     report = {
         "schema": "mojtaba.signal.product_runtime_preflight.v1",
         "read_only": True,
+        "runtime_source_ready": True,
         "public_signal_subscription_enabled": False,
         "public_sale_changed": False,
         "all_expected_products_present": all_inventory_ready,
