@@ -27,10 +27,7 @@ REQUIRED_PATHS = (
     ("config/settings.py", "file"),
     ("core", "dir"),
     ("core/models.py", "file"),
-    ("mpw_commerce", "dir"),
-    ("mpw_commerce/signal_subscriptions.py", "file"),
     ("services", "dir"),
-    ("services/mojtaba_signal_catalog.py", "file"),
 )
 
 
@@ -150,7 +147,22 @@ def main():
         verified = validate_project_root(select_docroot(json.loads(result.stdout)))
         sys.stdout.write(verified + "\n")
         return 0
-    except (OSError, ValueError, UnicodeError, subprocess.TimeoutExpired):
+    except ValueError as exc:
+        reason = exc.args[0] if exc.args and isinstance(exc.args[0], str) else "validation_failed"
+        allowed = {
+            "wrong_owner", "uapi_unavailable", "uapi_failed_or_oversized",
+            "invalid_payload", "uapi_not_success", "uapi_data_missing",
+            "domain_missing_or_ambiguous", "docroot_missing_or_ambiguous",
+            "docroot_outside_owner_home", "docroot_path_invalid", "docroot_unavailable",
+            "docroot_symlink_or_scope_invalid", "required_source_missing",
+            "required_source_symlink", "required_directory_invalid",
+            "required_file_invalid", "required_source_owner_or_mode_invalid",
+        }
+        sys.stderr.write("MOJPROP_C142_RESOLUTION_FAILED=" +
+                         (reason if reason in allowed else "validation_failed") + "\\n")
+        return 2
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        sys.stderr.write("MOJPROP_C142_RESOLUTION_FAILED=runtime_probe_error\\n")
         return 2
 
 
