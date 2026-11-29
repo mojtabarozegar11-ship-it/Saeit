@@ -17,10 +17,10 @@ class CommercialPaymentCopyParityTests(unittest.TestCase):
         for path in (PAYMENT, PAYMENT_V4):
             with self.subTest(path=path):
                 page = path.read_text(encoding="utf-8")
-                self.assertIn(
-                    "Both Starter30 challenge and subsequent trading-account stages are simulated",
-                    page,
-                )
+                self.assertIn("Starter30 paid admission and new TRX invoice issuance are closed.", page)
+                self.assertIn("Both the Starter30 challenge and any subsequent trading-account stages are simulated", page)
+                self.assertIn("Do not send TRX to any address or wallet.", page)
+                self.assertNotIn('href="/mojprop-starter30-checkout/"', page)
                 self.assertNotIn(
                     "MOJ-PROP-01 and live funded accounts remain prelaunch",
                     page,
@@ -42,34 +42,17 @@ class CommercialPaymentCopyParityTests(unittest.TestCase):
         for path in (PAYMENT, PAYMENT_V4):
             with self.subTest(path=path):
                 page = path.read_text(encoding="utf-8")
-                self.assertIn("exact 30 TRX Starter30 invoice eligibility", page)
-                self.assertIn(
-                    "The Starter30 checkout form is visible, but invoice issuance requires",
-                    page,
-                )
-                self.assertIn(
-                    "Only a server-issued invoice can show the approved receive-only wallet",
-                    page,
-                )
+                self.assertIn("The indicative Starter30 price is 30 TRX", page)
+                self.assertIn("new invoice issuance are currently closed", page)
+                self.assertIn("not an order, invoice, receipt or authorization to pay", page)
+                self.assertNotIn("Only a server-issued invoice can show", page)
 
     def test_trx_store_guide_does_not_claim_starter30_disabled(self):
         page = TRX_HELP.read_text(encoding="utf-8")
-        self.assertIn(
-            'href="/mojprop-starter30-checkout/"',
-            page,
-        )
-        self.assertIn(
-            "An invoice is conditional on identity and server-side payment checks",
-            page,
-        )
-        self.assertNotIn(
-            "while its official payment remains unavailable",
-            page,
-        )
-        self.assertNotIn(
-            "Do not transfer 30 TRX for Starter30",
-            page,
-        )
+        self.assertNotIn('href="/mojprop-starter30-checkout/"', page)
+        self.assertIn("Do not transfer 30 TRX for Starter30", page)
+        self.assertIn("paid admission and new invoice issuance are currently closed", page)
+        self.assertNotIn("An invoice is conditional on identity and server-side payment checks", page)
 
     def test_store_and_prop_remain_separate_checkouts(self):
         guide = TRX_HELP.read_text(encoding="utf-8")
