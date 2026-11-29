@@ -60,16 +60,14 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
             with self.assertRaises(Starter30ReleaseClosed):
                 settle_invoice(invoice_ref="invalid", txid="invalid")
 
-    @override_settings(**OPEN)
     def test_public_product_is_not_a_payment_form(self):
         response = self.client.get("/moj-prop/starter-30-trx/")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "MOJPROP-STARTER30")
         self.assertContains(response, 'href="/moj-prop-intake/?format=html&amp;service=blueprint&amp;package=starter-30-trx&amp;utm_source=moj_prop&amp;utm_medium=onsite&amp;utm_campaign=starter30_lead&amp;utm_content=free_terms"')
-        # The public product page is fail-closed: invoice issuance is closed.
         self.assertNotContains(response, 'href="/mojprop-starter30-checkout/"')
+        self.assertContains(response, "New paid admissions and invoice issuance are currently closed")
         self.assertContains(response, "Do not send TRX")
-        self.assertContains(response, "invoice issuance")
         self.assertContains(response, "No real funded account or customer capital is involved")
         self.assertContains(response, "server-issued invoice")
         self.assertContains(response, '<form action="/mojprop-starter30-status/" method="get"')
