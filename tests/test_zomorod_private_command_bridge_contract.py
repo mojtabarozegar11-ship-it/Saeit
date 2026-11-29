@@ -525,3 +525,43 @@ def test_mojprop_readonly_audit_is_allowlisted_static_and_redacted():
     assert "dist-info" in parsed
     assert "[str(executable), \"-c\"" not in parsed
 
+def test_mojprop_deep_readonly_audits_are_owner_gated_and_bounded():
+    source = _source()
+    step = source.split(
+        "- name: Deeper MojProp live context and route audits", 1
+    )[1].split(
+        "- name: Return private queue contract as sealed owner-only receipt", 1
+    )[0]
+    assert "if: steps.gate.outputs.operation == 'cpanel_readonly'" in step
+    assert "COMMAND_HOST: saeit-cpanel-direct" in step
+    assert 'case "$COMMAND_HOST" in saeit-cpanel-direct)' in step
+    for path in (
+        "scripts/mojprop_passenger_context_readonly_c144.py",
+        "scripts/mojprop_cpanel_runtime_registry_readonly_c145.py",
+        "scripts/mojprop_docroot_ast_drift_readonly_c147.py",
+        "scripts/mojprop_critical_routes_readonly_c149.py",
+    ):
+        assert f"< {path}" in step
+    assert "MOJPROP_C147_BUILD_MANIFEST=1 python3 -B scripts/mojprop_docroot_ast_drift_readonly_c147.py" in step
+    assert "MOJPROP_C149_BUILD_MANIFEST=1 python3 -B scripts/mojprop_critical_routes_readonly_c149.py" in step
+    for marker in (
+        "MOJPROP_C144_PASSENGER_CONTEXT_READONLY=",
+        "MOJPROP_C145_CPANEL_RUNTIME_REGISTRY_READONLY=",
+        "MOJPROP_C147_DOCROOT_AST_DRIFT_READONLY=",
+        "MOJPROP_C149_CRITICAL_ROUTES_READONLY=",
+        "MOJPROP_DEEP_AUDIT_OUTPUTS=4_VALIDATED",
+        "MOJPROP_PRODUCTION_FILE_WRITES=NONE",
+        "MOJPROP_PASSENGER_RESTARTS=NONE",
+        "MOJPROP_ORDERS_CREATED=0;PAYMENTS_CREATED=0",
+    ):
+        assert marker in step
+    assert "timeout 55s ssh" in step
+    assert "shell=True" not in step
+    assert "sudo " not in step
+    assert "PassengerRestart" not in step
+    assert "manage.py migrate" not in step
+    assert "collectstatic" not in step
+    assert "SELECT *" not in step
+    assert 'cat "$ast_manifest"' not in step
+    assert 'cat "$routes_manifest"' not in step
+
