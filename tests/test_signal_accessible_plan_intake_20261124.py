@@ -38,7 +38,11 @@ class SignalAccessiblePlanIntakeTests(SimpleTestCase):
         html = response.content.decode()
         for code in PLANS:
             self.assertIn("service=signals&amp;plan=" + code, html)
-        self.assertIn("/moj-prop/brief/", html)
+        self.assertIn(
+            "/moj-prop-intake/?format=html&amp;service=brief&amp;package=educational-weekly-brief",
+            html,
+        )
+        self.assertNotIn("/moj-prop/brief/", html)
         self.assertNotIn("/commerce/book/1467/", html)
         self.assertIn("csrfmiddlewaretoken", html)
         self.assertIn("no charge", html)

@@ -153,7 +153,7 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
         # The live-facing form adds catalog-backed signal-plan selection.
         # The historical C95 audit and old release bytes remain immutable.
         self.assertEqual(exact_git_blob(candidate),
-                         "9820d6c0aaed5f8ddfa2b83ee8be360729202531")
+                         "44c5704d321ac71d9419a05ed6560d727b13d395")
         self.assertIn(b"Starter30", candidate)
         self.assertIn(b"csrfmiddlewaretoken", candidate)
         self.assertIn(b"consent", candidate)

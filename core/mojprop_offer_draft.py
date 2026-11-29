@@ -110,10 +110,11 @@ def _educational_brief_selection(lead) -> str:
         return "none"
     notes = _normalise_line_breaks(lead.notes)
     code = "EDUCATIONAL-WEEKLY-BRIEF"
+    folded_notes = notes.casefold()
     first_line = notes.splitlines()[0].strip() if notes.splitlines() else ""
-    if first_line.startswith("Requested product: " + code + " ("):
+    if first_line.casefold().startswith(("requested product: " + code + " (").casefold()):
         return "buyer_claim"
-    if code in notes:
+    if code.casefold() in folded_notes:
         return "ambiguous"
     return "none"
 
