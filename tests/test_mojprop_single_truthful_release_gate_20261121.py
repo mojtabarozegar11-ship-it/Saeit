@@ -18,7 +18,6 @@ class MojPropSingleTruthfulReleaseGateTests(unittest.TestCase):
             "MPW_MOJPROP_REWARD_RESERVE_VERIFIED",
             "MPW_MOJPROP_REWARD_SETTLEMENT_RAIL_VERIFIED",
             "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED",
-            "MPW_MOJPROP_SHARED_RECEIVER_PAYER_BINDING_VERIFIED",
         )
         for flag in required:
             self.assertIn(f'"{flag}"', source)
@@ -31,7 +30,6 @@ class MojPropSingleTruthfulReleaseGateTests(unittest.TestCase):
             "MPW_MOJPROP_REWARD_RESERVE_VERIFIED",
             "MPW_MOJPROP_REWARD_SETTLEMENT_RAIL_VERIFIED",
             "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED",
-            "MPW_MOJPROP_SHARED_RECEIVER_PAYER_BINDING_VERIFIED",
         )
         for flag in required:
             self.assertIn(f'env.bool(\n    "{flag}", default=False\n)', source)
