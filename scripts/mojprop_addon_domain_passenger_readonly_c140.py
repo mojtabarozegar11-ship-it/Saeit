@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only cPanel UAPI discovery of mojprop.top's real docroot and Passenger wiring.
+"""Read-only cPanel document-root discovery and Passenger wiring inspection.
 
 This diagnostic does not guess document roots, mutate files, restart Passenger,
 import Django, read databases/customer records, or authorize a release.
@@ -20,25 +20,31 @@ import time
 
 HOME = Path("/home/zomorod2")
 DOMAIN = "mojprop.top"
-UAPI_DOMAIN_MODULE = "DomainInfo"
-UAPI_DOMAIN_FUNCTION = "domains_data"
-MAX_UAPI_BYTES = 2_000_000
+CPAPI2_DOMAIN_MODULE = "DomainLookup"
+CPAPI2_DOMAIN_FUNCTION = "getdocroots"
+MAX_API_BYTES = 2_000_000
 MAX_SOURCE_BYTES = 65_536
 MAX_STATUS_BYTES = 1_000_000
 
 
-def _uapi_payload():
-    """Call only the cPanel read-only UAPI docroot inventory."""
-    executable = shutil.which("uapi") or (
-        "/usr/local/cpanel/bin/uapi"
-        if Path("/usr/local/cpanel/bin/uapi").is_file()
+def _cpapi2_docroots_payload():
+    """Read the domain/docroot inventory through the documented API 2 method.
+
+    cPanel documents no UAPI equivalent for DomainLookup::getdocroots. This is
+    a deprecated but read-only compatibility call; do not invent a UAPI alias.
+    Passenger registry inspection remains on UAPI.
+    """
+    executable = shutil.which("cpapi2") or (
+        "/usr/local/cpanel/bin/cpapi2"
+        if Path("/usr/local/cpanel/bin/cpapi2").is_file()
         else None
     )
     if not executable:
         return None
     try:
         result = subprocess.run(
-            [executable, "--user=zomorod2", "--output=json", UAPI_DOMAIN_MODULE, UAPI_DOMAIN_FUNCTION, "format=list"],
+            [executable, "--user=zomorod2", "--output=json",
+             CPAPI2_DOMAIN_MODULE, CPAPI2_DOMAIN_FUNCTION],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=20,
@@ -46,7 +52,7 @@ def _uapi_payload():
             env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
                  "LANG": "C", "LC_ALL": "C"},
         )
-        if result.returncode != 0 or len(result.stdout) > MAX_UAPI_BYTES:
+        if result.returncode != 0 or len(result.stdout) > MAX_API_BYTES:
             return None
         value = json.loads(result.stdout)
         return value if isinstance(value, dict) else None
@@ -57,13 +63,16 @@ def _uapi_payload():
 def _target_docroot(payload):
     """Return only the exact domain's docroot; never return other domain records."""
     if not isinstance(payload, dict):
-        return "uapi_unavailable", None
-    result = payload.get("result")
-    if not isinstance(result, dict) or result.get("status") != 1:
-        return "uapi_unavailable", None
+        return "api2_unavailable", None
+    result = payload.get("cpanelresult")
+    if not isinstance(result, dict):
+        return "api2_unavailable", None
+    event = result.get("event")
+    if not isinstance(event, dict) or event.get("result") not in (1, "1", True):
+        return "api2_unavailable", None
     rows = result.get("data")
     if not isinstance(rows, list) or len(rows) > 256:
-        return "uapi_unavailable", None
+        return "api2_unavailable", None
     matches = []
     for row in rows:
         if not isinstance(row, dict):
@@ -76,7 +85,7 @@ def _target_docroot(payload):
     if len(matches) != 1:
         return "ambiguous", None
     row = matches[0]
-    root = row.get("docroot") or row.get("documentroot")
+    root = row.get("docroot")
     if type(root) is not str or not root:
         return "missing_docroot_field", None
     return "found", root
@@ -387,7 +396,7 @@ def _passenger_status_summary(docroot, app_root):
                 "app_root_matches_docroot": False, "app_root_matches_declared": False}
 
 
-def inspect(*, uapi_payload=None, uapi_passenger_apps_payload=None, home=HOME,
+def inspect(*, api2_payload=None, uapi_passenger_apps_payload=None, home=HOME,
             workers=None, passenger_status_text=None):
     if pwd.getpwuid(os.geteuid()).pw_name != "zomorod2":
         return {
@@ -399,7 +408,7 @@ def inspect(*, uapi_payload=None, uapi_passenger_apps_payload=None, home=HOME,
             "financial_writes": False, "customer_data_accessed": False,
             "release_permitted": False,
         }
-    payload = _uapi_payload() if uapi_payload is None else uapi_payload
+    payload = _cpapi2_docroots_payload() if api2_payload is None else api2_payload
     mapping_state, root_value = _target_docroot(payload)
     docroot = None
     root_state = "unavailable"
