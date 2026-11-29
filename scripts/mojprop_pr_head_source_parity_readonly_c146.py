@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """C146: compare exact MojProp docroot source files to the checked-out PR Git blobs.
 
-Reads only a fixed allowlist of source files and emits 16-character Git-blob
-fingerprint prefixes for drift triage. Never emits source text, settings values
-or secrets. No database, customer data, writes, migrations, emails, payments
-or restarts.
+Reads only a fixed allowlist of source files to compute Git blob SHA-1.
+Never emits source text, raw filesystem paths, hashes, settings values or secrets.
+No database, customer data, writes, migrations, emails, payments or restarts.
 """
 from __future__ import annotations
 
@@ -144,7 +143,6 @@ def inspect_sources(docroot, manifest, *, owner_uid=None):
     if owner_uid is None:
         owner_uid = os.geteuid()
     result = {}
-    fingerprints = {}
     for relative in ALLOWED_PATHS:
         expected = manifest[relative]
         candidate = docroot.joinpath(*relative.split("/"))
@@ -177,16 +175,10 @@ def inspect_sources(docroot, manifest, *, owner_uid=None):
             data = candidate.read_bytes()
             if len(data) > MAX_SOURCE_BYTES:
                 result[relative] = "unsafe"
+            elif git_blob_sha(data) == expected:
+                result[relative] = "matches_pr_head"
             else:
-                observed = git_blob_sha(data)
-                fingerprints[relative] = {
-                    "observed_blob_prefix": observed[:16],
-                    "expected_blob_prefix": expected[:16],
-                }
-                if observed == expected:
-                    result[relative] = "matches_pr_head"
-                else:
-                    result[relative] = "drifted"
+                result[relative] = "drifted"
         except FileNotFoundError:
             result[relative] = "missing"
         except PermissionError:
@@ -200,7 +192,7 @@ def inspect_sources(docroot, manifest, *, owner_uid=None):
         "unsafe": sum(v == "unsafe" for v in result.values()),
         "unavailable": sum(v == "unavailable" for v in result.values()),
     }
-    return {"files": result, "counts": counts, "fingerprints": fingerprints}
+    return {"files": result, "counts": counts}
 
 
 def inspect(*, manifest=None, domain_payload=None, home=HOME, owner=OWNER):
@@ -239,7 +231,6 @@ def inspect(*, manifest=None, domain_payload=None, home=HOME, owner=OWNER):
         "docroot_state": "safe",
         "comparison_target": "exact_checked_out_pr_head_git_blobs",
         "source_identity": source["files"],
-        "source_fingerprint_prefixes": source["fingerprints"],
         "counts": source["counts"],
         "customer_data_accessed": False,
         "database_accessed": False,
