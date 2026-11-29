@@ -27,6 +27,10 @@ class MojPropSignalPreflightWorkflowC141Tests(unittest.TestCase):
             self.assertIn(sku, source)
         self.assertIn('"public_signal_subscription_enabled": False', source)
         self.assertIn('"public_sale_changed": False', source)
+        self.assertIn("runtime_source_ready", source)
+        self.assertIn("missing_module", source)
+        self.assertIn("runtime_error_type", source)
+        self.assertNotIn("traceback.format_exc", source)
         self.assertNotIn("objects.create(", source)
         self.assertNotIn("objects.update(", source)
         self.assertNotIn("send_mail(", source)
@@ -39,6 +43,10 @@ class MojPropSignalPreflightWorkflowC141Tests(unittest.TestCase):
             "MOJPROP_SIGNAL_SCHEMA_PREFLIGHT=",
             '"runtime_source_ready":d.get("runtime_source_ready") is True',
             "MOJPROP_SIGNAL_PRODUCT_PREFLIGHT=",
+            'd.get("runtime_source_ready") is True',
+            '"missing_module":missing',
+            '"runtime_error_type":error_type',
+            '"available":False',
             "candidate_count",
             "exact_active_product_count",
             "ready_for_adapter",
