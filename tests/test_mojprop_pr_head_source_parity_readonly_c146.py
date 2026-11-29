@@ -62,6 +62,9 @@ class SourceParityC146Tests(unittest.TestCase):
         (self.root/first).write_text(marker)
         result=probe.inspect_sources(self.root,self.manifest,owner_uid=__import__("os").geteuid())
         self.assertNotIn(marker,str(result))
+        fingerprint = result["fingerprints"][first]
+        self.assertEqual(fingerprint["observed_blob_prefix"], probe.git_blob_sha(marker.encode())[:16])
+        self.assertNotIn(marker, str(fingerprint))
 
 if __name__=="__main__":
     unittest.main()
