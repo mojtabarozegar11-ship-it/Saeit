@@ -3,12 +3,13 @@
 The route is English-only and uses only the dedicated mojprop database.
 It accepts exactly 30 TRX, verifies a submitted transaction through two
 independent SolidityNode providers, and grants a simulated account only inside
-one database transaction after both proofs agree. A payer wallet may be supplied to bind an invoice, but it is optional; when omitted, the settled sender is recorded from the verified on-chain transfer.
+one database transaction after both proofs agree. Because one owner-controlled receive wallet is shared, every new invoice must bind the public sending-wallet address and settlement must match the solidified on-chain sender to it.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
+import re
 import secrets
 import string
 
@@ -36,6 +37,10 @@ from prop_firm.starter30_receiver_pool import (
     require_payment_binding,
     select_unused_receiver,
 )
+from prop_firm.starter30_payer_claim_guard import (
+    AmbiguousPayerClaim,
+    require_unambiguous_payer_claim,
+)
 from prop_firm.simulation_policy import SIMULATION_POLICY
 from services.mojprop_starter30_tron_settlement import (
     NATIVE_AMOUNT_SUN,
@@ -53,6 +58,7 @@ from services.mojtaba_tron_owner_receiver import approved_recipient
 
 NETWORK = "tron-mainnet"
 TERMS_REF = SIMULATION_POLICY.contract_version  # Immutable new invoice policy identifier.
+_PAYER_HEX41 = re.compile(r"41[0-9a-f]{40}\\Z")
 _RELEASE_FLAGS = (
     "MPW_MOJPROP_PRODUCTION_RELEASE_APPROVED",
     "MPW_MOJPROP_TRX_RELEASE_ENABLED",
@@ -64,6 +70,7 @@ _RELEASE_FLAGS = (
     "MPW_MOJPROP_REWARD_RESERVE_VERIFIED",
     "MPW_MOJPROP_REWARD_SETTLEMENT_RAIL_VERIFIED",
     "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED",
+    "MPW_MOJPROP_SHARED_RECEIVER_PAYER_BINDING_VERIFIED",
 )
 
 
@@ -167,23 +174,27 @@ def issue_invoice(
     *, email: str, payer_address: str | None = None,
     terms_accepted: bool, email_proof: str = "",
 ) -> IssuedStarter30Invoice:
-    """Allocate an exclusive receiving address to a syntax-valid guest email.
+    """Issue a single-receiver invoice bound to a public payer address.
 
-    Mailbox OTP and payer-wallet prebinding are intentionally not required for
-    guest checkout. The normalized email digest binds repeat invoices and
-    records; finalized on-chain evidence binds the actual payment.
-
-    The email identity row is locked to make repeat issuance idempotent across
-    sessions. The DB UNIQUE recipient constraint handles concurrent *different*
-    emails competing for the same address; no exposed address is ever recycled.
+    Guest checkout requires no wallet connection or mailbox OTP. The customer
+    enters the public TRON address they will send from; the settled sender must
+    match it exactly. The on-chain transfer is the proof that funds were signed
+    by that address. Overlapping invoice windows for the same sender are held
+    for manual review so one shared receive wallet cannot misattribute a txid.
     """
     require_release()
     if terms_accepted is not True:
         raise Starter30PaymentRejected("simulation disclosure must be accepted")
     verify_pre_invoice_configuration()
-    # Guest checkout does not require a wallet connection or predeclared
-    # sender. The finalized on-chain sender is recorded during settlement;
-    # the receive address and exact amount remain mandatory.
+    # One receive-only address serves multiple invoices. Bind every new invoice
+    # to the customer's declared public sending address before creating identity
+    # or payment rows; no wallet connection, signature request or private key is
+    # required. Settlement later requires an exact on-chain sender match.
+    if type(payer_address) is not str or not payer_address.strip():
+        raise Starter30PaymentRejected(
+            "the TRON sending-wallet address is required for this shared receiver"
+        )
+    payer_hex41 = _payer_hex(payer_address.strip())
     # ``email_proof`` remains in the signature for compatibility with older
     # clients, but the owner policy no longer requires mailbox OTP at checkout.
     try:
@@ -192,7 +203,6 @@ def issue_invoice(
     except IdentityAdapterClosed as exc:
         raise Starter30PaymentRejected("valid email is required") from exc
     receivers = attested_receivers()
-    payer_hex41 = _payer_hex(payer_address) if payer_address and payer_address.strip() else None
     subject_key, email_digest = _identity_keys(normalized)
     for _ in range(min(len(receivers) + 1, 8)):
         try:
@@ -386,10 +396,25 @@ def _settle_verified_invoice(*, invoice_ref: str, transfer_a):
             return _EXPIRED_INVOICE
         if not transfer_in_window:
             raise Starter30PaymentRejected("payment is outside the invoice window")
-        if payment.payer_hex41:
-            expected_sender = hex_to_tron_address(payment.payer_hex41)
-            if transfer_a.sender != expected_sender:
-                raise Starter30PaymentRejected("sender does not match the wallet bound to this invoice")
+        if (type(payment.payer_hex41) is not str
+                or _PAYER_HEX41.fullmatch(payment.payer_hex41) is None):
+            raise Starter30PaymentRejected(
+                "invoice has no valid bound sending-wallet address; contact support"
+            )
+        expected_sender = hex_to_tron_address(payment.payer_hex41)
+        if transfer_a.sender != expected_sender:
+            raise Starter30PaymentRejected(
+                "sender does not match the wallet bound to this invoice"
+            )
+        try:
+            require_unambiguous_payer_claim(
+                payment_pk=payment.pk,
+                payer_hex41=payment.payer_hex41,
+                recipient=payment.recipient,
+                block_time=transfer_a.block_time,
+            )
+        except AmbiguousPayerClaim as exc:
+            raise Starter30PaymentRejected(str(exc)) from exc
         if PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).filter(txid=transfer_a.tx_hash).exists():
             raise Starter30PaymentRejected("transaction is already assigned")
         owner = payment.invoice_owner
