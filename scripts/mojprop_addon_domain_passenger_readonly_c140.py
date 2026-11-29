@@ -41,7 +41,7 @@ def _cpapi2_docroots_payload():
         else None
     )
     if not executable:
-        return None
+        return {"_c140_status": "cpapi2_binary_missing"}
     try:
         result = subprocess.run(
             [executable, "--user=zomorod2",
@@ -53,27 +53,37 @@ def _cpapi2_docroots_payload():
             env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
                  "LANG": "C", "LC_ALL": "C"},
         )
-        if result.returncode != 0 or len(result.stdout) > MAX_API_BYTES:
-            return None
-        value = json.loads(result.stdout)
-        return value if isinstance(value, dict) else None
-    except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
-        return None
+        if len(result.stdout) > MAX_API_BYTES:
+            return {"_c140_status": "cpapi2_output_too_large"}
+        if result.returncode != 0:
+            return {"_c140_status": "cpapi2_command_failed"}
+        try:
+            value = json.loads(result.stdout)
+        except (ValueError, UnicodeDecodeError):
+            return {"_c140_status": "cpapi2_invalid_json"}
+        return value if isinstance(value, dict) else {"_c140_status": "cpapi2_invalid_response"}
+    except subprocess.TimeoutExpired:
+        return {"_c140_status": "cpapi2_timeout"}
+    except OSError:
+        return {"_c140_status": "cpapi2_execution_error"}
 
 
 def _target_docroot(payload):
     """Return only the exact domain's docroot; never return other domain records."""
     if not isinstance(payload, dict):
-        return "api2_unavailable", None
+        return "cpapi2_invalid_response", None
+    probe_status = payload.get("_c140_status")
+    if isinstance(probe_status, str):
+        return probe_status, None
     result = payload.get("cpanelresult")
     if not isinstance(result, dict):
-        return "api2_unavailable", None
+        return "cpapi2_invalid_response", None
     event = result.get("event")
     if not isinstance(event, dict) or event.get("result") not in (1, "1", True):
-        return "api2_unavailable", None
+        return "cpapi2_invalid_response", None
     rows = result.get("data")
     if not isinstance(rows, list) or len(rows) > 256:
-        return "api2_unavailable", None
+        return "cpapi2_invalid_response", None
     matches = []
     for row in rows:
         if not isinstance(row, dict):
