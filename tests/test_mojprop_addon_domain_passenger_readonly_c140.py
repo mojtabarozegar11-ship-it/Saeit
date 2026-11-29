@@ -469,7 +469,8 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
             ["/usr/bin/uapi", "--output=json", "Quota", "get_quota_info"],
         )
         self.assertTrue(run.call_args.kwargs["check"] is False)
-        self.assertTrue(run.call_args.kwargs["capture_output"])
+        self.assertEqual(run.call_args.kwargs["stdout"], probe.subprocess.PIPE)
+        self.assertEqual(run.call_args.kwargs["stderr"], probe.subprocess.DEVNULL)
         self.assertEqual(run.call_args.kwargs["timeout"], 20)
 
     def test_quota_summary_accepts_only_exact_aggregate_fields(self):
