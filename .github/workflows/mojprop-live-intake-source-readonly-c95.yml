@@ -100,9 +100,9 @@ jobs:
           test ! -L tests/test_mojprop_docroot_ast_drift_readonly_c147.py
           test "$(git hash-object -- tests/test_mojprop_docroot_ast_drift_readonly_c147.py)" = "ab96870e3582501eecd1d9ad8fa4ae2fb1764cb6"
           test ! -L scripts/mojprop_url_route_split_readonly_c148.py
-          test "$(git hash-object -- scripts/mojprop_url_route_split_readonly_c148.py)" = "16f4160e68c26a1af0008d692ef3ebb3394aaabf"
+          test "$(git hash-object -- scripts/mojprop_url_route_split_readonly_c148.py)" = "47f462b0c13142af731e44b54cd2c902abba1301"
           test ! -L tests/test_mojprop_url_route_split_readonly_c148.py
-          test "$(git hash-object -- tests/test_mojprop_url_route_split_readonly_c148.py)" = "cdb30dfe396a96cc494c8f234ef5703ba10a9b80"
+          test "$(git hash-object -- tests/test_mojprop_url_route_split_readonly_c148.py)" = "362a7d41e03f192bedad868c63d68d2877339095"
           test ! -L scripts/mojprop_critical_routes_readonly_c149.py
           test "$(git hash-object -- scripts/mojprop_critical_routes_readonly_c149.py)" = "768deb6c7cc338a1d03d4e87ec8bcf6e8a5bc811"
           test ! -L tests/test_mojprop_critical_routes_readonly_c149.py
