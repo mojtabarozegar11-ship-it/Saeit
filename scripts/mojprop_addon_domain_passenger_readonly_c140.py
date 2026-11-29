@@ -513,6 +513,214 @@ def _uapi_passenger_apps_payload():
         return None
 
 
+
+def _uapi_quota_info_payload():
+    """Read aggregate cPanel account quota; never change limits or account state."""
+    executable = shutil.which("uapi") or (
+        "/usr/local/cpanel/bin/uapi"
+        if Path("/usr/local/cpanel/bin/uapi").is_file()
+        else None
+    )
+    if not executable:
+        return {"_c140_status": "uapi_binary_missing"}
+    try:
+        result = subprocess.run(
+            [executable, "--output=json", "Quota", "get_quota_info"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=20, check=False,
+            env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+                 "LANG": "C", "LC_ALL": "C"},
+        )
+        if result.returncode != 0:
+            return {"_c140_status": "uapi_command_failed"}
+        if len(result.stdout) > 65_536:
+            return {"_c140_status": "uapi_output_too_large"}
+        try:
+            value = json.loads(result.stdout)
+        except (ValueError, UnicodeDecodeError):
+            return {"_c140_status": "uapi_invalid_json"}
+        return value if isinstance(value, dict) else {"_c140_status": "uapi_invalid_response"}
+    except subprocess.TimeoutExpired:
+        return {"_c140_status": "uapi_timeout"}
+    except OSError:
+        return {"_c140_status": "uapi_execution_error"}
+
+
+def _uapi_statsbar_payload():
+    """Read only cPanel's aggregate filesystem/MySQL statistics through UAPI."""
+    executable = shutil.which("uapi") or (
+        "/usr/local/cpanel/bin/uapi"
+        if Path("/usr/local/cpanel/bin/uapi").is_file()
+        else None
+    )
+    if not executable:
+        return {"_c140_status": "uapi_binary_missing"}
+    try:
+        result = subprocess.run(
+            [executable, "--output=json", "StatsBar", "get_stats",
+             "display=disk_usage|cachedmysqldiskusage"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=30, check=False,
+            env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+                 "LANG": "C", "LC_ALL": "C"},
+        )
+        if result.returncode != 0:
+            return {"_c140_status": "uapi_command_failed"}
+        if len(result.stdout) > 65_536:
+            return {"_c140_status": "uapi_output_too_large"}
+        try:
+            value = json.loads(result.stdout)
+        except (ValueError, UnicodeDecodeError):
+            return {"_c140_status": "uapi_invalid_json"}
+        return value if isinstance(value, dict) else {"_c140_status": "uapi_invalid_response"}
+    except subprocess.TimeoutExpired:
+        return {"_c140_status": "uapi_timeout"}
+    except OSError:
+        return {"_c140_status": "uapi_execution_error"}
+
+
+def _numeric_text(value):
+    """Return a canonical nonnegative decimal string, or None for ambiguity."""
+    from decimal import Decimal, InvalidOperation
+    if type(value) not in (int, float, str):
+        return None
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    if not number.is_finite() or number < 0:
+        return None
+    return format(number.normalize(), "f")
+
+
+def _quota_flag(value):
+    """Accept only exact numeric 0/1 values from UAPI."""
+    if type(value) is int and value in (0, 1):
+        return value == 1
+    if type(value) is str and value in ("0", "1"):
+        return value == "1"
+    return None
+
+
+def _account_quota_summary(payload):
+    """Return only allowlisted account quota fields; no usernames or database names."""
+    result = {
+        "source": "Quota.get_quota_info",
+        "status": "not_provided" if payload is None else "unavailable",
+        "megabyte_limit": None,
+        "megabytes_used": None,
+        "megabytes_remain": None,
+        "inode_limit": None,
+        "inodes_used": None,
+        "inodes_remain": None,
+        "under_quota_overall": None,
+        "under_megabyte_limit": None,
+        "under_inode_limit": None,
+        "finite_quota_verified": False,
+        "quota_status_verified": False,
+    }
+    if type(payload) is not dict:
+        return result
+    probe_status = payload.get("_c140_status")
+    if type(probe_status) is str:
+        result["status"] = probe_status
+        return result
+    api_result = payload.get("result")
+    if type(api_result) is not dict or api_result.get("status") not in (1, "1", True):
+        result["status"] = "uapi_status_unverified"
+        return result
+    data = api_result.get("data")
+    if type(data) is not dict:
+        result["status"] = "uapi_data_unavailable"
+        return result
+    for key in (
+        "megabyte_limit", "megabytes_used", "megabytes_remain",
+        "inode_limit", "inodes_used", "inodes_remain",
+    ):
+        result[key] = _numeric_text(data.get(key))
+    for key in (
+        "under_quota_overall", "under_megabyte_limit", "under_inode_limit",
+    ):
+        result[key] = _quota_flag(data.get(key))
+    numeric_complete = all(result[key] is not None for key in (
+        "megabyte_limit", "megabytes_used", "megabytes_remain",
+    ))
+    finite = False
+    if numeric_complete:
+        try:
+            from decimal import Decimal
+            finite = Decimal(result["megabyte_limit"]) > 0
+        except Exception:
+            finite = False
+    flags_complete = all(result[key] is not None for key in (
+        "under_quota_overall", "under_megabyte_limit", "under_inode_limit",
+    ))
+    result["finite_quota_verified"] = finite
+    result["quota_status_verified"] = flags_complete and all(
+        result[key] is True for key in (
+            "under_quota_overall", "under_megabyte_limit", "under_inode_limit",
+        )
+    )
+    result["status"] = (
+        "verified_finite_quota" if finite and flags_complete
+        else "unlimited_or_disabled_quota" if numeric_complete and not finite
+        else "partial_or_unverified_quota"
+    )
+    return result
+
+
+def _account_disk_usage_summary(payload):
+    """Return only allowlisted aggregate cPanel disk/MySQL usage statistics."""
+    result = {
+        "source": "StatsBar.get_stats",
+        "status": "not_provided" if payload is None else "unavailable",
+        "items": {},
+        "cached_statistics": True,
+    }
+    if type(payload) is not dict:
+        return result
+    probe_status = payload.get("_c140_status")
+    if type(probe_status) is str:
+        result["status"] = probe_status
+        return result
+    api_result = payload.get("result")
+    if type(api_result) is not dict or api_result.get("status") not in (1, "1", True):
+        result["status"] = "uapi_status_unverified"
+        return result
+    rows = api_result.get("data")
+    if type(rows) is not list or len(rows) > 100:
+        result["status"] = "uapi_data_unavailable"
+        return result
+    allowed = {"disk_usage", "cachedmysqldiskusage"}
+    allowed_units = {"b", "bytes", "kb", "mb", "gb", "tb"}
+    for row in rows:
+        if type(row) is not dict or row.get("id") not in allowed:
+            continue
+        key = row["id"]
+        usage = None
+        for candidate in ("usage", "count", "_count"):
+            usage = _numeric_text(row.get(candidate))
+            if usage is not None:
+                break
+        maximum = None
+        for candidate in ("maximum", "max", "_max"):
+            maximum = _numeric_text(row.get(candidate))
+            if maximum is not None:
+                break
+        units = row.get("units")
+        if type(units) is str and units.lower() in allowed_units:
+            units = units.upper()
+        else:
+            units = None
+        result["items"][key] = {
+            "usage": usage,
+            "maximum": maximum,
+            "units": units,
+        }
+    result["status"] = "available" if result["items"] else "no_allowlisted_statistics"
+    return result
+
+
 def _passenger_apps_summary(payload, docroot, declared_root):
     summary = {
         "available": isinstance(payload, dict),
@@ -683,7 +891,8 @@ def _passenger_status_summary(docroot, app_root):
                 "app_root_matches_docroot": False, "app_root_matches_declared": False}
 
 
-def inspect(*, uapi_domain_info_payload=None, uapi_passenger_apps_payload=None, home=HOME,
+def inspect(*, uapi_domain_info_payload=None, uapi_passenger_apps_payload=None,
+            uapi_quota_payload=None, uapi_statsbar_payload=None, home=HOME,
             workers=None, passenger_status_text=None):
     if pwd.getpwuid(os.geteuid()).pw_name != "zomorod2":
         return {
@@ -753,6 +962,8 @@ def inspect(*, uapi_domain_info_payload=None, uapi_passenger_apps_payload=None, 
         "passenger_restarted": False,
         "release_permitted": False,
         "financial_writes": False,
+        "account_quota": _account_quota_summary(uapi_quota_payload),
+        "account_disk_usage": _account_disk_usage_summary(uapi_statsbar_payload),
     }
     if docroot is None:
         return report
@@ -874,7 +1085,10 @@ def inspect(*, uapi_domain_info_payload=None, uapi_passenger_apps_payload=None, 
 if __name__ == "__main__":
     try:
         print("MOJPROP_C140_ADDON_DOMAIN_READONLY=" + json.dumps(
-            inspect(), sort_keys=True, separators=(",", ":")
+            inspect(
+                uapi_quota_payload=_uapi_quota_info_payload(),
+                uapi_statsbar_payload=_uapi_statsbar_payload(),
+            ), sort_keys=True, separators=(",", ":")
         ))
     except Exception as exc:
         # Return only the fixed exception class; never include paths or content.
