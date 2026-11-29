@@ -44,7 +44,7 @@ def _cpapi2_docroots_payload():
         return None
     try:
         result = subprocess.run(
-            [executable, "--user=zomorod2", "--output=json",
+            [executable, "--user=zomorod2",
              CPAPI2_DOMAIN_MODULE, CPAPI2_DOMAIN_FUNCTION],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
