@@ -193,8 +193,19 @@ def _wsgi_summary(data):
                 result["application_binding"] = True
     strings = [n.value for n in ast.walk(tree)
                if isinstance(n, ast.Constant) and type(n.value) is str]
-    result["django_wsgi_entrypoint"] = (
-        "config.wsgi" in strings or "get_wsgi_application" in strings
+    result["django_wsgi_entrypoint"] = any(
+        isinstance(node, ast.ImportFrom)
+        and node.module in ("config.wsgi", "django.core.wsgi")
+        and any(alias.name in ("application", "get_wsgi_application")
+                for alias in node.names)
+        for node in ast.walk(tree)
+    ) or any(
+        isinstance(node, ast.Call)
+        and ((isinstance(node.func, ast.Name)
+              and node.func.id == "get_wsgi_application")
+             or (isinstance(node.func, ast.Attribute)
+                 and node.func.attr == "get_wsgi_application"))
+        for node in ast.walk(tree)
     )
     result["staging_literal"] = any(
         value in strings for value in (
