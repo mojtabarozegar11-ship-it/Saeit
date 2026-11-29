@@ -331,7 +331,11 @@ def request_form(request, *, error=None, status=200):
                 + escape(plan.plan_id, quote=True) + '">' + escape(plan.title)
                 + f" — USD {plan.price_usd:.2f}" + '</a></li>'
             )
-        message += '</ul><p><a href="/moj-prop/brief/">Request the one-time Educational Weekly Brief</a></p>'
+        message += (
+            '</ul><p><a href="' + ACTION
+            + '&amp;service=brief&amp;package=educational-weekly-brief">'
+            'Request the one-time Educational Weekly Brief</a></p>'
+        )
     form = (
         ('<p>Request the free Starter30 written eligibility, risk and payout '
          'conditions before considering any purchase. This does not enroll '
