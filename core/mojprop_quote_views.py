@@ -19,6 +19,7 @@ from core.mojprop_quote_contract import (
 SALT = "mojprop.quote.read.v1"
 MAX_AGE_SECONDS = 24 * 3600
 PUBLIC_HOSTS = frozenset((
+    "mojprop.top", "www.mojprop.top",
     "mojplaywin.com", "www.mojplaywin.com",
     "zomorodmelal.ir", "www.zomorodmelal.ir",
 ))
