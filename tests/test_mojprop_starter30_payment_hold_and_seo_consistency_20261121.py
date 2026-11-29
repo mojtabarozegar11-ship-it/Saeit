@@ -61,9 +61,9 @@ class Starter30ClosedPaymentContract(unittest.TestCase):
                 self.assertNotIn("walletconnect", source.lower())
                 self.assertNotIn("tronweb.trx.sendtransaction", source.lower())
         starter = self.sources["starter"].lower()
-        self.assertIn("checkout uses a valid email for the receipt and account recovery; no email code or wallet connection is required to begin.", starter)
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", starter)
-        self.assertIn("/mojprop-starter30-checkout/", self.sources["starter"])
+        self.assertIn("payment status: closed.", starter)
+        self.assertIn("new paid admissions and invoice issuance are currently closed.", starter)
+        self.assertNotIn("/mojprop-starter30-checkout/", self.sources["starter"])
         self.assertNotIn("payment is currently unavailable", starter)
         self.assertNotIn(
             "prelaunch “no payment” message does not apply",
@@ -76,7 +76,7 @@ class Starter30ClosedPaymentContract(unittest.TestCase):
         self.assertTrue(all(not link or "wallet=" not in link and "email=" not in link
                             for link in starter.links))
         self.assertTrue(any(link == FREE_TERMS for link in self.pages["home"].links))
-        self.assertEqual(starter.links.count("/mojprop-starter30-checkout/"), 1)
+        self.assertEqual(starter.links.count("/mojprop-starter30-checkout/"), 0)
 
     def test_public_invoice_form_is_read_only_and_not_an_order(self):
         forms = self.pages["starter"].forms
@@ -97,7 +97,7 @@ class Starter30ClosedPaymentContract(unittest.TestCase):
                     or "secure checkout" in description.lower()
                     or "secure 30 trx checkout" in description.lower()
                     or "checkout opens" in description.lower()
-                    or "invoice eligibility is conditional" in description.lower()
+                    or "paid admission" in description.lower()
                 )
                 for field in ("og:description", "twitter:description"):
                     snippets = page.meta[field]
