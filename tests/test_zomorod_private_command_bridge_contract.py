@@ -465,3 +465,57 @@ def test_owner_sealed_schema_contract_is_encrypted_before_log_output(tmp_path):
             "\n          " + marker, 1
         )[0]
         ast.parse("\n".join(line[10:] for line in body.splitlines()) + "\n")
+
+def test_mojprop_readonly_audit_is_allowlisted_static_and_redacted():
+    source = _source()
+    step = source.split(
+        "- name: Read-only MojProp domain, Passenger, worker and source audit", 1
+    )[1].split(
+        "- name: Return private queue contract as sealed owner-only receipt", 1
+    )[0]
+    assert "if: steps.gate.outputs.operation == 'cpanel_readonly'" in step
+    assert 'case "$COMMAND_HOST" in saeit-cpanel-direct)' in step
+    assert "git hash-object" in step
+    assert "MOJPROP_EXPECTED_BLOBS_B64" in step
+    body = step.split("<<'MOJPROP_READONLY_PY'\n", 1)[1].split(
+        "\n          MOJPROP_READONLY_PY", 1
+    )[0]
+    parsed = "\n".join(line[10:] for line in body.splitlines()) + "\n"
+    ast.parse(parsed)
+    for marker in (
+        "MOJPROP_DOMAININFO_DATA=OK",
+        "MOJPROP_PASSENGER_UAPI_DATA=OK",
+        "MOJPROP_SELECTOR_DATA=OK",
+        "MOJPROP_VENV_",
+        "MOJPROP_PROCESS_AUDIT=OK",
+        "MOJPROP_APP_IMPORTS=NONE",
+        "MOJPROP_DATABASE_CONTENT_READS=NONE",
+        "MOJPROP_PRODUCTION_FILE_WRITES=NONE",
+        "MOJPROP_PASSENGER_RESTARTS=NONE",
+        "MOJPROP_ORDERS_CREATED=0;PAYMENTS_CREATED=0",
+    ):
+        assert marker in parsed
+    for root in (
+        "Saeit-mojprop-candidate-20261122",
+        "Saeit-mojprop-runtime-20261127",
+        "Saeit-mojprop-live-20261127",
+    ):
+        assert root in parsed
+    for path in (
+        "config/urls.py",
+        "config/wsgi.py",
+        "passenger_wsgi.py",
+        "core/mojprop_accessible_intake.py",
+        "core/mojprop_views.py",
+        "core/mojprop_receipts.py",
+        "core/management/commands/mojprop_sales_action_queue.py",
+    ):
+        assert path in parsed
+    assert "SELECT *" not in parsed
+    assert "shell=True" not in parsed
+    assert ".env.read_text" not in parsed
+    assert "import django" not in parsed
+    assert "DJANGO_SETTINGS_MODULE" not in parsed
+    assert "manage.py migrate" not in parsed
+    assert "collectstatic" not in parsed
+
