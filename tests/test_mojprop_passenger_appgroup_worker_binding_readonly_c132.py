@@ -80,3 +80,23 @@ class MojPropPassengerAppgroupWorkerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_duplicate_worker_rows_preserve_real_process_counts(self):
+        from scripts.mojprop_passenger_appgroup_worker_binding_readonly_c132 import (
+            summarize_worker_rows,
+        )
+        row = {
+            "worker_executable": "lswsgi-3.11",
+            "worker_python_minor": "3.11",
+            "worker_cwd": "docroot",
+            "worker_argv_root": "docroot",
+            "passenger_app_root": "docroot",
+            "passenger_app_group": "mojprop-domain",
+        }
+        summary = summarize_worker_rows([row, row, row])
+        self.assertEqual(summary["owner_wsgi_workers"], 3)
+        self.assertEqual(summary["mojprop_app_group_workers"], 3)
+        self.assertEqual(summary["docroot_bound_workers"], 3)
+        self.assertEqual(summary["complete_mojprop_docroot_worker_matches"], 3)
+        self.assertEqual(summary["worker_rows"][0]["process_count"], 3)
+
