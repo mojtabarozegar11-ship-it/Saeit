@@ -334,7 +334,7 @@ def test_factory_runner_uses_only_the_pinned_direct_cpanel_path():
     assert "PINNED_DIRECT_CPANEL_AUTHENTICATED_ATTEMPT=" in source
     assert "PINNED_DIRECT_CPANEL=UNAVAILABLE" in source
     assert "for attempt in 1 2 3 4 5; do" in source
-    assert source.count('case "$COMMAND_HOST" in saeit-cpanel-direct)') == 8
+    assert source.count('case "$COMMAND_HOST" in saeit-cpanel-direct)') == 9
     assert source.count('COMMAND_HOST: ${{ steps.link.outputs.command_host }}') == 6
     assert 'ssh -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST"' in source
     assert 'ssh -F "$d/config" saeit-cpanel-direct' in source
@@ -585,4 +585,45 @@ def test_mojprop_deep_audit_validator_is_valid_python():
     ):
         assert marker in parsed
 
+def test_mojprop_effective_worker_audits_are_owner_gated_and_non_mutating():
+    source = _source()
+    step = source.split(
+        "- name: Effective MojProp live WSGI worker identity", 1
+    )[1].split(
+        "- name: Return private queue contract as sealed owner-only receipt", 1
+    )[0]
+    assert "if: steps.gate.outputs.operation == 'cpanel_readonly'" in step
+    assert "COMMAND_HOST: saeit-cpanel-direct" in step
+    assert 'case "$COMMAND_HOST" in saeit-cpanel-direct)' in step
+    assert "< scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py" in step
+    assert "< scripts/mojprop_passenger_worker_root_classification_readonly_c131.py" in step
+    for marker in (
+        "MOJPROP_C130_LSWGI_WORKER_IDENTITY_READONLY=",
+        "MOJPROP_C131_WORKER_ROOT_CLASSIFICATION_READONLY=",
+        "MOJPROP_WORKER_AUDITS=2_VALIDATED",
+        "MOJPROP_PRODUCTION_FILE_WRITES=NONE",
+        "MOJPROP_PASSENGER_RESTARTS=NONE",
+        "MOJPROP_ORDERS_CREATED=0;PAYMENTS_CREATED=0",
+    ):
+        assert marker in step
+    assert "timeout 45s ssh" in step
+    assert "shell=True" not in step
+    assert "sudo " not in step
+    assert "SELECT *" not in step
+    assert "manage.py migrate" not in step
+    assert "PassengerRestart" not in step
+
+
+def test_mojprop_worker_receipt_validator_is_valid_python():
+    source = _source()
+    step = source.split(
+        "- name: Effective MojProp live WSGI worker identity", 1
+    )[1].split(
+        "- name: Return private queue contract as sealed owner-only receipt", 1
+    )[0]
+    body = step.split("<<'MOJPROP_WORKER_VALIDATE_PY'\n", 1)[1].split(
+        "\n          MOJPROP_WORKER_VALIDATE_PY", 1
+    )[0]
+    parsed = "\n".join(line[10:] for line in body.splitlines()) + "\n"
+    ast.parse(parsed)
 
