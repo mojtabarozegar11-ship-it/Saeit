@@ -341,12 +341,12 @@ def test_factory_runner_uses_only_the_pinned_direct_cpanel_path():
     assert "StrictHostKeyChecking no" not in source
 
 
-def test_ssh_control_socket_paths_fit_github_runner_unix_limit():
+def test_ssh_control_socket_paths_fit_self_hosted_runner_unix_limit():
     source = _source()
     assert "ControlPath $d/control-%C" not in source
-    assert "ControlPath $d/cpanel.sock" in source
+    assert "ControlPath $d/cpanel.sock" not in source
     assert "ControlPath $d/direct.sock" in source
-    assert source.count("ControlMaster auto") == 2
+    assert source.count("ControlMaster auto") == 1
     assert 'install -d -m 700 "$d"' in source
     assert "ControlPath /tmp/" not in source
 
@@ -362,7 +362,7 @@ def test_owner_only_cutover_record_is_a_fixed_private_write_with_independent_rea
         "- name: Record private owner cutover decision and verify durable write", 1
     )[1].split("- name: Read the current recipient public key", 1)[0]
     assert "if: steps.gate.outputs.operation == 'cutover_record'" in step
-    assert 'case "$COMMAND_HOST" in saeit-cpanel|saeit-cpanel-direct)' in step
+    assert 'case "$COMMAND_HOST" in saeit-cpanel-direct)' in step
     assert "os.O_EXCL" in step and "O_NOFOLLOW" in step
     assert "CHAT_MUTATING_COMMAND_EXECUTED=YES" in step
     assert "PRIVATE_RECEIPT_VERIFIED=YES" in step
