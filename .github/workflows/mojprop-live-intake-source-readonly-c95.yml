@@ -66,7 +66,7 @@ jobs:
           test ! -L scripts/mpw_signal_runtime_preflight_20261126.py
           test ! -L scripts/mpw_signal_product_runtime_preflight_20261126.py
           test ! -L scripts/mojprop_passenger_context_readonly_c144.py
-          test "$(git hash-object -- scripts/mojprop_passenger_context_readonly_c144.py)" = "8b0d8c8949f693f06c5f92735694f6d5d32ae7e7"
+          test "$(git hash-object -- scripts/mojprop_passenger_context_readonly_c144.py)" = "27fcc22c1839ac3e4920ba64c5cdabfce5a89281"
           test ! -L tests/test_mojprop_passenger_context_readonly_c144.py
           test "$(git hash-object -- tests/test_mojprop_passenger_context_readonly_c144.py)" = "43ab755d3c9a402a858153dbae76b0e85574677d"
           test ! -L scripts/mojprop_addon_domain_passenger_readonly_c140.py
