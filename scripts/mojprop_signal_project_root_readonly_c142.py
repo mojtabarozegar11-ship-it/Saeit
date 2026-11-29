@@ -96,7 +96,11 @@ def validate_project_root(raw_path, *, home=HOME, owner_uid=None):
         home_resolved = home.resolve(strict=True)
     except OSError as exc:
         raise ValueError("docroot_unavailable") from exc
-    if resolved != candidate or not resolved.is_relative_to(home_resolved) or resolved == home_resolved:
+    try:
+        resolved.relative_to(home_resolved)
+    except ValueError as exc:
+        raise ValueError("docroot_symlink_or_scope_invalid") from exc
+    if resolved != candidate or resolved == home_resolved:
         raise ValueError("docroot_symlink_or_scope_invalid")
     if owner_uid is None:
         owner_uid = os.geteuid()
