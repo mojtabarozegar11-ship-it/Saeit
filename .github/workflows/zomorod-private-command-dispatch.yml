@@ -1376,6 +1376,97 @@ jobs:
           print("MOJPROP_READONLY_AUDIT=COMPLETE")
           MOJPROP_READONLY_PY
 
+      - name: Deeper MojProp live context and route audits
+        if: steps.gate.outputs.operation == 'cpanel_readonly'
+        shell: bash
+        env:
+          COMMAND_HOST: saeit-cpanel-direct
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$COMMAND_HOST" in saeit-cpanel-direct) ;; *) exit 1 ;; esac
+          d="$RUNNER_TEMP/zomorod-command-channel/mojprop-deep"
+          install -d -m 700 "$d"
+
+          # Build manifests from this exact checked-out main commit. The
+          # manifests are bounded source structure, not secrets or file contents.
+          ast_manifest="$(MOJPROP_C147_BUILD_MANIFEST=1 python3 -B scripts/mojprop_docroot_ast_drift_readonly_c147.py)"
+          routes_manifest="$(MOJPROP_C149_BUILD_MANIFEST=1 python3 -B scripts/mojprop_critical_routes_readonly_c149.py)"
+          [[ "$ast_manifest" =~ ^[A-Za-z0-9+/]+=*$ ]]
+          [[ "$routes_manifest" =~ ^[A-Za-z0-9+/]+=*$ ]]
+          ast_length="$(printf %s "$ast_manifest" | wc -c)"
+          routes_length="$(printf %s "$routes_manifest" | wc -c)"
+          test "$ast_length" -le 64000
+          test "$routes_length" -le 32000
+
+          # Every remote program arrives on stdin. Nothing is copied to cPanel.
+          # C144 inspects Apache/Passenger block context without exposing paths.
+          timeout 55s ssh -T -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST" 'python3 -B -' \
+            < scripts/mojprop_passenger_context_readonly_c144.py \
+            > "$d/c144.out"
+
+          # C145 queries cPanel PassengerApps/WebApp registries and version-only
+          # runtime metadata. It never returns raw paths or environment values.
+          timeout 55s ssh -T -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST" 'python3 -B -' \
+            < scripts/mojprop_cpanel_runtime_registry_readonly_c145.py \
+            > "$d/c145.out"
+
+          # C147 compares five allowlisted Python modules by redacted AST shape.
+          # The manifest stays in a bounded environment assignment, never logs.
+          remote_ast="MOJPROP_AST_MANIFEST_B64=$ast_manifest python3 -B -"
+          timeout 55s ssh -T -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST" "$remote_ast" \
+            < scripts/mojprop_docroot_ast_drift_readonly_c147.py \
+            > "$d/c147.out"
+
+          # C149 verifies the eleven fixed MojProp URL route contracts without
+          # exporting route strings, view names, source text or filesystem paths.
+          remote_routes="MOJPROP_CRITICAL_ROUTES_B64=$routes_manifest python3 -B -"
+          timeout 55s ssh -T -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST" "$remote_routes" \
+            < scripts/mojprop_critical_routes_readonly_c149.py \
+            > "$d/c149.out"
+
+          # Validate each one-line, redacted JSON receipt before it enters logs.
+          python3 - "$d" <<'MOJPROP_DEEP_VALIDATE_PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          root = Path(sys.argv[1])
+          audits = (
+              ("c144.out", "MOJPROP_C144_PASSENGER_CONTEXT_READONLY="),
+              ("c145.out", "MOJPROP_C145_CPANEL_RUNTIME_REGISTRY_READONLY="),
+              ("c147.out", "MOJPROP_C147_DOCROOT_AST_DRIFT_READONLY="),
+              ("c149.out", "MOJPROP_C149_CRITICAL_ROUTES_READONLY="),
+          )
+          for filename, prefix in audits:
+              payload = (root / filename).read_bytes()
+              if len(payload) > 200000 or b"\x00" in payload:
+                  raise SystemExit("MOJPROP_DEEP_AUDIT_OUTPUT_REJECTED")
+              lines = payload.decode("utf-8", "strict").splitlines()
+              if len(lines) != 1 or not lines[0].startswith(prefix):
+                  raise SystemExit("MOJPROP_DEEP_AUDIT_RECEIPT_MISSING")
+              report = json.loads(lines[0][len(prefix):])
+              if not isinstance(report, dict) or report.get("read_only") is not True:
+                  raise SystemExit("MOJPROP_DEEP_AUDIT_READONLY_CONTRACT_REJECTED")
+              for key in (
+                  "release_permitted", "payment_created", "passenger_restarted",
+                  "files_modified", "application_files_modified",
+                  "dependencies_installed", "database_accessed",
+                  "customer_data_accessed", "email_sent",
+              ):
+                  if key in report and report[key] is not False:
+                      raise SystemExit("MOJPROP_DEEP_AUDIT_SIDE_EFFECT_FLAG_REJECTED")
+              # Reports are designed to contain only redacted categories/counts,
+              # hashes, route IDs and package versions. Never emit raw paths.
+              print(prefix + json.dumps(report, sort_keys=True, separators=(",", ":")))
+          print("MOJPROP_DEEP_AUDIT_OUTPUTS=4_VALIDATED")
+          MOJPROP_DEEP_VALIDATE_PY
+          echo "MOJPROP_APP_IMPORTS=NONE"
+          echo "MOJPROP_DATABASE_CONTENT_READS=NONE"
+          echo "MOJPROP_PRODUCTION_FILE_WRITES=NONE"
+          echo "MOJPROP_PASSENGER_RESTARTS=NONE"
+          echo "MOJPROP_ORDERS_CREATED=0;PAYMENTS_CREATED=0"
+
       - name: Return private queue contract as sealed owner-only receipt
         if: steps.gate.outputs.operation == 'sealed_schema'
         shell: bash

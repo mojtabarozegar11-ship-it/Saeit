@@ -334,7 +334,7 @@ def test_factory_runner_uses_only_the_pinned_direct_cpanel_path():
     assert "PINNED_DIRECT_CPANEL_AUTHENTICATED_ATTEMPT=" in source
     assert "PINNED_DIRECT_CPANEL=UNAVAILABLE" in source
     assert "for attempt in 1 2 3 4 5; do" in source
-    assert source.count('case "$COMMAND_HOST" in saeit-cpanel-direct)') == 7
+    assert source.count('case "$COMMAND_HOST" in saeit-cpanel-direct)') == 8
     assert source.count('COMMAND_HOST: ${{ steps.link.outputs.command_host }}') == 6
     assert 'ssh -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST"' in source
     assert 'ssh -F "$d/config" saeit-cpanel-direct' in source
@@ -524,4 +524,65 @@ def test_mojprop_readonly_audit_is_allowlisted_static_and_redacted():
     assert r"(\d+)\s+(\d+)\s+(\S+)" in parsed
     assert "dist-info" in parsed
     assert "[str(executable), \"-c\"" not in parsed
+
+def test_mojprop_deep_readonly_audits_are_owner_gated_and_bounded():
+    source = _source()
+    step = source.split(
+        "- name: Deeper MojProp live context and route audits", 1
+    )[1].split(
+        "- name: Return private queue contract as sealed owner-only receipt", 1
+    )[0]
+    assert "if: steps.gate.outputs.operation == 'cpanel_readonly'" in step
+    assert "COMMAND_HOST: saeit-cpanel-direct" in step
+    assert 'case "$COMMAND_HOST" in saeit-cpanel-direct)' in step
+    for path in (
+        "scripts/mojprop_passenger_context_readonly_c144.py",
+        "scripts/mojprop_cpanel_runtime_registry_readonly_c145.py",
+        "scripts/mojprop_docroot_ast_drift_readonly_c147.py",
+        "scripts/mojprop_critical_routes_readonly_c149.py",
+    ):
+        assert f"< {path}" in step
+    assert "MOJPROP_C147_BUILD_MANIFEST=1 python3 -B scripts/mojprop_docroot_ast_drift_readonly_c147.py" in step
+    assert "MOJPROP_C149_BUILD_MANIFEST=1 python3 -B scripts/mojprop_critical_routes_readonly_c149.py" in step
+    for marker in (
+        "MOJPROP_C144_PASSENGER_CONTEXT_READONLY=",
+        "MOJPROP_C145_CPANEL_RUNTIME_REGISTRY_READONLY=",
+        "MOJPROP_C147_DOCROOT_AST_DRIFT_READONLY=",
+        "MOJPROP_C149_CRITICAL_ROUTES_READONLY=",
+        "MOJPROP_DEEP_AUDIT_OUTPUTS=4_VALIDATED",
+        "MOJPROP_PRODUCTION_FILE_WRITES=NONE",
+        "MOJPROP_PASSENGER_RESTARTS=NONE",
+        "MOJPROP_ORDERS_CREATED=0;PAYMENTS_CREATED=0",
+    ):
+        assert marker in step
+    assert "timeout 55s ssh" in step
+    assert "shell=True" not in step
+    assert "sudo " not in step
+    assert "PassengerRestart" not in step
+    assert "manage.py migrate" not in step
+    assert "collectstatic" not in step
+    assert "SELECT *" not in step
+    assert 'cat "$ast_manifest"' not in step
+    assert 'cat "$routes_manifest"' not in step
+
+def test_mojprop_deep_audit_validator_is_valid_python():
+    source = _source()
+    step = source.split(
+        "- name: Deeper MojProp live context and route audits", 1
+    )[1].split(
+        "- name: Return private queue contract as sealed owner-only receipt", 1
+    )[0]
+    body = step.split("<<'MOJPROP_DEEP_VALIDATE_PY'\n", 1)[1].split(
+        "\n          MOJPROP_DEEP_VALIDATE_PY", 1
+    )[0]
+    parsed = "\n".join(line[10:] for line in body.splitlines()) + "\n"
+    ast.parse(parsed)
+    for marker in (
+        "MOJPROP_DEEP_AUDIT_OUTPUT_REJECTED",
+        "MOJPROP_DEEP_AUDIT_RECEIPT_MISSING",
+        "MOJPROP_DEEP_AUDIT_READONLY_CONTRACT_REJECTED",
+        "MOJPROP_DEEP_AUDIT_SIDE_EFFECT_FLAG_REJECTED",
+    ):
+        assert marker in parsed
+
 
