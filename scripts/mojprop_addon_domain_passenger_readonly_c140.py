@@ -42,7 +42,7 @@ def _uapi_domain_info_payload():
         return {"_c140_status": "uapi_binary_missing"}
     try:
         result = subprocess.run(
-            [executable, "--output=json", UAPI_DOMAIN_MODULE, UAPI_DOMAIN_FUNCTION],
+            [executable, "--output=json", UAPI_DOMAIN_MODULE, UAPI_DOMAIN_FUNCTION, "format=list"],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=25,
