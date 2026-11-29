@@ -241,6 +241,77 @@ def _passenger_directives(htaccess):
     }, root
 
 
+
+def _python_directive_summaries(htaccess, home=HOME):
+    """Classify each configured interpreter without emitting filesystem paths."""
+    if not isinstance(htaccess, str) or len(htaccess) > MAX_SOURCE_BYTES:
+        return []
+    rows = []
+    pattern = r"(?im)^\s*PassengerPython\s+([^\r\n#]+)"
+    for line_number, line in enumerate(htaccess.splitlines(), start=1):
+        match = re.match(pattern, line)
+        if not match:
+            continue
+        values = _directive_values([match.group(1)])
+        if not values:
+            continue
+        value = values[0]
+        configured = re.search(
+            r"/virtualenv/([^/]+)/([0-9]+\.[0-9]+)/bin/python(?:[0-9.]*)?$",
+            value,
+        )
+        if configured:
+            project = configured.group(1)
+            project_class = (
+                "staging_repository" if project == "Saeit-staging"
+                else "main_repository" if project == "Saeit"
+                else "other_virtualenv"
+            )
+            path_class = "account_virtualenv"
+            configured_version = configured.group(2)
+        elif value.startswith(("/usr/bin/python", "/usr/local/bin/python")):
+            project_class = "system"
+            path_class = "system_interpreter"
+            configured_version = None
+        else:
+            project_class = "unknown"
+            path_class = "other_interpreter"
+            configured_version = None
+        candidate = Path(value)
+        try:
+            info = candidate.lstat()
+            exists = True
+            is_symlink = stat.S_ISLNK(info.st_mode)
+            executable = os.access(candidate, os.X_OK)
+        except OSError:
+            exists = False
+            is_symlink = False
+            executable = False
+        try:
+            resolved = candidate.resolve(strict=True)
+            if resolved == home or home in resolved.parents:
+                resolved_scope = "account_home"
+            elif str(resolved).startswith("/opt/alt/"):
+                resolved_scope = "alt_python"
+            elif str(resolved).startswith("/usr/"):
+                resolved_scope = "system"
+            else:
+                resolved_scope = "other"
+        except OSError:
+            resolved_scope = "unresolved"
+        rows.append({
+            "line": line_number,
+            "id": hashlib.sha256(value.encode("utf-8")).hexdigest()[:12],
+            "path_class": path_class,
+            "project_class": project_class,
+            "configured_venv_version": configured_version,
+            "exists": exists,
+            "is_symlink": is_symlink,
+            "executable": executable,
+            "resolved_scope": resolved_scope,
+        })
+    return rows[:8]
+
 def _app_root_candidate_summaries(htaccess, docroot, home=HOME):
     """Classify every distinct PassengerAppRoot without disclosing filesystem paths."""
     if not isinstance(htaccess, str) or len(htaccess) > MAX_SOURCE_BYTES:
@@ -260,8 +331,15 @@ def _app_root_candidate_summaries(htaccess, docroot, home=HOME):
         "signal_subscriptions": "mpw_commerce/signal_subscriptions.py",
     }
     for index, value in enumerate(values[:8], start=1):
+        directive_lines = []
+        for line_number, line in enumerate(htaccess.splitlines(), start=1):
+            match = re.match(r"(?i)^\s*PassengerAppRoot\s+([^\r\n#]+)", line)
+            if match and _directive_values([match.group(1)]) == [value]:
+                directive_lines.append(line_number)
         row = {
             "label": "candidate_" + str(index),
+            "id": hashlib.sha256(value.encode("utf-8")).hexdigest()[:12],
+            "directive_lines": directive_lines[:8],
             "directory_state": "unsafe",
             "path_class": "unknown",
             "files": {key: "not_checked" for key in checks},
@@ -556,7 +634,7 @@ def inspect(*, uapi_domain_info_payload=None, uapi_passenger_apps_payload=None, 
             "uapi_app_root_matches_docroot": False,
             "uapi_app_root_matches_declared": False, "app_root_class": "unknown",
             "app_root_candidate_count": 0, "app_root_candidates": [],
-            "app_root_candidates_truncated": False,
+            "app_root_candidates_truncated": False, "python_directives": [],
             "wsgi_state": "not_checked", "wsgi_sha256": None,
             "wsgi_ast_parsed": False, "application_binding": False,
             "django_wsgi_entrypoint": False, "staging_literal": False,
@@ -673,6 +751,10 @@ def inspect(*, uapi_domain_info_payload=None, uapi_passenger_apps_payload=None, 
         "app_root_candidate_count": candidate_summary["candidate_count"],
         "app_root_candidates": candidate_summary["candidates"],
         "app_root_candidates_truncated": candidate_summary["truncated"],
+        "python_directives": _python_directive_summaries(
+            ht_bytes.decode("utf-8", "replace") if ht_bytes is not None else None,
+            home=home,
+        ),
         "wsgi_state": wsgi_state,
         "wsgi_sha256": wsgi["sha256"],
         "wsgi_ast_parsed": wsgi["ast_parsed"],
