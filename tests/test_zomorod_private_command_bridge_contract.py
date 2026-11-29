@@ -520,8 +520,8 @@ def test_mojprop_readonly_audit_is_allowlisted_static_and_redacted():
     assert "collectstatic" not in parsed
     assert "root=None" in parsed
     assert "current.is_symlink()" in parsed
-    assert String.raw`PassengerAppRoot\s+` in parsed
-    assert String.raw`(\d+)\s+(\d+)\s+(\S+)` in parsed
+    assert r"PassengerAppRoot\s+" in parsed
+    assert r"(\d+)\s+(\d+)\s+(\S+)" in parsed
     assert "dist-info" in parsed
     assert "[str(executable), \"-c\"" not in parsed
 
