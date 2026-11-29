@@ -5,6 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/mojprop-live-intake-source-readonly-c95.yml"
+PROJECT_ROOT_PROBE = ROOT / "scripts/mojprop_signal_project_root_readonly_c142.py"
 RUNTIME = ROOT / "scripts/mpw_signal_runtime_preflight_20261126.py"
 PRODUCTS = ROOT / "scripts/mpw_signal_product_runtime_preflight_20261126.py"
 
@@ -35,9 +36,46 @@ class MojPropSignalPreflightWorkflowC141Tests(unittest.TestCase):
         self.assertNotIn("objects.update(", source)
         self.assertNotIn("send_mail(", source)
 
-    def test_secure_cpanel_workflow_runs_both_probes_and_redacts_product_rows(self):
+    def test_project_root_probe_is_read_only_and_owner_scoped(self):
+        source = PROJECT_ROOT_PROBE.read_text(encoding="utf-8")
+        for marker in (
+            '"DomainInfo", "domains_data", "format=list"',
+            'DOMAIN = "mojprop.top"',
+            'OWNER = "zomorod2"',
+            "def select_docroot(payload):",
+            "def validate_project_root(",
+            '"config/settings.py"',
+            '"mpw_commerce/signal_subscriptions.py"',
+            '"services/mojtaba_signal_catalog.py"',
+            "stderr=subprocess.DEVNULL",
+            "MAX_UAPI_BYTES",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+        for forbidden in (
+            "MigrationRecorder", "django.setup(", "objects.all()",
+            "send_mail(", "os.environ.items()", "print(payload)",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, source)
+
+    def test_project_root_probe_selects_one_exact_domain_and_fails_closed(self):
+        source = PROJECT_ROOT_PROBE.read_text(encoding="utf-8")
+        self.assertIn("if len(matches) != 1:", source)
+        self.assertIn("if len(roots) != 1:", source)
+        self.assertIn("resolved != candidate", source)
+        self.assertIn("meta.st_uid != owner_uid", source)
+        self.assertIn("meta.st_mode & 0o022", source)
+
+    def test_secure_cpanel_workflow_runs_both_probes_from_verified_project_root(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         for marker in (
+            "scripts/mojprop_signal_project_root_readonly_c142.py",
+            "Resolve exact MojProp project root for read-only Signal preflights",
+            'root="$(timeout 40s ssh',
+            'cd \'$signal_root\'',
+            "export PYTHONPATH='$signal_root'",
+            'chmod 600 "$work/mojprop-signal-project-root"',
             "scripts/mpw_signal_runtime_preflight_20261126.py",
             "scripts/mpw_signal_product_runtime_preflight_20261126.py",
             "MOJPROP_SIGNAL_SCHEMA_PREFLIGHT=",
