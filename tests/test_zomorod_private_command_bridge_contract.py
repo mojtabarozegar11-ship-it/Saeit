@@ -101,16 +101,18 @@ def test_dispatch_is_owner_main_only_for_manual_or_exact_issue_comment():
     assert "if test \"$attempt\" -lt 5; then sleep 12; fi" in source
 
 
-def test_ssh_is_pinned_to_current_relay_and_new_host():
+def test_ssh_is_pinned_to_factory_runner_and_direct_cpanel():
     source = _source()
-    assert "HostName 178.239.147.150" in source
+    assert "runs-on: [self-hosted, factory-vps]" in source
+    assert "HOST_KEY: ${{ secrets.SAEIT_HOST_SSH_PRIVATE_KEY }}" in source
+    assert "Host saeit-cpanel-direct" in source
     assert "HostName 178.239.147.125" in source
     assert "Port 1396" in source
-    assert "ProxyJump saeit-vps" in source
+    assert "ProxyJump" not in source
+    assert "VPS_KEY" not in source
     assert "StrictHostKeyChecking yes" in source
     assert "IdentitiesOnly yes" in source
     assert "ForwardAgent no" in source
-    assert "SHA256:AYdzF3K5uSwAXElE1w/dKo04iT2BbMGwHbRA2Cu4rrs" in source
     assert "SHA256:7gQbDdrCVLFQRVdY6DAw8lF70jvlPfbJQslYn787E04" in source
     assert "178.239.147.124" not in source
     assert "zohal.pws-dns.net" not in source
@@ -294,7 +296,8 @@ def test_queue_receipt_is_required_and_execution_is_not_claimed():
     assert "if: steps.gate.outputs.operation == 'accept'" in source
     assert "if: steps.gate.outputs.operation == 'show_public_key'" in source
     assert "if: always()" in source
-    assert 'rm -rf "$RUNNER_TEMP/zomorod-command-channel"' in source
+    assert 'ssh -F "$d/config" -O exit saeit-cpanel-direct' in source
+    assert 'rm -rf "$d" "$RUNNER_TEMP/recipient-key.txt" "$RUNNER_TEMP/zomorod-sealed-command.txt"' in source
 
 
 def test_action_actor_identity_is_checked_for_manual_and_app_comments(tmp_path):
@@ -314,9 +317,8 @@ def test_action_actor_identity_is_checked_for_manual_and_app_comments(tmp_path):
         assert (result.returncode == 0) is permitted, (event_name, actor, result.stderr)
 
 
-def test_emergency_direct_cpanel_path_never_lowers_identity_or_host_key_pins():
+def test_factory_runner_uses_only_the_pinned_direct_cpanel_path():
     source = _source()
-    assert "Host saeit-cpanel-direct" in source
     direct = source.split("Host saeit-cpanel-direct", 1)[1].split("Host *", 1)[0]
     for line in (
         "HostName 178.239.147.125",
@@ -324,30 +326,28 @@ def test_emergency_direct_cpanel_path_never_lowers_identity_or_host_key_pins():
         "Port 1396",
         "IdentityFile $d/host.key",
         "UserKnownHostsFile $d/host.known",
-        "ProxyJump none",
     ):
         assert line in direct
-    assert "StrictHostKeyChecking yes" in source
-    assert "if test \"$session_ready\" = 1; then" in source
-    assert "command_host=saeit-cpanel" in source
-    assert "command_host=saeit-cpanel-direct" in source
-    assert "PINNED_DIRECT_CPANEL_FALLBACK=AUTHENTICATED" in source
-    assert "PINNED_DIRECT_CPANEL_FALLBACK=UNAVAILABLE" in source
-    assert 'printf \'command_host=%s\\n\' "$command_host" >> "$GITHUB_OUTPUT"' in source
-    assert source.count('case "$COMMAND_HOST" in saeit-cpanel|saeit-cpanel-direct)') == 6
+    assert "ProxyJump" not in direct
+    assert 'command_host=%s\\n' in source
+    assert '"saeit-cpanel-direct" >> "$GITHUB_OUTPUT"' in source
+    assert "PINNED_DIRECT_CPANEL_AUTHENTICATED_ATTEMPT=" in source
+    assert "PINNED_DIRECT_CPANEL=UNAVAILABLE" in source
+    assert "for attempt in 1 2 3 4 5; do" in source
+    assert source.count('case "$COMMAND_HOST" in saeit-cpanel-direct)') == 6
     assert source.count('COMMAND_HOST: ${{ steps.link.outputs.command_host }}') == 6
     assert 'ssh -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST"' in source
-    assert 'ssh -F "$d/config" "$COMMAND_HOST"' in source
+    assert 'ssh -F "$d/config" saeit-cpanel-direct' in source
     assert "UserKnownHostsFile /dev/null" not in source
     assert "StrictHostKeyChecking no" not in source
 
 
-def test_ssh_control_socket_paths_fit_github_runner_unix_limit():
+def test_ssh_control_socket_paths_fit_self_hosted_runner_unix_limit():
     source = _source()
     assert "ControlPath $d/control-%C" not in source
-    assert "ControlPath $d/cpanel.sock" in source
+    assert "ControlPath $d/cpanel.sock" not in source
     assert "ControlPath $d/direct.sock" in source
-    assert source.count("ControlMaster auto") == 2
+    assert source.count("ControlMaster auto") == 1
     assert 'install -d -m 700 "$d"' in source
     assert "ControlPath /tmp/" not in source
 
@@ -363,7 +363,7 @@ def test_owner_only_cutover_record_is_a_fixed_private_write_with_independent_rea
         "- name: Record private owner cutover decision and verify durable write", 1
     )[1].split("- name: Read the current recipient public key", 1)[0]
     assert "if: steps.gate.outputs.operation == 'cutover_record'" in step
-    assert 'case "$COMMAND_HOST" in saeit-cpanel|saeit-cpanel-direct)' in step
+    assert 'case "$COMMAND_HOST" in saeit-cpanel-direct)' in step
     assert "os.O_EXCL" in step and "O_NOFOLLOW" in step
     assert "CHAT_MUTATING_COMMAND_EXECUTED=YES" in step
     assert "PRIVATE_RECEIPT_VERIFIED=YES" in step
