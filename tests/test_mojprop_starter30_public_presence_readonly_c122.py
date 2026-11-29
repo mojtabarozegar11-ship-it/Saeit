@@ -173,7 +173,15 @@ class Starter30PublicStaticOwnerEvidenceTests(unittest.TestCase):
             "checkout-attribution.js": "dbf6035a9cfeb65dd92995d1302081123ebfbe5c",
         }
         self.assertEqual(release.REVIEWED_GIT_BLOBS, expected)
+        self.assertEqual(expected["index.html"], "7f49075e7b48dce6a67997ef5d01db616f869ce4")
+        self.assertEqual(mod.REVIEWED_BLOBS, expected)
         for name, blob in expected.items():
             with self.subTest(name=name):
-                self.assertEqual(mod.git_blob_sha((root / name).read_bytes()), blob)
-        self.assertNotEqual(expected["index.html"], mod.REVIEWED_BLOBS["index.html"])
+                actual = mod.git_blob_sha((root / name).read_bytes())
+                if name == "index.html":
+                    self.assertEqual(actual, "c18df7eff14d8ec50fded1667f6a85b60c18d2f6")
+                    self.assertNotEqual(actual, blob)
+                else:
+                    self.assertEqual(actual, blob)
+        # The old MojPlayWin publisher must remain pinned to its previous approved
+        # bytes; this separate MojProp.top revision must fail that publisher closed.
