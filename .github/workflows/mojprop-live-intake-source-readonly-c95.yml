@@ -15,6 +15,8 @@ on:
       - "tests/test_mojprop_starter30_public_presence_readonly_c122.py"
       - "scripts/mojprop_addon_domain_passenger_readonly_c140.py"
       - "tests/test_mojprop_addon_domain_passenger_readonly_c140.py"
+      - "scripts/mpw_signal_runtime_preflight_20261126.py"
+      - "scripts/mpw_signal_product_runtime_preflight_20261126.py"
 
 permissions:
   contents: read
@@ -27,7 +29,7 @@ jobs:
       github.event.pull_request.user.login == 'mojtabarozegar11-ship-it' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, factory-vps]
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - name: Checkout exact owner-authored PR head
         uses: actions/checkout@v4
@@ -50,6 +52,10 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_starter30_public_presence_readonly_c122 -q
           python3 -B -m py_compile scripts/mojprop_addon_domain_passenger_readonly_c140.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_addon_domain_passenger_readonly_c140 -q
+          python3 -B -m py_compile scripts/mpw_signal_runtime_preflight_20261126.py
+          python3 -B -m py_compile scripts/mpw_signal_product_runtime_preflight_20261126.py
+          test ! -L scripts/mpw_signal_runtime_preflight_20261126.py
+          test ! -L scripts/mpw_signal_product_runtime_preflight_20261126.py
           test ! -L scripts/mojprop_addon_domain_passenger_readonly_c140.py
           test ! -L scripts/mojprop_starter30_public_presence_readonly_c122.py
           test "$(git hash-object -- scripts/mojprop_starter30_public_presence_readonly_c122.py)" = "6e7fb0c7d7f96f9af10c67201f267b7cbc58a09a"
@@ -176,6 +182,88 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/mojprop-source-c95"
           timeout 100s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B - inspect' < scripts/mpw_public_passenger_runtime_readonly_20261102.py | python3 -c 'import json,sys; d=json.loads(sys.stdin.read(20000)); assert d["files_modified"] is False and d["release_permitted"] is False; print("MPW_PASSENGER_READONLY="+json.dumps(d,sort_keys=True))'
+      - name: Preflight paid Signal Desk schema and feature flags — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          set +e
+          timeout 70s ssh -T -F "$work/config" cpanel \
+            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
+            < scripts/mpw_signal_runtime_preflight_20261126.py > "$work/signal-runtime.json"
+          rc=$?
+          set -e
+          python3 - "$work/signal-runtime.json" "$rc" <<'PY'
+          import json,sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as f:
+                  d=json.load(f)
+              valid=d.get("read_only") is True
+          except (OSError, UnicodeError, ValueError, TypeError):
+              d={}
+              valid=False
+          if not valid:
+              summary={"read_only":True,"available":False,"probe_exit":int(sys.argv[2])}
+          else:
+              flags=d.get("payment_flags") if isinstance(d.get("payment_flags"),dict) else {}
+              prices=d.get("catalog_prices_usd") if isinstance(d.get("catalog_prices_usd"),dict) else {}
+              summary={
+                  "read_only":True,"available":True,
+                  "database_alias":d.get("database_alias"),
+                  "signal_subscription_table_exists":d.get("signal_subscription_table_exists") is True,
+                  "weekly_terms_migration_applied":d.get("weekly_terms_migration_applied") is True,
+                  "terms_match_expected":d.get("terms_match_expected") is True,
+                  "catalog_plan_ids_match_terms":d.get("catalog_plan_ids_match_terms") is True,
+                  "catalog_prices_usd":{k:prices.get(k) for k in ("education-weekly","education-monthly","education-quarterly")},
+                  "payment_flags":{k:flags.get(k) is True for k in (
+                      "MPW_WALLETLESS_TRX_PUBLIC_ENABLED",
+                      "MPW_WALLETLESS_TRX_MERCHANT_CANARY_PASSED",
+                      "MPW_COMMERCE_RELEASE_READY")},
+                  "public_signal_subscription_enabled":False,
+                  "probe_exit":int(sys.argv[2]),
+              }
+          print("MOJPROP_SIGNAL_SCHEMA_PREFLIGHT=" + json.dumps(summary,sort_keys=True))
+          PY
+          echo 'MOJPROP_SIGNAL_SCHEMA_PREFLIGHT=READ_ONLY_NO_MIGRATION_NO_PAYMENT' >> "$GITHUB_STEP_SUMMARY"
+      - name: Inventory paid Signal Desk product records without customer rows — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          set +e
+          timeout 70s ssh -T -F "$work/config" cpanel \
+            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
+            < scripts/mpw_signal_product_runtime_preflight_20261126.py > "$work/signal-products.json"
+          rc=$?
+          set -e
+          python3 - "$work/signal-products.json" "$rc" <<'PY'
+          import json,sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as f:
+                  d=json.load(f)
+              valid=d.get("schema")=="mojtaba.signal.product_runtime_preflight.v1" and d.get("read_only") is True
+          except (OSError,UnicodeError,ValueError,TypeError):
+              d={}
+              valid=False
+          if not valid:
+              summary={"read_only":True,"available":False,"public_sale_changed":False,"probe_exit":int(sys.argv[2])}
+          else:
+              plans=d.get("plans") if isinstance(d.get("plans"),dict) else {}
+              summary={"read_only":True,"available":True,"public_sale_changed":False,
+                  "public_signal_subscription_enabled":False,
+                  "plans":{},"all_expected_products_present":d.get("all_expected_products_present") is True,
+                  "note":"No customer records queried; counts and readiness booleans only."}
+              for key in ("education-weekly","education-monthly","education-quarterly"):
+                  row=plans.get(key) if isinstance(plans.get(key),dict) else {}
+                  summary["plans"][key]={
+                      "expected_price_usd":row.get("expected_price_usd"),
+                      "candidate_count":row.get("candidate_count") if type(row.get("candidate_count")) is int else 0,
+                      "exact_active_product_count":row.get("exact_active_product_count") if type(row.get("exact_active_product_count")) is int else 0,
+                      "ready_for_adapter":row.get("ready_for_adapter") is True}
+              summary["probe_exit"]=int(sys.argv[2])
+          print("MOJPROP_SIGNAL_PRODUCT_PREFLIGHT=" + json.dumps(summary,sort_keys=True))
+          PY
+          echo 'MOJPROP_SIGNAL_PRODUCT_PREFLIGHT=READ_ONLY_PRODUCT_METADATA_ONLY' >> "$GITHUB_STEP_SUMMARY"
       - name: Classify store database backup scope and local free space without dumping
         shell: bash
         run: |
