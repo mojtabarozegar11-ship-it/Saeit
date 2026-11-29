@@ -60,8 +60,10 @@ def check_pages(root, pages):
         page = (root / slug / "index.html").read_text(encoding="utf-8")
         parser.feed(page.split("</head>", 1)[0])
         url = "https://mojplaywin.com/moj-prop/" + slug
-        if root.name == "moj-prop-v4" and not slug:
-            assert parser.canonical == ["{{ canonical_url }}", "https://mojplaywin.com/moj-prop/"]
+        if not slug and root.name == "moj-prop-v4":
+            # Django renders canonical_url at runtime when the request host is
+            # MojProp.top; offline parsing may see both template branches.
+            assert parser.canonical in ([url], ["{{ canonical_url }}", url])
         else:
             assert parser.canonical == [url]
         assert len(parser.titles) == 1
