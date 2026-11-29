@@ -46,6 +46,9 @@ class PublicReachabilityDiagnosticTests(unittest.TestCase):
             "https://mojprop.top/moj-prop/payment/",
             "https://mojprop.top/moj-prop/contact/",
             "https://mojprop.top/moj-prop-intake/?format=html",
+            "https://mojprop.top/moj-prop/catalog/",
+            "https://mojprop.top/moj-prop/signals/",
+            "https://mojprop.top/moj-prop/rules/",
             "https://mojtaba.bot.ai/",
         ):
             self.assertIn(path, source)
