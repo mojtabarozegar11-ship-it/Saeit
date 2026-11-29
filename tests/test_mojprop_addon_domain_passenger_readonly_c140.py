@@ -213,6 +213,34 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         self.assertNotIn(str(self.home), json.dumps(rows))
         self.assertNotIn("/opt/alt", json.dumps(rows))
 
+    def test_python_venv_parser_accepts_version_info_and_alt_python_home_version(self):
+        project = self.home / "Saeit-staging"
+        project.mkdir()
+        venv = self.home / "virtualenv" / "Saeit-staging" / "3.11"
+        binary_dir = venv / "bin"
+        binary_dir.mkdir(parents=True)
+        executable = binary_dir / "python"
+        executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        executable.chmod(0o755)
+        (venv / "pyvenv.cfg").write_text(
+            "home = /opt/alt/python311/bin\n"
+            "include-system-site-packages = false\n"
+            "version_info = Python 3.11.9.final.0\n",
+            encoding="utf-8",
+        )
+        rows = probe._python_directive_summaries(
+            "PassengerAppRoot " + str(project) + "\n"
+            "PassengerPython " + str(executable) + "\n",
+            home=self.home,
+        )
+        v = rows[0]["venv"]
+        self.assertEqual(v["version_key"], "version_info")
+        self.assertEqual(v["runtime_version"], "3.11")
+        self.assertEqual(v["base_python_version"], "3.11")
+        self.assertTrue(v["configured_version_matches"])
+        self.assertIn("version_info", v["config_keys"])
+        self.assertNotIn(str(self.home), json.dumps(rows))
+
     def test_python_directive_rejects_symlinked_or_unsafe_pyvenv_config(self):
         project = self.home / "Saeit-staging"
         project.mkdir()
