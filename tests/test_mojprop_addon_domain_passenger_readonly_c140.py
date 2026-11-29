@@ -545,6 +545,9 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
                 "data": [
                     {"id": "disk_usage", "count": "12000.5", "maximum": "50000",
                      "units": "MB", "name": "Disk Usage"},
+                    {"id": "mysqldiskusage", "count": 16680140800,
+                     "maximum": "unlimited", "units": "bytes",
+                     "database": "SECRET_database_name"},
                     {"id": "cachedmysqldiskusage", "_count": 436551680,
                      "_max": "unlimited", "units": "bytes",
                      "database": "SECRET_database_name"},
@@ -566,6 +569,11 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         self.assertEqual(
             result["items"]["cachedmysqldiskusage"]["units"], "BYTES"
         )
+        self.assertTrue(result["items"]["cachedmysqldiskusage"]["cached"])
+        self.assertEqual(
+            result["items"]["mysqldiskusage"]["usage"], "16680140800"
+        )
+        self.assertFalse(result["items"]["mysqldiskusage"]["cached"])
         encoded = json.dumps(result)
         self.assertNotIn("SECRET_database_name", encoded)
         self.assertNotIn("email_accounts", encoded)
