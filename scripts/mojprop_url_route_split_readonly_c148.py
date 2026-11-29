@@ -27,10 +27,9 @@ MAX_SOURCE_BYTES=8_000_000
 
 
 def _expr(node):
-    try:
-        return ast.unparse(node)
-    except Exception:
-        return ast.dump(node, include_attributes=False)
+    # AST dump is used on BOTH runner and cPanel so Python 3.8/3.11
+    # cannot serialize the same route expression differently.
+    return ast.dump(node, include_attributes=False)
 
 
 def _call_name(node):
