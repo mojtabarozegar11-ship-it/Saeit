@@ -59,6 +59,9 @@ class Starter30ClosedPaymentContract(unittest.TestCase):
             with self.subTest(page=key):
                 self.assertIn("mojprop-starter30", source.lower())
                 self.assertNotIn("walletconnect", source.lower())
+                self.assertNotIn("wallet connection is optional", source.lower())
+                self.assertNotIn("secure checkout opens after the customer confirms", source.lower())
+                self.assertNotIn("the server records the invoice and verifies the final sender only after payment", source.lower())
                 self.assertNotIn("tronweb.trx.sendtransaction", source.lower())
         starter = self.sources["starter"].lower()
         self.assertIn("payment status: closed.", starter)
