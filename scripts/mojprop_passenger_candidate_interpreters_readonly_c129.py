@@ -129,6 +129,7 @@ def _probe_candidate(path: Path, euid: int) -> dict:
         "PATH": "/usr/local/bin:/usr/bin:/bin",
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONNOUSERSITE": "1",
+        "VIRTUAL_ENV": str(path.parent.parent),
     }
     try:
         completed = subprocess.run(
