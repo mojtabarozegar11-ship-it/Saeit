@@ -35,7 +35,7 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         config = self.docroot / "config"
         config.mkdir()
         (config / "wsgi.py").write_text("application = object()\n", encoding="utf-8")
-        (config / "settings.py").write_text("SECRET_KEY = 'test-only'\\n", encoding="utf-8")
+        (config / "settings.py").write_text("SECRET_KEY = 'test-only'\n", encoding="utf-8")
         self.payload = {
             "result": {
                 "status": 1,
