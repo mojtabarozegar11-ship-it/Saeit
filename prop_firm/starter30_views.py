@@ -65,8 +65,8 @@ _EMAIL_PROOF_SESSION = "mojprop_starter30_checkout_email_proof_v1"
 def _email_forms(request) -> str:
     """Simple guest checkout: syntax-valid email only; no mailbox OTP."""
     return (
-        "<p class='ok'>Guest checkout: enter a valid email and accept the terms. "
-        "Email is used only for the receipt and recovery; no verification code is required.</p>"
+        "<p class='ok'>Guest checkout: enter a valid email and the public TRON address you will pay from, then accept the terms. "
+        "No wallet connection or email verification code is required. The settled sender must match that address.</p>"
         + _form(request)
     )
 
@@ -134,9 +134,11 @@ def _form(request, invoice_ref: str | None = None) -> str:
         + _funnel_hidden_fields(request)
         + "<label for='email'>Email for the isolated simulation identity</label>"
         "<input id='email' name='email' type='email' required autocomplete='email'>"
-        "<p>Wallet connection is optional. After the invoice is issued, send exactly 30 TRX from any TRON wallet to the displayed receive address. The server verifies the final on-chain sender and recipient.</p>"
+        "<label for='payer_address'>TRON sending-wallet address (send the 30 TRX from this address)</label>"
+        "<input id='payer_address' name='payer_address' type='text' required minlength='34' maxlength='34' pattern='T[1-9A-HJ-NP-Za-km-z]{33}' autocomplete='off' spellcheck='false'>"
+        "<p>No wallet connection is needed. Enter only the public address you will send from; the on-chain sender must match it exactly. Do not enter a private key or recovery phrase. Payments from another address are held for manual review.</p>"
         "<label><input type='checkbox' name='terms' value='yes' required> "
-        "I understand this is simulated trading: no customer capital or real broker account is involved. Every profit I earn after a successful pass is paid in full: 100% of my realized profit is transferred after verification under the published payout rules; no profit or pass result is guaranteed.</label>"
+        "I understand this is simulated trading: no customer capital or real broker account is involved. I will send the 30 TRX from the exact public TRON address entered above. Every profit I earn after a successful pass is paid in full: 100% of my realized profit is transferred after verification under the published payout rules; no profit or pass result is guaranteed.</label>"
         "<p><a href='/moj-prop/rules/'>Full simulation rules</a> · "
         "<a href='/moj-prop/payment/'>Payment, reward and refund disclosures</a></p>"
         "<button type='submit'>Create 30 TRX invoice</button></form>"
@@ -159,7 +161,7 @@ def starter30_checkout(request):
                 "<h1>Moj Prop Starter30</h1><p>Exact price: <strong>30 TRX</strong>. "
                 "This remains a simulated challenge with a virtual 1,000 USD balance. Every profit earned after a successful pass is paid in full: 100% of the trader's realized profit is transferred after verification under the published payout rules.</p>"
                 "<div class='warn'>Send only after this server issues your unique invoice. "
-                "The receiver is owner-approved. You do not need to connect a wallet or enter a sending address before the invoice is issued.</div>"
+                "The receiver is the single owner-approved wallet. Settlement is matched to the sending address entered at checkout; do not send from another address.</div>"
                 "<p><strong>Cancellation and refund:</strong> before transaction verification, no payment is credited. "
                 "A verified payment that cannot be matched because of a server failure remains in manual review; "
                 "if the service cannot be delivered, refund is sent to the verified sending wallet.</p>"
@@ -213,7 +215,7 @@ def starter30_checkout(request):
                 f"<p>Send to: <code>{escape(issued.recipient)}</code></p>"
                 f"<p>Invoice: <code>{escape(issued.invoice_ref)}</code></p>"
                 f"<p>Expires: <code>{escape(issued.expires_at.isoformat())}</code></p></div>"
-                "<p>After the transfer is solidified, submit its transaction ID below. "
+                "<p>Send from the exact public address you entered at checkout. After the transfer is solidified, submit its transaction ID below. "
                 "The account is created only after two independent provider proofs agree.</p>"
                 + _form(request, issued.invoice_ref)
             )
