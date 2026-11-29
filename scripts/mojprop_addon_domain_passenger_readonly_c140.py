@@ -20,8 +20,8 @@ import time
 
 HOME = Path("/home/zomorod2")
 DOMAIN = "mojprop.top"
-UAPI_DOMAIN_MODULE = "DomainLookup"
-UAPI_DOMAIN_FUNCTION = "getdocroots"
+UAPI_DOMAIN_MODULE = "DomainInfo"
+UAPI_DOMAIN_FUNCTION = "domains_data"
 MAX_UAPI_BYTES = 2_000_000
 MAX_SOURCE_BYTES = 65_536
 MAX_STATUS_BYTES = 1_000_000
@@ -38,7 +38,7 @@ def _uapi_payload():
         return None
     try:
         result = subprocess.run(
-            [executable, "--user=zomorod2", "--output=json", UAPI_DOMAIN_MODULE, UAPI_DOMAIN_FUNCTION],
+            [executable, "--user=zomorod2", "--output=json", UAPI_DOMAIN_MODULE, UAPI_DOMAIN_FUNCTION, "format=list"],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=20,
