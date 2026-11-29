@@ -447,5 +447,167 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         self.assertFalse(report["release_permitted"])
 
 
+    def test_quota_uapi_uses_fixed_owner_read_only_command(self):
+        payload = {
+            "result": {
+                "status": 1,
+                "data": {
+                    "megabyte_limit": 50000,
+                    "megabytes_used": 12000,
+                    "megabytes_remain": 38000,
+                },
+            }
+        }
+        with patch.object(probe.shutil, "which", return_value="/usr/bin/uapi"), patch.object(
+            probe.subprocess, "run",
+            return_value=SimpleNamespace(returncode=0, stdout=json.dumps(payload)),
+        ) as run:
+            observed = probe._uapi_quota_info_payload()
+        self.assertEqual(observed, payload)
+        self.assertEqual(
+            run.call_args.args[0],
+            ["/usr/bin/uapi", "--output=json", "Quota", "get_quota_info"],
+        )
+        self.assertTrue(run.call_args.kwargs["check"] is False)
+        self.assertTrue(run.call_args.kwargs["capture_output"])
+        self.assertEqual(run.call_args.kwargs["timeout"], 20)
+
+    def test_quota_summary_accepts_only_exact_aggregate_fields(self):
+        payload = {
+            "result": {
+                "status": 1,
+                "data": {
+                    "megabyte_limit": 50000,
+                    "megabytes_used": "12000.50",
+                    "megabytes_remain": 37999.5,
+                    "inode_limit": "200000",
+                    "inodes_used": 1000,
+                    "inodes_remain": "199000",
+                    "under_quota_overall": 1,
+                    "under_megabyte_limit": "1",
+                    "under_inode_limit": 1,
+                    "SECRET_database_name": "not-to-be-returned",
+                },
+            }
+        }
+        result = probe._account_quota_summary(payload)
+        self.assertEqual(result["status"], "verified_finite_quota")
+        self.assertEqual(result["megabyte_limit"], "50000")
+        self.assertEqual(result["megabytes_used"], "12000.5")
+        self.assertEqual(result["megabytes_remain"], "37999.5")
+        self.assertEqual(result["inode_limit"], "200000")
+        self.assertTrue(result["finite_quota_verified"])
+        self.assertTrue(result["quota_status_verified"])
+        self.assertNotIn("SECRET_database_name", json.dumps(result))
+        self.assertNotIn("not-to-be-returned", json.dumps(result))
+
+    def test_quota_summary_does_not_call_unlimited_or_malformed_quota_verified(self):
+        unlimited = {
+            "result": {
+                "status": 1,
+                "data": {
+                    "megabyte_limit": 0,
+                    "megabytes_used": 12,
+                    "megabytes_remain": 0,
+                    "under_quota_overall": 1,
+                    "under_megabyte_limit": 1,
+                    "under_inode_limit": 1,
+                },
+            }
+        }
+        result = probe._account_quota_summary(unlimited)
+        self.assertEqual(result["status"], "unlimited_or_disabled_quota")
+        self.assertFalse(result["finite_quota_verified"])
+        self.assertTrue(result["quota_status_verified"])
+        malformed = {
+            "result": {
+                "status": 1,
+                "data": {
+                    "megabyte_limit": "NaN",
+                    "megabytes_used": -1,
+                    "megabytes_remain": "unknown",
+                    "under_quota_overall": True,
+                    "under_megabyte_limit": "01",
+                    "under_inode_limit": 1,
+                },
+            }
+        }
+        result = probe._account_quota_summary(malformed)
+        self.assertEqual(result["status"], "partial_or_unverified_quota")
+        self.assertFalse(result["finite_quota_verified"])
+        self.assertFalse(result["quota_status_verified"])
+
+    def test_statsbar_summary_keeps_only_disk_and_mysql_usage(self):
+        payload = {
+            "result": {
+                "status": 1,
+                "data": [
+                    {"id": "disk_usage", "count": "12000.5", "maximum": "50000",
+                     "units": "MB", "name": "Disk Usage"},
+                    {"id": "cachedmysqldiskusage", "_count": 436551680,
+                     "_max": "unlimited", "units": "bytes",
+                     "database": "SECRET_database_name"},
+                    {"id": "email_accounts", "count": 400, "name": "Do not include"},
+                ],
+            }
+        }
+        result = probe._account_disk_usage_summary(payload)
+        self.assertEqual(result["status"], "available")
+        self.assertEqual(result["items"]["disk_usage"]["usage"], "12000.5")
+        self.assertEqual(result["items"]["disk_usage"]["maximum"], "50000")
+        self.assertEqual(result["items"]["disk_usage"]["units"], "MB")
+        self.assertEqual(
+            result["items"]["cachedmysqldiskusage"]["usage"], "436551680"
+        )
+        self.assertIsNone(
+            result["items"]["cachedmysqldiskusage"]["maximum"]
+        )
+        self.assertEqual(
+            result["items"]["cachedmysqldiskusage"]["units"], "BYTES"
+        )
+        encoded = json.dumps(result)
+        self.assertNotIn("SECRET_database_name", encoded)
+        self.assertNotIn("email_accounts", encoded)
+        self.assertNotIn("Do not include", encoded)
+
+    def test_inspection_returns_quota_evidence_without_opening_release_gate(self):
+        quota = {
+            "result": {
+                "status": 1,
+                "data": {
+                    "megabyte_limit": 50000,
+                    "megabytes_used": 12000,
+                    "megabytes_remain": 38000,
+                    "under_quota_overall": 1,
+                    "under_megabyte_limit": 1,
+                    "under_inode_limit": 1,
+                },
+            }
+        }
+        stats = {
+            "result": {
+                "status": 1,
+                "data": [
+                    {"id": "disk_usage", "count": 12000, "units": "MB"},
+                    {"id": "cachedmysqldiskusage", "count": 436551680,
+                     "units": "bytes"},
+                ],
+            }
+        }
+        report = self._inspect(
+            uapi_quota_payload=quota,
+            uapi_statsbar_payload=stats,
+        )
+        self.assertEqual(report["account_quota"]["megabytes_remain"], "38000")
+        self.assertEqual(
+            report["account_disk_usage"]["items"]["cachedmysqldiskusage"]["usage"],
+            "436551680",
+        )
+        self.assertFalse(report["release_permitted"])
+        self.assertFalse(report["files_modified"])
+        self.assertFalse(report["passenger_restarted"])
+        self.assertFalse(report["payment_created"])
+
+
 if __name__ == "__main__":
     unittest.main()
