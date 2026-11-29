@@ -19,6 +19,8 @@ on:
       - "scripts/mojprop_passenger_context_readonly_c144.py"
       - "scripts/mojprop_cpanel_runtime_registry_readonly_c145.py"
       - "scripts/mojprop_pr_head_source_parity_readonly_c146.py"
+      - "scripts/mojprop_docroot_ast_drift_readonly_c147.py"
+      - "tests/test_mojprop_docroot_ast_drift_readonly_c147.py"
       - "tests/test_mojprop_pr_head_source_parity_readonly_c146.py"
       - "tests/test_mojprop_cpanel_runtime_registry_readonly_c145.py"
       - "tests/test_mojprop_passenger_context_readonly_c144.py"
@@ -66,6 +68,8 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_cpanel_runtime_registry_readonly_c145 -q
           python3 -B -m py_compile scripts/mojprop_pr_head_source_parity_readonly_c146.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_pr_head_source_parity_readonly_c146 -q
+          python3 -B -m py_compile scripts/mojprop_docroot_ast_drift_readonly_c147.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_docroot_ast_drift_readonly_c147 -q
           python3 -B -m py_compile scripts/mojprop_signal_project_root_readonly_c142.py
           python3 -B -m py_compile scripts/mpw_signal_runtime_preflight_20261126.py
           python3 -B -m py_compile scripts/mpw_signal_product_runtime_preflight_20261126.py
@@ -83,6 +87,10 @@ jobs:
           test "$(git hash-object -- scripts/mojprop_pr_head_source_parity_readonly_c146.py)" = "730386af7799a5c2c067f001c1eb7e8d59b95895"
           test ! -L tests/test_mojprop_pr_head_source_parity_readonly_c146.py
           test "$(git hash-object -- tests/test_mojprop_pr_head_source_parity_readonly_c146.py)" = "0cbcb5df866db22aa941a8aef1b1920fd6bb4a67"
+          test ! -L scripts/mojprop_docroot_ast_drift_readonly_c147.py
+          test "$(git hash-object -- scripts/mojprop_docroot_ast_drift_readonly_c147.py)" = "bdcdccbdf6c0a6a9b2f90783bd1e754229094446"
+          test ! -L tests/test_mojprop_docroot_ast_drift_readonly_c147.py
+          test "$(git hash-object -- tests/test_mojprop_docroot_ast_drift_readonly_c147.py)" = "ab96870e3582501eecd1d9ad8fa4ae2fb1764cb6"
           test ! -L tests/test_mojprop_passenger_context_readonly_c144.py
           test "$(git hash-object -- tests/test_mojprop_passenger_context_readonly_c144.py)" = "43ab755d3c9a402a858153dbae76b0e85574677d"
           test ! -L scripts/mojprop_addon_domain_passenger_readonly_c140.py
@@ -236,6 +244,19 @@ jobs:
             < scripts/mojprop_pr_head_source_parity_readonly_c146.py \
             | python3 -c 'import json,sys; p="MOJPROP_C146_PR_HEAD_SOURCE_PARITY_READONLY="; rows=[x for x in sys.stdin.read(9000).splitlines() if x.startswith(p) and p+"{" in x]; assert len(rows)==1,"MISSING_C146_DIAGNOSTIC"; d=json.loads(rows[0][rows[0].index(p)+len(p):]); assert d["schema"]=="mojprop.pr_head_source_parity.readonly.c146.v1" and d["domain"]=="mojprop.top" and d["docroot_state"]=="safe" and d["read_only"] is True; assert all(d[k] is False for k in ("customer_data_accessed","database_accessed","source_text_emitted","filesystem_paths_emitted","environment_values_emitted","files_modified","passenger_restarted","email_sent","payment_created","release_permitted")); expected={"passenger_wsgi.py","config/wsgi.py","config/urls.py","config/settings.py","core/mojprop_views.py","core/mojprop_accessible_intake.py","core/mojprop_receipts.py","core/management/commands/mojprop_sales_action_queue.py","core/models.py"}; assert set(d["source_identity"])==expected; assert all(v in ("matches_pr_head","drifted","missing","unsafe","unavailable") for v in d["source_identity"].values()); assert sum(d["counts"].values())==len(expected); print(rows[0])'
           echo 'MOJPROP_C146_PR_HEAD_SOURCE_PARITY_READONLY=COMPLETE_NO_CHANGE' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare redacted live source AST signatures to PR symbols — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          manifest_b64="$(MOJPROP_C147_BUILD_MANIFEST=1 python3 scripts/mojprop_docroot_ast_drift_readonly_c147.py)"
+          case "$manifest_b64" in *[!A-Za-z0-9+/=]*) echo "Unsafe AST manifest encoding" >&2; exit 65;; esac
+          remote_cmd="MOJPROP_AST_MANIFEST_B64='$manifest_b64' PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -"
+          timeout 60s ssh -T -F "$work/config" cpanel "$remote_cmd" \
+            < scripts/mojprop_docroot_ast_drift_readonly_c147.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C147_DOCROOT_AST_DRIFT_READONLY="; rows=[x for x in sys.stdin.read(12000).splitlines() if x.startswith(p) and p+"{" in x]; assert len(rows)==1,"MISSING_C147_DIAGNOSTIC"; d=json.loads(rows[0][d.index(p)+len(p):]) if False else json.loads(rows[0][rows[0].index(p)+len(p):]); assert d["schema"]=="mojprop.docroot_ast_drift.readonly.c147.v1" and d["domain"]=="mojprop.top" and d["docroot_state"]=="safe" and d["read_only"] is True; assert all(d[k] is False for k in ("customer_data_accessed","database_accessed","source_text_emitted","setting_values_emitted","symbol_names_emitted","filesystem_paths_emitted","files_modified","passenger_restarted","email_sent","payment_created","release_permitted")); expected={"passenger_wsgi.py","config/urls.py","config/settings.py","core/mojprop_accessible_intake.py","core/mojprop_views.py"}; assert set(d["files"])==expected; assert all(x["state"] in ("parsed","missing","unsafe","unavailable","parse_error") for x in d["files"].values()); print(rows[0])'
+          echo 'MOJPROP_C147_DOCROOT_AST_DRIFT_READONLY=COMPLETE_NO_CHANGE' >> "$GITHUB_STEP_SUMMARY"
       - name: Verify separate owner-local store and email archives without extraction or transfer
         shell: bash
         run: |
