@@ -326,11 +326,32 @@ if __name__ == "__main__":
         report = inspect()
         print("MOJPROP_C144_PASSENGER_CONTEXT_READONLY=" +
               json.dumps(report, sort_keys=True, separators=(",", ":")))
+    except ValueError as exc:
+        allowed_codes = {
+            "wrong_owner", "invalid_uapi_payload", "uapi_not_success",
+            "uapi_data_missing", "domain_missing_or_ambiguous",
+            "docroot_missing_or_ambiguous", "docroot_not_safe",
+            "htaccess_not_safe", "htaccess_invalid_or_too_large",
+            "directive_limit_exceeded",
+        }
+        raw_code = exc.args[0] if exc.args and type(exc.args[0]) is str else ""
+        error_code = raw_code if raw_code in allowed_codes else "value_error"
+        print("MOJPROP_C144_PASSENGER_CONTEXT_READONLY=" +
+              json.dumps({
+                  "schema": "mojprop.passenger_context.readonly.c144.v1",
+                  "read_only": True, "error_class": "ValueError",
+                  "error_code": error_code,
+                  "customer_data_accessed": False, "database_accessed": False,
+                  "files_modified": False, "passenger_restarted": False,
+                  "email_sent": False, "payment_created": False,
+                  "release_permitted": False,
+              }, sort_keys=True, separators=(",", ":")))
     except Exception as exc:
         print("MOJPROP_C144_PASSENGER_CONTEXT_READONLY=" +
               json.dumps({
                   "schema": "mojprop.passenger_context.readonly.c144.v1",
                   "read_only": True, "error_class": type(exc).__name__,
+                  "error_code": "unexpected_error",
                   "customer_data_accessed": False, "database_accessed": False,
                   "files_modified": False, "passenger_restarted": False,
                   "email_sent": False, "payment_created": False,
