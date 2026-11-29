@@ -15,6 +15,7 @@ OPEN = {
     "MPW_MOJPROP_REWARD_RESERVE_VERIFIED": True,
     "MPW_MOJPROP_REWARD_SETTLEMENT_RAIL_VERIFIED": True,
     "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED": True,
+    "MPW_MOJPROP_SHARED_RECEIVER_PAYER_BINDING_VERIFIED": True,
 }
 PATH = "/mojprop-starter30-checkout/"
 
@@ -43,6 +44,8 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
             self.assertContains(response, "Create 30 TRX invoice")
             self.assertContains(response, "30 TRX")
             self.assertContains(response, "simulated challenge")
+            self.assertContains(response, "name='payer_address'")
+            self.assertContains(response, "required minlength='34' maxlength='34'")
             self.assertContains(response, "after verification under the published payout rules")
             self.assertContains(response, "Send only after this server issues your unique invoice")
             self.assertContains(response, "csrfmiddlewaretoken")
