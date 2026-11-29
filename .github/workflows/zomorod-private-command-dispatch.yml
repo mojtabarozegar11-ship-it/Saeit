@@ -857,6 +857,525 @@ jobs:
           except (OSError, ValueError, sqlite3.Error):
               print("PRIVATE_QUEUE_SCHEMA_AUDIT=UNAVAILABLE")
           CPANEL_READONLY_PY
+      - name: Read-only MojProp domain, Passenger, worker and source audit
+        if: steps.gate.outputs.operation == 'cpanel_readonly'
+        shell: bash
+        env:
+          COMMAND_HOST: saeit-cpanel-direct
+        run: |
+          set -euo pipefail
+          case "$COMMAND_HOST" in saeit-cpanel-direct) ;; *) exit 1 ;; esac
+          expected_ref="$GITHUB_SHA"
+          [[ "$expected_ref" =~ ^[0-9a-f]{40}$ ]]
+          expected_blobs_b64="$(
+            python3 - <<'PY'
+          import base64
+          import json
+          import subprocess
+
+          paths = (
+              "config/urls.py",
+              "config/wsgi.py",
+              "passenger_wsgi.py",
+              "core/mojprop_accessible_intake.py",
+              "core/mojprop_views.py",
+              "core/mojprop_receipts.py",
+              "core/management/commands/mojprop_sales_action_queue.py",
+          )
+          payload = {
+              path: subprocess.check_output(
+                  ["git", "hash-object", path], text=True, timeout=5
+              ).strip()
+              for path in paths
+          }
+          print(base64.b64encode(
+              json.dumps(payload, separators=(",", ":")).encode("utf-8")
+          ).decode("ascii"))
+          PY
+          )"
+          [[ "$expected_blobs_b64" =~ ^[A-Za-z0-9+/]+=*$ ]]
+          remote_command="MOJPROP_EXPECTED_REF=$expected_ref MOJPROP_EXPECTED_BLOBS_B64=$expected_blobs_b64 python3 -B -"
+          timeout 110s ssh -T -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST" "$remote_command" <<'MOJPROP_READONLY_PY'
+          import base64
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import pwd
+          import re
+          import shutil
+          import subprocess
+          import time
+
+          if pwd.getpwuid(os.geteuid()).pw_name != "zomorod2":
+              raise SystemExit("MOJPROP_CPANEL_IDENTITY_REJECTED")
+
+          expected_ref = os.environ.get("MOJPROP_EXPECTED_REF", "")
+          if not re.fullmatch(r"[0-9a-f]{40}", expected_ref):
+              raise SystemExit("MOJPROP_EXPECTED_REF_REJECTED")
+          try:
+              expected_blobs = json.loads(base64.b64decode(
+                  os.environ["MOJPROP_EXPECTED_BLOBS_B64"], validate=True
+              ).decode("utf-8"))
+          except (KeyError, ValueError, UnicodeDecodeError):
+              raise SystemExit("MOJPROP_EXPECTED_BLOBS_REJECTED")
+          source_paths = (
+              "config/urls.py",
+              "config/wsgi.py",
+              "passenger_wsgi.py",
+              "core/mojprop_accessible_intake.py",
+              "core/mojprop_views.py",
+              "core/mojprop_receipts.py",
+              "core/management/commands/mojprop_sales_action_queue.py",
+          )
+          if (not isinstance(expected_blobs, dict)
+                  or set(expected_blobs) != set(source_paths)
+                  or any(not isinstance(value, str)
+                         or not re.fullmatch(r"[0-9a-f]{40}", value)
+                         for value in expected_blobs.values())):
+              raise SystemExit("MOJPROP_EXPECTED_BLOB_MANIFEST_REJECTED")
+
+          home = Path("/home/zomorod2")
+          roots = {
+              "DOCROOT": home / "Saeit-mojprop-candidate-20261122",
+              "RUNTIME": home / "Saeit-mojprop-runtime-20261127",
+              "LIVE": home / "Saeit-mojprop-live-20261127",
+          }
+          venvs = {
+              "STAGING_PY311": home / "virtualenv/Saeit-staging/3.11/bin/python",
+              "PROP_RUNTIME_PY311": home / "virtualenv/Saeit-mojprop-runtime-20261127/3.11/bin/python",
+              "PROP_LIVE_PY311": home / "virtualenv/Saeit-mojprop-live-20261127/3.11/bin/python",
+              "MAIN_PY310": home / "virtualenv/Saeit/3.10/bin/python",
+          }
+
+          def regular_bytes(path, limit=600000, root=None):
+              try:
+                  if root is not None:
+                      if root.is_symlink() or not root.is_dir():
+                          return None
+                      relative = path.relative_to(root)
+                      current = root
+                      for part in relative.parts:
+                          current = current / part
+                          if current.is_symlink():
+                              return None
+                  elif path.is_symlink():
+                      return None
+                  if not path.is_file():
+                      return None
+                  size = path.stat().st_size
+                  if size < 0 or size > limit:
+                      return None
+                  return path.read_bytes()
+              except (OSError, ValueError):
+                  return None
+
+          def classify_root(value):
+              if not isinstance(value, str):
+                  return "UNSET"
+              candidate = value.strip().strip("'").strip('"').rstrip("/")
+              for label, root in roots.items():
+                  root_text = str(root)
+                  if candidate == root_text or candidate.startswith(root_text + "/"):
+                      return label
+              return "OTHER"
+
+          def classify_python(value):
+              if not isinstance(value, str):
+                  return "UNSET"
+              value = value.strip().strip("'").strip('"')
+              for label, candidate in venvs.items():
+                  if str(candidate.parent.parent) in value:
+                      return label
+              return "OTHER"
+
+          def git_blob(data):
+              header = ("blob " + str(len(data)) + chr(0)).encode("ascii")
+              return hashlib.sha1(header + data).hexdigest()
+
+          print("MOJPROP_READONLY_AUDIT=STARTED")
+          print("MOJPROP_EXPECTED_SOURCE_REF=" + expected_ref)
+          for label, root in roots.items():
+              if root.is_symlink():
+                  state = "SYMLINK_REJECTED"
+              elif root.is_dir():
+                  state = "REGULAR_DIRECTORY"
+              else:
+                  state = "MISSING"
+              print("MOJPROP_ROOT_" + label + "=" + state)
+              if state != "REGULAR_DIRECTORY":
+                  continue
+
+              for relative in (
+                  "manage.py", "passenger_wsgi.py", "config/wsgi.py",
+                  "requirements.txt", "core/models.py",
+              ):
+                  path = root / relative
+                  payload = regular_bytes(path, root=root)
+                  status = "PRESENT" if payload is not None else (
+                      "UNSAFE_OR_MISSING" if path.exists() or path.is_symlink()
+                      else "MISSING"
+                  )
+                  print("MOJPROP_" + label + "_FILE_" +
+                        relative.replace("/", "_").replace(".", "_").upper()
+                        + "=" + status)
+
+              env_path = root / ".env"
+              env_status = (
+                  "PRESENT_NOT_READ" if env_path.is_file() and not env_path.is_symlink()
+                  else "UNSAFE_OR_MISSING"
+              )
+              print("MOJPROP_" + label + "_ENV_FILE=" + env_status)
+
+              migrations = root / "core/migrations"
+              safe_migrations = (
+                  not (root / "core").is_symlink()
+                  and migrations.is_dir() and not migrations.is_symlink()
+              )
+              if safe_migrations:
+                  migration_count = sum(
+                      1 for item in list(migrations.iterdir())[:1000]
+                      if item.is_file() and not item.is_symlink()
+                      and item.name.endswith(".py")
+                  )
+                  print("MOJPROP_" + label + "_MIGRATION_FILE_COUNT=" +
+                        str(migration_count))
+              else:
+                  print("MOJPROP_" + label + "_MIGRATIONS=UNAVAILABLE")
+
+              signals = root / "signal_subscriptions"
+              safe_signals = (
+                  not signals.is_symlink()
+                  and signals.is_dir()
+              )
+              print("MOJPROP_" + label + "_SIGNAL_SUBSCRIPTIONS=" +
+                    ("DIRECTORY_PRESENT" if safe_signals else "NOT_PRESENT_OR_UNSAFE"))
+
+              for relative in source_paths:
+                  path = root / relative
+                  payload = regular_bytes(path, root=root)
+                  if payload is None:
+                      status = "MISSING_OR_UNSAFE"
+                  else:
+                      status = ("HEAD_MATCH" if git_blob(payload) == expected_blobs[relative]
+                                else "SOURCE_DRIFT")
+                  print("MOJPROP_" + label + "_SOURCE_" +
+                        relative.replace("/", "_").replace(".", "_").upper()
+                        + "=" + status)
+
+              config = regular_bytes(root / ".htaccess", 100000, root=root)
+              if config is None:
+                  print("MOJPROP_" + label + "_HTACCESS=ABSENT_OR_UNREADABLE")
+              else:
+                  text = config.decode("utf-8", "replace")
+                  app_roots = re.findall(
+                      r"(?im)^\s*PassengerAppRoot\s+([^\r\n#]+)", text
+                  )
+                  python_directives = re.findall(
+                      r"(?im)^\s*PassengerPython\s+([^\r\n#]+)", text
+                  )
+                  enabled = re.findall(
+                      r"(?im)^\s*PassengerEnabled\s+(on|off)\b", text
+                  )
+                  startup = re.findall(
+                      r"(?im)^\s*PassengerStartupFile\s+([^\r\n#]+)", text
+                  )
+                  base_uri = re.findall(
+                      r"(?im)^\s*PassengerBaseURI\s+([^\r\n#]+)", text
+                  )
+                  print("MOJPROP_" + label + "_HTACCESS=READABLE")
+                  print("MOJPROP_" + label + "_PASSENGER_APP_ROOT=" +
+                        (classify_root(app_roots[-1]) if app_roots else "NOT_DECLARED"))
+                  print("MOJPROP_" + label + "_PASSENGER_PYTHON=" +
+                        (classify_python(python_directives[-1]) if python_directives
+                         else "NOT_DECLARED"))
+                  print("MOJPROP_" + label + "_PASSENGER_ENABLED=" +
+                        (enabled[-1].upper() if enabled else "NOT_DECLARED"))
+                  print("MOJPROP_" + label + "_PASSENGER_STARTUP=" +
+                        ("PASSENGER_WSGI" if startup and startup[-1].strip().endswith("passenger_wsgi.py")
+                         else "OTHER" if startup else "NOT_DECLARED"))
+                  print("MOJPROP_" + label + "_PASSENGER_BASE_URI=" +
+                        ("ROOT" if base_uri and base_uri[-1].strip() == "/"
+                         else "OTHER" if base_uri else "NOT_DECLARED"))
+
+              tmp_dir = root / "tmp"
+              marker = tmp_dir / "restart.txt"
+              if tmp_dir.is_symlink() or marker.is_symlink() or not marker.is_file():
+                  marker_state = "MISSING"
+              else:
+                  age = time.time() - marker.stat().st_mtime
+                  marker_state = "RECENT_15M" if -120 <= age <= 900 else "OLDER"
+              print("MOJPROP_" + label + "_RESTART_MARKER=" + marker_state)
+
+          # Domain-to-document-root mapping through cPanel UAPI; raw paths never leave.
+          uapi = shutil.which("uapi")
+          def run_uapi(module, operation, *args):
+              if not uapi:
+                  raise ValueError("UAPI_MISSING")
+              result = subprocess.run(
+                  [uapi, "--output=json", module, operation, *args],
+                  capture_output=True, timeout=15, check=False,
+              )
+              if result.returncode or len(result.stdout) > 1000000:
+                  raise ValueError("UAPI_FAILED")
+              document = json.loads(result.stdout)
+              record = document.get("result") if isinstance(document, dict) else None
+              if not isinstance(record, dict) or record.get("status") not in (1, True, "1"):
+                  raise ValueError("UAPI_UNVERIFIED")
+              return record.get("data")
+
+          def host_class(value):
+              if not isinstance(value, str):
+                  return None
+              value = value.lower().strip().rstrip(".")
+              if value == "mojprop.top":
+                  return "APEX"
+              if value == "www.mojprop.top":
+                  return "WWW"
+              return None
+
+          try:
+              data = run_uapi("DomainInfo", "domains_data", "format=hash")
+              found = set()
+              docroots = set()
+              pending = [(data, False, 0)]
+              visited = 0
+              while pending and visited < 1500:
+                  value, inherited, depth = pending.pop()
+                  visited += 1
+                  if depth > 18:
+                      continue
+                  if isinstance(value, list):
+                      pending.extend((item, inherited, depth + 1) for item in value[:100])
+                  elif isinstance(value, dict):
+                      matched = inherited
+                      for key in ("domain", "domain_name", "domainname", "name"):
+                          kind = host_class(value.get(key))
+                          if kind:
+                              found.add(kind)
+                              matched = True
+                      for key in value:
+                          kind = host_class(str(key))
+                          if kind:
+                              found.add(kind)
+                              matched = True
+                      if matched:
+                          for key in ("documentroot", "document_root", "docroot",
+                                      "document_root_directory"):
+                              if isinstance(value.get(key), str):
+                                  docroots.add(classify_root(value[key]))
+                      pending.extend((item, matched, depth + 1)
+                                     for item in list(value.values())[:100])
+              print("MOJPROP_DOMAININFO_DATA=OK")
+              print("MOJPROP_DOMAIN_APEX=" + ("YES" if "APEX" in found else "NO"))
+              print("MOJPROP_DOMAIN_WWW=" + ("YES" if "WWW" in found else "NO"))
+              print("MOJPROP_DOMAIN_DOCROOT_CATEGORIES=" +
+                    (",".join(sorted(docroots)) if docroots else "NOT_EXPOSED"))
+          except (OSError, ValueError, subprocess.TimeoutExpired, TypeError):
+              print("MOJPROP_DOMAININFO_DATA=UNAVAILABLE")
+
+          # Passenger UAPI and CloudLinux Selector application-to-domain evidence.
+          try:
+              data = run_uapi("PassengerApps", "list_applications")
+              categories = set()
+              pending = [(data, False, 0)]
+              visited = 0
+              while pending and visited < 1500:
+                  value, related, depth = pending.pop()
+                  visited += 1
+                  if depth > 18:
+                      continue
+                  if isinstance(value, list):
+                      pending.extend((item, related, depth + 1) for item in value[:100])
+                  elif isinstance(value, dict):
+                      host_match = any(host_class(value.get(key)) for key in
+                                       ("domain", "domain_name", "name"))
+                      related = related or host_match
+                      if related:
+                          for key in ("app_root", "application_root", "app_path",
+                                      "path", "document_root", "documentroot"):
+                              if isinstance(value.get(key), str):
+                                  category = classify_root(value[key])
+                                  if category != "OTHER":
+                                      categories.add(category)
+                      pending.extend((item, related, depth + 1)
+                                     for item in list(value.values())[:100])
+              print("MOJPROP_PASSENGER_UAPI_DATA=OK")
+              print("MOJPROP_PASSENGER_UAPI_ROOT_CATEGORIES=" +
+                    (",".join(sorted(categories)) if categories else "NO_RECOGNIZED_ROOT"))
+          except (OSError, ValueError, subprocess.TimeoutExpired, TypeError):
+              print("MOJPROP_PASSENGER_UAPI_DATA=UNAVAILABLE")
+
+          selector = shutil.which("cloudlinux-selector")
+          if selector is None and os.path.isfile("/usr/sbin/cloudlinux-selector"):
+              selector = "/usr/sbin/cloudlinux-selector"
+          if selector is None:
+              print("MOJPROP_SELECTOR_DATA=MISSING")
+          else:
+              try:
+                  result = subprocess.run(
+                      [selector, "get", "--json", "--interpreter", "python"],
+                      capture_output=True, timeout=15, check=False,
+                  )
+                  if result.returncode or len(result.stdout) > 1000000:
+                      raise ValueError("SELECTOR_FAILED")
+                  record = json.loads(result.stdout)
+                  if not isinstance(record, dict) or record.get("result") not in ("success", True):
+                      raise ValueError("SELECTOR_INVALID")
+                  registrations = {key: [] for key in roots}
+                  pending = [record]
+                  visited = 0
+                  while pending and visited < 1500:
+                      value = pending.pop()
+                      visited += 1
+                      if isinstance(value, dict):
+                          apps = value.get("applications")
+                          if isinstance(apps, dict):
+                              for app_root, app_record in list(apps.items())[:200]:
+                                  if not isinstance(app_root, str) or not isinstance(app_record, dict):
+                                      continue
+                                  category = classify_root(app_root)
+                                  if category in registrations:
+                                      domain = app_record.get("domain")
+                                      binding = ("MOJPROP" if host_class(domain)
+                                                 else "OTHER_DOMAIN" if isinstance(domain, str) and domain
+                                                 else "MISSING")
+                                      registrations[category].append(binding)
+                          pending.extend(list(value.values())[:100])
+                      elif isinstance(value, list):
+                          pending.extend(value[:100])
+                  print("MOJPROP_SELECTOR_DATA=OK")
+                  for key, values in registrations.items():
+                      print("MOJPROP_SELECTOR_" + key + "_REGISTRATIONS=" + str(len(values)))
+                      print("MOJPROP_SELECTOR_" + key + "_DOMAIN_BINDING=" +
+                            ("MOJPROP" if "MOJPROP" in values else
+                             "OTHER_DOMAIN" if values else "UNREGISTERED"))
+              except (OSError, ValueError, subprocess.TimeoutExpired, TypeError):
+                  print("MOJPROP_SELECTOR_DATA=UNAVAILABLE")
+
+          # Inspect pyvenv.cfg and dist-info metadata only; never execute a venv binary.
+          def safe_directory(path, root):
+              try:
+                  if root.is_symlink() or not root.is_dir():
+                      return False
+                  relative = path.relative_to(root)
+                  current = root
+                  for part in relative.parts:
+                      current = current / part
+                      if current.is_symlink():
+                          return False
+                  return path.is_dir()
+              except (OSError, ValueError):
+                  return False
+
+          def distribution_version(site_packages, requested_name, env_root):
+              if not safe_directory(site_packages, env_root):
+                  return "SITE_PACKAGES_UNAVAILABLE"
+              wanted = requested_name.lower().replace("_", "-")
+              try:
+                  entries = list(site_packages.iterdir())[:500]
+              except OSError:
+                  return "SITE_PACKAGES_UNREADABLE"
+              for entry in entries:
+                  if (entry.is_symlink() or not entry.is_dir()
+                          or not entry.name.lower().endswith(".dist-info")):
+                      continue
+                  metadata = regular_bytes(entry / "METADATA", 20000, root=env_root)
+                  if metadata is None:
+                      continue
+                  content = metadata.decode("utf-8", "replace")
+                  name_match = re.search(r"(?im)^Name:\s*([^\r\n]+)", content)
+                  version_match = re.search(r"(?im)^Version:\s*([^\r\n]+)", content)
+                  if (name_match and version_match
+                          and name_match.group(1).strip().lower().replace("_", "-") == wanted):
+                      version = version_match.group(1).strip()
+                      return version if re.fullmatch(r"[A-Za-z0-9.+!_-]{1,48}", version) else "UNPARSEABLE"
+              return "MISSING"
+
+          for label, executable in venvs.items():
+              env_root = executable.parent.parent
+              if executable.is_symlink():
+                  executable_state = "SYMLINK_TARGET_PRESENT" if executable.is_file() else "BROKEN_SYMLINK"
+              elif executable.is_file() and os.access(executable, os.X_OK):
+                  executable_state = "REGULAR_EXECUTABLE"
+              else:
+                  executable_state = "MISSING_OR_NOT_EXECUTABLE"
+              print("MOJPROP_VENV_" + label + "_PYTHON=" + executable_state)
+              cfg = regular_bytes(env_root / "pyvenv.cfg", 8000, root=env_root)
+              if cfg is None:
+                  print("MOJPROP_VENV_" + label + "_CONFIG=UNAVAILABLE")
+                  continue
+              cfg_text = cfg.decode("utf-8", "replace")
+              version_match = re.search(r"(?im)^\s*version\s*=\s*([0-9.]+)", cfg_text)
+              print("MOJPROP_VENV_" + label + "_VERSION=" +
+                    (version_match.group(1) if version_match else "NOT_DECLARED"))
+              lib_root = env_root / "lib"
+              site_candidates = []
+              if safe_directory(lib_root, env_root):
+                  try:
+                      for python_dir in list(lib_root.iterdir())[:10]:
+                          if python_dir.is_symlink() or not python_dir.is_dir():
+                              continue
+                          candidate = python_dir / "site-packages"
+                          if safe_directory(candidate, env_root):
+                              site_candidates.append(candidate)
+                  except OSError:
+                      pass
+              if not site_candidates:
+                  print("MOJPROP_VENV_" + label + "_SITE_PACKAGES=MISSING")
+                  continue
+              site = site_candidates[0]
+              print("MOJPROP_VENV_" + label + "_SITE_PACKAGES=PRESENT")
+              for package, key in (
+                  ("Django", "DJANGO"),
+                  ("mysqlclient", "MYSQLCLIENT"),
+                  ("djangorestframework", "DJANGORESTFRAMEWORK"),
+              ):
+                  version = distribution_version(site, package, env_root)
+                  print("MOJPROP_VENV_" + label + "_" + key + "=" + version)
+
+          # Aggregate process evidence only; never export PID, argv, cwd or env.
+          try:
+              result = subprocess.run(
+                  ["ps", "-u", "zomorod2", "-o", "pid=,etimes=,comm=,args="],
+                  capture_output=True, timeout=10, check=False, text=True,
+              )
+              if result.returncode or len(result.stdout) > 250000:
+                  raise ValueError("PROCESS_LIST_UNAVAILABLE")
+              counts = {key: 0 for key in ("DOCROOT", "RUNTIME", "LIVE", "OTHER", "UNREADABLE")}
+              candidates = 0
+              for line in result.stdout.splitlines()[:500]:
+                  fields = re.match(r"^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$", line)
+                  if not fields:
+                      continue
+                  pid, _age, command, args = fields.groups()
+                  if not any(token in (command + " " + args).lower()
+                             for token in ("passenger", "wsgi", "mojprop")):
+                      continue
+                  candidates += 1
+                  try:
+                      cwd = os.readlink("/proc/" + pid + "/cwd")
+                      category = classify_root(cwd)
+                  except OSError:
+                      category = "UNREADABLE"
+                  if category not in counts:
+                      category = "OTHER"
+                  counts[category] += 1
+              print("MOJPROP_PROCESS_AUDIT=OK")
+              print("MOJPROP_PROCESS_CANDIDATES=" + str(candidates))
+              for key, value in counts.items():
+                  print("MOJPROP_PROCESS_CWD_" + key + "=" + str(value))
+          except (OSError, ValueError, subprocess.TimeoutExpired):
+              print("MOJPROP_PROCESS_AUDIT=UNAVAILABLE")
+
+          print("MOJPROP_APP_IMPORTS=NONE")
+          print("MOJPROP_DATABASE_CONTENT_READS=NONE")
+          print("MOJPROP_PRODUCTION_FILE_WRITES=NONE")
+          print("MOJPROP_PASSENGER_RESTARTS=NONE")
+          print("MOJPROP_ORDERS_CREATED=0;PAYMENTS_CREATED=0")
+          print("MOJPROP_READONLY_AUDIT=COMPLETE")
+          MOJPROP_READONLY_PY
+
       - name: Return private queue contract as sealed owner-only receipt
         if: steps.gate.outputs.operation == 'sealed_schema'
         shell: bash
