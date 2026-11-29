@@ -47,7 +47,7 @@ function check(query, expected, href='/mojprop-starter30-checkout/') {
  const external={href:'https://example.invalid/mojprop-starter30-checkout/',
   getAttribute(){return this.href},setAttribute(k,v){this.href=v}};
  vm.runInNewContext(js,{URL,URLSearchParams,
-  window:{location:{search:query,origin:'https://mojplaywin.com'}},
+  window:{location:{search:query,origin:'https://mojprop.top'}},
   document:{querySelectorAll(){return [link,external]}}},{timeout:1000});
  if(link.href !== expected || external.href !== 'https://example.invalid/mojprop-starter30-checkout/')
   throw Error('Unexpected checkout attribution rewrite: '+link.href);
