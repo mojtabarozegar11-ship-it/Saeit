@@ -100,6 +100,7 @@ def test_starter30_settlement_fails_closed_without_wallet_ownership_proof():
 
 
 def test_starter30_invoice_issuance_fails_closed_after_preflight_before_identity_writes():
+    import pytest
     from unittest.mock import patch
     from django.test import override_settings
     from prop_firm.starter30_live import (
