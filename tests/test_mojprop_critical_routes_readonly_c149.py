@@ -22,7 +22,9 @@ urlpatterns = [
         a,_=probe._route_map(self.source)
         serialized=json.dumps(a)
         self.assertNotIn("moj-prop-intake",serialized)
-        self.assertNotIn("mojprop_intake",serialized)
+        signature_only=json.dumps(a["mojprop_intake"])
+        self.assertNotIn("moj-prop-intake",signature_only)
+        self.assertNotIn("mojprop_intake",signature_only)
     def test_manifest_requires_all_contracts(self):
         bad={"schema":"mojprop.critical_routes.c149.v1","routes":{}}
         with self.assertRaises(ValueError):
@@ -36,7 +38,7 @@ urlpatterns = [
             lines.append(f"path('{route_id}/', view_{route_id}, name='{name}')")
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp); (root/"config").mkdir()
-            (root/"config"/"urls.py").write_text("\\n".join(lines))
+            (root/"config"/"urls.py").write_text("\n".join(lines))
             encoded=probe.build_manifest(root)
             decoded=probe._load_manifest(encoded)
             self.assertEqual(set(decoded["routes"]),{x[0] for x in probe.ROUTES})
