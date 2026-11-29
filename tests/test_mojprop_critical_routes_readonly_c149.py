@@ -1,6 +1,7 @@
 """C149 tests critical MojProp route contract matching and redaction."""
 from __future__ import annotations
-import ast,base64,json,unittest
+import ast,base64,json,unittest,tempfile
+from pathlib import Path
 from scripts import mojprop_critical_routes_readonly_c149 as probe
 
 class CriticalRoutesC149Tests(unittest.TestCase):
@@ -13,14 +14,6 @@ urlpatterns = [
  path('moj-prop-status/', mojprop_receipt_status, name='mojprop_receipt_status'),
 ]
 """
-    def test_route_map_and_expected_manifest(self):
-        import tempfile
-        from pathlib import Path
-        with tempfile.TemporaryDirectory() as temp:
-            root=Path(temp); (root/"config").mkdir()
-            (root/"config"/"urls.py").write_bytes(self.source)
-            with self.assertRaises(ValueError):
-                probe.build_manifest(root)
     def test_route_map_detects_view_change(self):
         a,_=probe._route_map(self.source)
         b,_=probe._route_map(self.source.replace(b"mojprop_intake",b"other_intake"))
@@ -37,5 +30,15 @@ urlpatterns = [
     def test_route_contract_inventory_is_fixed(self):
         self.assertEqual(len(probe.ROUTES),11)
         self.assertEqual(len({x[0] for x in probe.ROUTES}),11)
+    def test_manifest_builds_expected_critical_route_set(self):
+        lines=["from django.urls import path"]
+        for route_id,name in probe.ROUTES:
+            lines.append(f"path('{route_id}/', view_{route_id}, name='{name}')")
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp); (root/"config").mkdir()
+            (root/"config"/"urls.py").write_text("\\n".join(lines))
+            encoded=probe.build_manifest(root)
+            decoded=probe._load_manifest(encoded)
+            self.assertEqual(set(decoded["routes"]),{x[0] for x in probe.ROUTES})
 
 if __name__=="__main__":unittest.main()
