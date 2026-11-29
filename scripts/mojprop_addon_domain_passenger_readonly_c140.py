@@ -558,7 +558,7 @@ def _uapi_statsbar_payload():
     try:
         result = subprocess.run(
             [executable, "--output=json", "StatsBar", "get_stats",
-             "display=disk_usage|cachedmysqldiskusage"],
+             "display=disk_usage|mysqldiskusage|cachedmysqldiskusage"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=30, check=False,
             env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
@@ -675,7 +675,7 @@ def _account_disk_usage_summary(payload):
         "source": "StatsBar.get_stats",
         "status": "not_provided" if payload is None else "unavailable",
         "items": {},
-        "cached_statistics": True,
+        "cached_statistics_are_labeled_separately": True,
     }
     if type(payload) is not dict:
         return result
@@ -691,7 +691,7 @@ def _account_disk_usage_summary(payload):
     if type(rows) is not list or len(rows) > 100:
         result["status"] = "uapi_data_unavailable"
         return result
-    allowed = {"disk_usage", "cachedmysqldiskusage"}
+    allowed = {"disk_usage", "mysqldiskusage", "cachedmysqldiskusage"}
     allowed_units = {"b", "bytes", "kb", "mb", "gb", "tb"}
     for row in rows:
         if type(row) is not dict or row.get("id") not in allowed:
@@ -716,6 +716,7 @@ def _account_disk_usage_summary(payload):
             "usage": usage,
             "maximum": maximum,
             "units": units,
+            "cached": key == "cachedmysqldiskusage",
         }
     result["status"] = "available" if result["items"] else "no_allowlisted_statistics"
     return result
