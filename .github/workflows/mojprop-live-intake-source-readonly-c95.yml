@@ -61,7 +61,7 @@ jobs:
           test ! -L scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py
           test "$(git hash-object -- scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py)" = "6614d14b5acf5796d17e88311b20d05309611441"
           test ! -L tests/test_mojprop_passenger_lswgi_worker_identity_readonly_c130.py
-          test "$(git hash-object -- tests/test_mojprop_passenger_lswgi_worker_identity_readonly_c130.py)" = "4d5bef64cc42ba750ea6658024474f33d76388a0"
+          test "$(git hash-object -- tests/test_mojprop_passenger_lswgi_worker_identity_readonly_c130.py)" = "465e7a5027d409f30320b6aa529ba30a6a2f5add"
           test ! -L scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py
           test "$(git hash-object -- scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py)" = "a4d2b8ed24cc6ac20828eb539a9ba2dbe63db7df"
           test ! -L tests/test_mojprop_passenger_candidate_interpreters_readonly_c129.py
