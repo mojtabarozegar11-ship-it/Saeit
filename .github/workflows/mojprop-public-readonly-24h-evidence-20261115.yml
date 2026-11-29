@@ -59,6 +59,7 @@ jobs:
           unhealthy=0
           mojplaywin_unhealthy=0
           mojprop_top_unhealthy=0
+          mojprop_top_copy_issues=0
           for item in "${targets[@]}"; do
             name="${item%%|*}"
             url="${item#*|}"
@@ -113,6 +114,15 @@ jobs:
                 echo "PUBLIC_MOJPROP_TOP_STARTER_CLOSED_COPY=yes"
               else
                 echo "PUBLIC_MOJPROP_TOP_STARTER_CLOSED_COPY=no"
+                mojprop_top_copy_issues=$((mojprop_top_copy_issues+1))
+              fi
+              if grep -Fqi 'wallet connection is optional' "$check_dir/$name.body" ||
+                 grep -Fqi 'secure checkout opens after the customer confirms' "$check_dir/$name.body" ||
+                 grep -Fqi 'verifies the final sender only after payment' "$check_dir/$name.body"; then
+                echo "PUBLIC_MOJPROP_TOP_STARTER_STALE_COPY=yes"
+                mojprop_top_copy_issues=$((mojprop_top_copy_issues+1))
+              else
+                echo "PUBLIC_MOJPROP_TOP_STARTER_STALE_COPY=no"
               fi
             fi
             if [[ "$code" == "200" && "$name" == "mojprop_top_payment" ]]; then
@@ -121,6 +131,7 @@ jobs:
                 echo "PUBLIC_MOJPROP_TOP_PAYMENT_HOLD_COPY=yes"
               else
                 echo "PUBLIC_MOJPROP_TOP_PAYMENT_HOLD_COPY=no"
+                mojprop_top_copy_issues=$((mojprop_top_copy_issues+1))
               fi
             fi
             if [[ "$code" == "200" && "$name" == "mojprop_root" ]]; then
@@ -283,6 +294,12 @@ jobs:
             echo "PUBLIC_MOJPROP_TOP_GATE=DEGRADED"
           fi
           echo "PUBLIC_MOJPROP_TOP_UNHEALTHY_ROUTE_COUNT=$mojprop_top_unhealthy"
+          if [[ "$mojprop_top_copy_issues" == "0" ]]; then
+            echo "PUBLIC_MOJPROP_TOP_COPY_GATE=PASS"
+          else
+            echo "PUBLIC_MOJPROP_TOP_COPY_GATE=DEGRADED"
+          fi
+          echo "PUBLIC_MOJPROP_TOP_COPY_ISSUE_COUNT=$mojprop_top_copy_issues"
           if [[ "$unhealthy" == "0" ]]; then
             echo "PUBLIC_BUYER_ROUTE_GATE=PASS"
           else
