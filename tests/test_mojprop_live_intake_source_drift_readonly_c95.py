@@ -178,9 +178,10 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
         current = root / "config/urls.py"
         self.assertEqual(exact_git_blob(archive.read_bytes()), old_pin)
         self.assertEqual(exact_git_blob(current.read_bytes()),
-                         "d9b0cce33e0b9e3d1eb2bb524d1b344209d3859f")
+                         "f97012225546c6fea3ed3f50ba95718130642dee")
         source = current.read_text(encoding="utf-8")
         self.assertIn("def _host_aware_home(request):", source)
         self.assertIn('if host in {"mojprop.top", "www.mojprop.top"}:', source)
+        self.assertIn('if host in {"mojtaba.bot.ai", "www.mojtaba.bot.ai"}:', source)
         self.assertIn('path("", _host_aware_home, name="home")', source)
 
