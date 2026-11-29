@@ -24,7 +24,7 @@ DOMAIN = "mojprop.top"
 HOME = Path("/home/zomorod2")
 MAX_UAPI_BYTES = 2_000_000
 MAX_HTACCESS_BYTES = 65_536
-MAX_DIRECTIVES = 8
+MAX_DIRECTIVES = 24
 
 
 def target_docroot(payload):
