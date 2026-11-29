@@ -61,6 +61,20 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
                 **kwargs,
             )
 
+    def test_both_uapi_lookups_are_explicitly_scoped_to_the_cpanel_owner(self):
+        result = SimpleNamespace(returncode=0, stdout=b'{"result":{"status":1,"data":[]}}')
+        with patch.object(probe.shutil, "which", return_value="/usr/bin/uapi"), patch.object(
+            probe.subprocess, "run", return_value=result
+        ) as run:
+            probe._uapi_payload()
+            domain_args = run.call_args.args[0]
+            self.assertIn("--user=zomorod2", domain_args)
+            self.assertEqual(domain_args[-2:], ["DomainLookup", "getdocroots"])
+            probe._uapi_passenger_apps_payload()
+            passenger_args = run.call_args.args[0]
+            self.assertIn("--user=zomorod2", passenger_args)
+            self.assertEqual(passenger_args[-2:], ["PassengerApps", "list_applications"])
+
     def test_exact_domain_docroot_is_found_without_exposing_the_path(self):
         report = self._inspect()
         self.assertEqual(report["domain_mapping"], "found")
