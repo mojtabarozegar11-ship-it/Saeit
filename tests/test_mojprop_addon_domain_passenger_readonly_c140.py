@@ -79,7 +79,7 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         ) as run:
             probe._uapi_domain_info_payload()
             domain_args = run.call_args_list[0].args[0]
-            self.assertEqual(domain_args, ["/usr/bin/uapi", "--output=json", "DomainInfo", "domains_data"])
+            self.assertEqual(domain_args, ["/usr/bin/uapi", "--output=json", "DomainInfo", "domains_data", "format=list"])
             probe._uapi_passenger_apps_payload()
             passenger_args = run.call_args_list[1].args[0]
             self.assertEqual(passenger_args, ["/usr/bin/uapi", "--output=json", "PassengerApps", "list_applications"])
