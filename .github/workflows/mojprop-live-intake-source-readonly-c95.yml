@@ -17,6 +17,8 @@ on:
       - "tests/test_mojprop_passenger_worker_interpreter_readonly_c128.py"
       - "scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py"
       - "tests/test_mojprop_passenger_candidate_interpreters_readonly_c129.py"
+      - "scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py"
+      - "tests/test_mojprop_passenger_lswgi_worker_identity_readonly_c130.py"
 
 permissions:
   contents: read
@@ -54,6 +56,12 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_worker_interpreter_readonly_c128 -q
           python3 -B -m py_compile scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_candidate_interpreters_readonly_c129 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_lswgi_worker_identity_readonly_c130 -q
+          test ! -L scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py
+          test "$(git hash-object -- scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py)" = "6614d14b5acf5796d17e88311b20d05309611441"
+          test ! -L tests/test_mojprop_passenger_lswgi_worker_identity_readonly_c130.py
+          test "$(git hash-object -- tests/test_mojprop_passenger_lswgi_worker_identity_readonly_c130.py)" = "4d5bef64cc42ba750ea6658024474f33d76388a0"
           test ! -L scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py
           test "$(git hash-object -- scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py)" = "a4d2b8ed24cc6ac20828eb539a9ba2dbe63db7df"
           test ! -L tests/test_mojprop_passenger_candidate_interpreters_readonly_c129.py
@@ -130,6 +138,13 @@ jobs:
           work="$RUNNER_TEMP/mojprop-source-c95"
           timeout 55s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' < scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py | python3 -c 'import json,sys; p="MOJPROP_CANDIDATE_INTERPRETER="; rows=[x for x in sys.stdin.read(10000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C129"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger.candidate_interpreters.readonly.c129.v1" and d["read_only"] is True and d["owner_identity_verified"] is True and d["candidate_count"]==4 and len(d["candidates"])==4; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","network_accessed","deployment_authorized","cost_incurred")); assert all(x["state"] in ("probed","unavailable","timeout","execution_error","nonzero_exit","unrecognized_output") for x in d["candidates"]); print(rows[0])'
           echo 'MOJPROP_CANDIDATE_RUNTIME_PROBE=READONLY_NOT_ACTUAL_WORKER_PROOF' >> "$GITHUB_STEP_SUMMARY"
+      - name: Identify exact MojProp lswsgi worker and virtualenv — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 45s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' < scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py | python3 -c 'import json,sys; p="MOJPROP_C130_LSWGI_WORKER_IDENTITY_READONLY="; rows=[x for x in sys.stdin.read(10000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C130"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger.lswgi_worker_identity.readonly.c130.v1" and d["read_only"] is True and d["owner_identity_verified"] is True and d["proc_scan_completed"] is True; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","network_accessed","deployment_authorized","cost_incurred")); print(rows[0])'
+          echo 'MOJPROP_C130_LSWGI_WORKER_IDENTITY=READONLY_OBSERVATION_NOT_RELEASE_AUTHORITY' >> "$GITHUB_STEP_SUMMARY"
       - name: Inventory only existing account backup metadata via documented UAPI — no restoration
         shell: bash
         run: |
