@@ -67,6 +67,8 @@ class Starter30WalletProofContractTests(SimpleTestCase):
 
     def test_challenge_has_no_financial_action_and_precisely_bound_terms(self):
         ticket, message = self.issue()
+        self.assertIn("MojProp Starter30 wallet ownership", message)
+        self.assertIn("Origin: https://mojprop.top", message)
         self.assertIn("Amount: 30000000 SUN (30 TRX)", message)
         self.assertIn("Purpose: Prove sending wallet control, not a transfer", message)
         self.assertIn(INVOICE, message)
@@ -79,6 +81,7 @@ class Starter30WalletProofContractTests(SimpleTestCase):
         )
         self.assertEqual(payload["amount"], 30000000)
         self.assertEqual(payload["chain"], "tron-mainnet")
+        self.assertEqual(payload["host"], "mojprop.top")
         self.assertEqual(len(payload["nonce"]), 64)
 
     def test_valid_signature_is_only_accepted_with_a_durable_replay_claim(self):
