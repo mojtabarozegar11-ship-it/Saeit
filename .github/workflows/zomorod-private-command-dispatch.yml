@@ -898,7 +898,6 @@ jobs:
           timeout 110s ssh -T -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST" "$remote_command" <<'MOJPROP_READONLY_PY'
           import base64
           import hashlib
-          import importlib.metadata
           import json
           import os
           from pathlib import Path
@@ -979,8 +978,6 @@ jobs:
                   root_text = str(root)
                   if candidate == root_text or candidate.startswith(root_text + "/"):
                       return label
-                  if root.name.lower() in candidate.lower():
-                      return label
               return "OTHER"
 
           def classify_python(value):
@@ -1031,7 +1028,11 @@ jobs:
               print("MOJPROP_" + label + "_ENV_FILE=" + env_status)
 
               migrations = root / "core/migrations"
-              if migrations.is_dir() and not migrations.is_symlink():
+              safe_migrations = (
+                  not (root / "core").is_symlink()
+                  and migrations.is_dir() and not migrations.is_symlink()
+              )
+              if safe_migrations:
                   migration_count = sum(
                       1 for item in list(migrations.iterdir())[:1000]
                       if item.is_file() and not item.is_symlink()
@@ -1043,9 +1044,12 @@ jobs:
                   print("MOJPROP_" + label + "_MIGRATIONS=UNAVAILABLE")
 
               signals = root / "signal_subscriptions"
+              safe_signals = (
+                  not signals.is_symlink()
+                  and signals.is_dir()
+              )
               print("MOJPROP_" + label + "_SIGNAL_SUBSCRIPTIONS=" +
-                    ("DIRECTORY_PRESENT" if signals.is_dir() and not signals.is_symlink()
-                     else "NOT_PRESENT_OR_UNSAFE"))
+                    ("DIRECTORY_PRESENT" if safe_signals else "NOT_PRESENT_OR_UNSAFE"))
 
               for relative in source_paths:
                   path = root / relative
