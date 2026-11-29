@@ -63,7 +63,7 @@ jobs:
           python3 -B -m py_compile scripts/mojprop_passenger_worker_root_classification_readonly_c131.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_worker_root_classification_readonly_c131 -q
           test ! -L scripts/mojprop_passenger_worker_root_classification_readonly_c131.py
-          test "$(git hash-object -- scripts/mojprop_passenger_worker_root_classification_readonly_c131.py)" = "56e1f97f696d969d682282895dc510e15b0301a7"
+          test "$(git hash-object -- scripts/mojprop_passenger_worker_root_classification_readonly_c131.py)" = "16cc790e585ff0608145601d7a49193ab30764ec"
           test ! -L tests/test_mojprop_passenger_worker_root_classification_readonly_c131.py
           test "$(git hash-object -- tests/test_mojprop_passenger_worker_root_classification_readonly_c131.py)" = "121ed6921a528ef2330d62a802b7a31b6c36e46e"
           test ! -L scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py
