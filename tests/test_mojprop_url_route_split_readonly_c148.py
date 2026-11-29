@@ -1,6 +1,6 @@
 """C148 tests for route path/name vs view target signature comparisons."""
 from __future__ import annotations
-import base64,json,unittest
+import ast,base64,json,unittest
 from pathlib import Path
 from scripts import mojprop_url_route_split_readonly_c148 as probe
 
@@ -24,6 +24,10 @@ class UrlRouteSplitC148Tests(unittest.TestCase):
     def test_manifest_rejects_shape_mismatch(self):
         bad={"pattern_name":[]}
         with self.assertRaises(ValueError):probe._manifest(base64.b64encode(json.dumps(bad).encode()).decode())
+    def test_expr_uses_version_neutral_ast_dump(self):
+        node=ast.parse("urlpatterns = [path('x/', view)]").body[0].value
+        self.assertEqual(probe._expr(node),ast.dump(node,include_attributes=False))
+        self.assertNotIn("path(",probe._expr(node))
     def test_dynamic_route_classified(self):
         a=probe.signatures(b"from django.urls import re_path\nurlpatterns=[re_path(regex,view)]\n")
         self.assertEqual(a["route_kinds"],{"re_path_dynamic":1})
