@@ -112,12 +112,12 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
 
     def test_repeated_identical_directives_are_coalesced_without_path_disclosure(self):
         text = (
-            "PassengerAppRoot " + str(self.docroot) + "\\n"
-            "PassengerAppRoot " + str(self.docroot) + "/\\n"
-            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\\n"
-            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\\n"
-            "PassengerStartupFile passenger_wsgi.py\\n"
-            "PassengerStartupFile passenger_wsgi.py\\n"
+            "PassengerAppRoot " + str(self.docroot) + "\n"
+            "PassengerAppRoot " + str(self.docroot) + "/\n"
+            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\n"
+            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\n"
+            "PassengerStartupFile passenger_wsgi.py\n"
+            "PassengerStartupFile passenger_wsgi.py\n"
         )
         directives, root = probe._passenger_directives(text)
         self.assertEqual(directives["app_root_directive_count"], 2)
@@ -137,8 +137,8 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         other = self.home / "alternate"
         other.mkdir()
         text = (
-            "PassengerAppRoot " + str(self.docroot) + "\\n"
-            "PassengerAppRoot " + str(other) + "\\n"
+            "PassengerAppRoot " + str(self.docroot) + "\n"
+            "PassengerAppRoot " + str(other) + "\n"
         )
         directives, root = probe._passenger_directives(text)
         self.assertEqual(directives["app_root_directive_count"], 2)
