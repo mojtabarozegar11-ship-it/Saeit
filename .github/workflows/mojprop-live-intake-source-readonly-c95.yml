@@ -17,6 +17,7 @@ on:
       - "tests/test_mojprop_addon_domain_passenger_readonly_c140.py"
       - "scripts/mpw_signal_runtime_preflight_20261126.py"
       - "scripts/mpw_signal_product_runtime_preflight_20261126.py"
+      - "tests/test_mojprop_signal_preflight_workflow_c141.py"
 
 permissions:
   contents: read
@@ -54,6 +55,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_addon_domain_passenger_readonly_c140 -q
           python3 -B -m py_compile scripts/mpw_signal_runtime_preflight_20261126.py
           python3 -B -m py_compile scripts/mpw_signal_product_runtime_preflight_20261126.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_signal_preflight_workflow_c141 -q
           test ! -L scripts/mpw_signal_runtime_preflight_20261126.py
           test ! -L scripts/mpw_signal_product_runtime_preflight_20261126.py
           test ! -L scripts/mojprop_addon_domain_passenger_readonly_c140.py
