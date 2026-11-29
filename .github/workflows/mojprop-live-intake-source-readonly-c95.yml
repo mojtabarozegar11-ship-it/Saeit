@@ -13,6 +13,14 @@ on:
       - "tests/test_mojprop_owner_local_archive_readonly_c120.py"
       - "scripts/mojprop_starter30_public_presence_readonly_c122.py"
       - "tests/test_mojprop_starter30_public_presence_readonly_c122.py"
+      - "scripts/mojprop_passenger_worker_interpreter_readonly_c128.py"
+      - "tests/test_mojprop_passenger_worker_interpreter_readonly_c128.py"
+      - "scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py"
+      - "tests/test_mojprop_passenger_candidate_interpreters_readonly_c129.py"
+      - "scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py"
+      - "tests/test_mojprop_passenger_lswgi_worker_identity_readonly_c130.py"
+      - "scripts/mojprop_passenger_worker_root_classification_readonly_c131.py"
+      - "tests/test_mojprop_passenger_worker_root_classification_readonly_c131.py"
 
 permissions:
   contents: read
@@ -46,6 +54,30 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_owner_local_archive_readonly_c120 -q
           python3 -B -m py_compile scripts/mojprop_starter30_public_presence_readonly_c122.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_starter30_public_presence_readonly_c122 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_worker_interpreter_readonly_c128.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_worker_interpreter_readonly_c128 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_candidate_interpreters_readonly_c129 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_lswgi_worker_identity_readonly_c130 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_worker_root_classification_readonly_c131.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_worker_root_classification_readonly_c131 -q
+          test ! -L scripts/mojprop_passenger_worker_root_classification_readonly_c131.py
+          test "$(git hash-object -- scripts/mojprop_passenger_worker_root_classification_readonly_c131.py)" = "16cc790e585ff0608145601d7a49193ab30764ec"
+          test ! -L tests/test_mojprop_passenger_worker_root_classification_readonly_c131.py
+          test "$(git hash-object -- tests/test_mojprop_passenger_worker_root_classification_readonly_c131.py)" = "121ed6921a528ef2330d62a802b7a31b6c36e46e"
+          test ! -L scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py
+          test "$(git hash-object -- scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py)" = "6614d14b5acf5796d17e88311b20d05309611441"
+          test ! -L tests/test_mojprop_passenger_lswgi_worker_identity_readonly_c130.py
+          test "$(git hash-object -- tests/test_mojprop_passenger_lswgi_worker_identity_readonly_c130.py)" = "465e7a5027d409f30320b6aa529ba30a6a2f5add"
+          test ! -L scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py
+          test "$(git hash-object -- scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py)" = "a4d2b8ed24cc6ac20828eb539a9ba2dbe63db7df"
+          test ! -L tests/test_mojprop_passenger_candidate_interpreters_readonly_c129.py
+          test "$(git hash-object -- tests/test_mojprop_passenger_candidate_interpreters_readonly_c129.py)" = "955505a44e2d4ebd2cabd4c29dff0105eb7f39d6"
+          test ! -L scripts/mojprop_passenger_worker_interpreter_readonly_c128.py
+          test "$(git hash-object -- scripts/mojprop_passenger_worker_interpreter_readonly_c128.py)" = "08b42fc462cab05cbcba8d4605f8875c984c5c93"
+          test ! -L tests/test_mojprop_passenger_worker_interpreter_readonly_c128.py
+          test "$(git hash-object -- tests/test_mojprop_passenger_worker_interpreter_readonly_c128.py)" = "000735b411d14cc9530e49a0f62fb3cf8e543d17"
           test ! -L scripts/mojprop_starter30_public_presence_readonly_c122.py
           test "$(git hash-object -- scripts/mojprop_starter30_public_presence_readonly_c122.py)" = "6e7fb0c7d7f96f9af10c67201f267b7cbc58a09a"
           test ! -L scripts/mojprop_owner_local_archive_readonly_c120.py
@@ -55,7 +87,9 @@ jobs:
           test ! -L scripts/mojprop_passenger_source_readonly_c118.py
           test "$(git hash-object -- scripts/mojprop_passenger_source_readonly_c118.py)" = "f6507179c762bdea1e1bb28ea17d5e420e2b4dcb"
           test ! -L scripts/mojprop_live_intake_source_drift_readonly_c95.py
-          test "$(git hash-object -- scripts/mojprop_live_intake_source_drift_readonly_c95.py)" = "c37b1e9dcafdeaf774382f5807984954f91bef9c"
+          test ! -L tests/test_mojprop_live_intake_source_drift_readonly_c95.py
+          test "$(git hash-object -- tests/test_mojprop_live_intake_source_drift_readonly_c95.py)" = "3160388d65d9f3d6fa603c538f63e728c2db2a47"
+          test "$(git hash-object -- scripts/mojprop_live_intake_source_drift_readonly_c95.py)" = "07f200af2ba3eb135afa9cc85c50ec240a7a9726"
       - name: Connect only through pinned factory runner to the existing cPanel
         shell: bash
         env:
@@ -95,6 +129,37 @@ jobs:
             < scripts/mojprop_passenger_source_readonly_c118.py \
             | python3 -c 'import json,sys; raw=sys.stdin.read(7000); prefix="MOJPROP_C118_PASSENGER_SOURCE_READONLY="; lines=[x for x in raw.splitlines() if x.startswith(prefix)]; assert len(lines)==1,"MISSING_SANITIZED_C118"; d=json.loads(lines[0][len(prefix):]); assert d["schema"]=="mojprop.passenger.source_identity.readonly.c118.v1" and d["read_only"] is True and d["crm_lead_created"] is False and d["payment_created"] is False and d["email_sent"] is False and d["deploy_authorized"] is False and d["runtime_worker_identity_proven"] is False and d["full_db_app_media_restore_proven"] is False; assert set(d["staging_sources"])=={"core/mojprop_views.py","core/mojprop_receipts.py","core/mojprop_accessible_intake.py","config/urls.py","core/management/commands/mojprop_sales_action_queue.py"}; assert all(v in ("present","missing","unsafe","unavailable") for v in d["staging_sources"].values()); print(lines[0])'
           echo 'C118_OWNER_PASSENGER_AST_READONLY=COMPLETE_NOT_DEPLOY_PROOF' >> "$GITHUB_STEP_SUMMARY"
+      - name: Identify exact live MojProp Passenger worker interpreter — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 90s ssh -T -F "$work/config" cpanel \
+            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
+            < scripts/mojprop_passenger_worker_interpreter_readonly_c128.py \
+            | python3 -c 'import json,sys; prefix="MOJPROP_C128_PASSENGER_WORKER_INTERPRETER_READONLY="; rows=[x for x in sys.stdin.read(12000).splitlines() if x.startswith(prefix)]; assert len(rows)==1,"MISSING_C128"; d=json.loads(rows[0][len(prefix):]); assert d["schema"]=="mojprop.passenger.worker_interpreter.readonly.c128.v1" and d["read_only"] is True and d["owner_identity_verified"] is True and d["app_root_verified"] is True and d["proc_scan_completed"] is True; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","deployment_authorized","cost_incurred")); print(rows[0])'
+          echo 'MOJPROP_C128_PASSENGER_WORKER_INTERPRETER=READONLY_OBSERVATION_NOT_RELEASE_AUTHORITY' >> "$GITHUB_STEP_SUMMARY"
+      - name: Probe fixed MojProp Passenger Python candidates — isolated, read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 55s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' < scripts/mojprop_passenger_candidate_interpreters_readonly_c129.py | python3 -c 'import json,sys; p="MOJPROP_CANDIDATE_INTERPRETER="; rows=[x for x in sys.stdin.read(10000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C129"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger.candidate_interpreters.readonly.c129.v1" and d["read_only"] is True and d["owner_identity_verified"] is True and d["candidate_count"]==4 and len(d["candidates"])==4; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","network_accessed","deployment_authorized","cost_incurred")); assert all(x["state"] in ("probed","unavailable","timeout","execution_error","nonzero_exit","unrecognized_output") for x in d["candidates"]); print(rows[0])'
+          echo 'MOJPROP_CANDIDATE_RUNTIME_PROBE=READONLY_NOT_ACTUAL_WORKER_PROOF' >> "$GITHUB_STEP_SUMMARY"
+      - name: Identify exact MojProp lswsgi worker and virtualenv — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 45s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' < scripts/mojprop_passenger_lswgi_worker_identity_readonly_c130.py | python3 -c 'import json,sys; p="MOJPROP_C130_LSWGI_WORKER_IDENTITY_READONLY="; rows=[x for x in sys.stdin.read(10000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C130"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger.lswgi_worker_identity.readonly.c130.v1" and d["read_only"] is True and d["owner_identity_verified"] is True and d["proc_scan_completed"] is True; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","network_accessed","deployment_authorized","cost_incurred")); print(rows[0])'
+          echo 'MOJPROP_C130_LSWGI_WORKER_IDENTITY=READONLY_OBSERVATION_NOT_RELEASE_AUTHORITY' >> "$GITHUB_STEP_SUMMARY"
+      - name: Classify actual MojProp Passenger worker root and env — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 45s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' < scripts/mojprop_passenger_worker_root_classification_readonly_c131.py | python3 -c 'import json,sys; p="MOJPROP_C131_WORKER_ROOT_CLASSIFICATION_READONLY="; rows=[x for x in sys.stdin.read(10000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C131"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger.worker_root_classification.readonly.c131.v1" and d["read_only"] is True and d["owner_identity_verified"] is True and d["proc_scan_completed"] is True; assert all(d[k] is False for k in ("database_accessed","customer_data_accessed","files_modified","service_restarted","payment_created","email_sent","network_accessed","deployment_authorized","cost_incurred")); print(rows[0])'
+          echo 'MOJPROP_C131_WORKER_ROOT_CLASSIFICATION=READONLY_NOT_RELEASE_AUTHORITY' >> "$GITHUB_STEP_SUMMARY"
       - name: Inventory only existing account backup metadata via documented UAPI — no restoration
         shell: bash
         run: |
