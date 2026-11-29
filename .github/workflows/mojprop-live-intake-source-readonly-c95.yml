@@ -51,9 +51,9 @@ jobs:
           python3 -B -m py_compile scripts/mojprop_passenger_worker_interpreter_readonly_c128.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_worker_interpreter_readonly_c128 -q
           test ! -L scripts/mojprop_passenger_worker_interpreter_readonly_c128.py
-          test "$(git hash-object -- scripts/mojprop_passenger_worker_interpreter_readonly_c128.py)" = "8e6dd7ab6f791010a6e95231de530237c0d93a68"
+          test "$(git hash-object -- scripts/mojprop_passenger_worker_interpreter_readonly_c128.py)" = "08b42fc462cab05cbcba8d4605f8875c984c5c93"
           test ! -L tests/test_mojprop_passenger_worker_interpreter_readonly_c128.py
-          test "$(git hash-object -- tests/test_mojprop_passenger_worker_interpreter_readonly_c128.py)" = "3a41ba18611f4878e838a25d25ace0336b05977e"
+          test "$(git hash-object -- tests/test_mojprop_passenger_worker_interpreter_readonly_c128.py)" = "000735b411d14cc9530e49a0f62fb3cf8e543d17"
           test ! -L scripts/mojprop_starter30_public_presence_readonly_c122.py
           test "$(git hash-object -- scripts/mojprop_starter30_public_presence_readonly_c122.py)" = "6e7fb0c7d7f96f9af10c67201f267b7cbc58a09a"
           test ! -L scripts/mojprop_owner_local_archive_readonly_c120.py
