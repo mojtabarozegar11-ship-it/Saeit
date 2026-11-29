@@ -38,10 +38,62 @@ class SignalAccessiblePlanIntakeTests(SimpleTestCase):
         html = response.content.decode()
         for code in PLANS:
             self.assertIn("service=signals&amp;plan=" + code, html)
-        self.assertIn("/commerce/book/1467/", html)
+        self.assertIn("/moj-prop/brief/", html)
+        self.assertNotIn("/commerce/book/1467/", html)
         self.assertIn("csrfmiddlewaretoken", html)
         self.assertIn("no charge", html)
         self.assertNotIn("/commerce/trx-easy/start/", html)
+
+
+    def test_one_time_weekly_brief_keeps_its_own_product_identity(self):
+        request = self.factory.get(
+            "/moj-prop-intake/?format=html&service=brief&package=educational-weekly-brief",
+            secure=True,
+        )
+        selected, notes = _safe_service_prefill(request)
+        self.assertEqual(selected, "brief")
+        self.assertIn("EDUCATIONAL-WEEKLY-BRIEF", notes)
+        self.assertIn("USD 9.90", notes)
+        self.assertIn("NOT paid", notes)
+        self.assertIn("not a live signal subscription", notes)
+        html = request_form(request).content.decode("utf-8")
+        self.assertIn('action="/moj-prop-intake/?format=html&amp;service=brief&amp;package=educational-weekly-brief"', html)
+        self.assertIn("Educational Weekly Brief — USD 9.90 indicative price", html)
+        self.assertIn('name="service"', html)
+        self.assertIn("no payment", html.lower())
+        self.assertNotIn("/commerce/book/1467/", html)
+
+    def test_unknown_or_duplicate_brief_package_fails_closed(self):
+        for query in (
+            "service=brief&package=unknown",
+            "service=brief&package=educational-weekly-brief&package=educational-weekly-brief",
+            "service=signals&package=educational-weekly-brief",
+            "service=blueprint&package=educational-weekly-brief",
+        ):
+            with self.subTest(query=query):
+                request = self.factory.get("/moj-prop-intake/?" + query)
+                self.assertEqual(_safe_service_prefill(request), (None, ""))
+
+    def test_brief_validation_retry_preserves_fixed_product_without_echoing_pii(self):
+        request = self.factory.post(
+            "/moj-prop-intake/?format=html&service=brief&package=educational-weekly-brief",
+            data={"service": "brief", "name": "Sensitive Person",
+                  "notes": "PRIVATE CUSTOMER NOTES", "consent": "on"},
+            secure=True,
+        )
+        self.assertEqual(_safe_service_prefill(request), (None, ""))
+        selected, notes = _safe_service_prefill(
+            request, allow_brief_post_retry=True
+        )
+        self.assertEqual(selected, "brief")
+        self.assertIn("EDUCATIONAL-WEEKLY-BRIEF", notes)
+        html = request_form(
+            request, error="Please review the submission."
+        ).content.decode("utf-8")
+        self.assertIn("EDUCATIONAL-WEEKLY-BRIEF", html)
+        self.assertIn("service=brief&amp;package=educational-weekly-brief", html)
+        self.assertNotIn("Sensitive Person", html)
+        self.assertNotIn("PRIVATE CUSTOMER NOTES", html)
 
     def test_other_service_does_not_gain_signal_checkout_link(self):
         request = self.factory.get("/moj-prop-intake/?service=brief&plan=education-weekly")

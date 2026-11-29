@@ -66,7 +66,7 @@ def _private_html(title, body, *, status=200):
     return response
 
 
-def _safe_service_prefill(request, *, allow_starter30_post_retry=False):
+def _safe_service_prefill(request, *, allow_starter30_post_retry=False, allow_brief_post_retry=False):
     """Accept bounded, untrusted Plan 1 prelaunch navigation without a checkout.
 
     Query strings are untrusted navigation hints, never prices, accepted
@@ -76,11 +76,19 @@ def _safe_service_prefill(request, *, allow_starter30_post_retry=False):
     # renderer may explicitly recover *only* the fixed Starter30 navigation
     # hint after a failed POST; it never feeds these hints to the CRM writer.
     if request.method != "GET":
-        if not (
+        starter_retry = (
             allow_starter30_post_retry
             and request.method == "POST"
+            and request.GET.getlist("service") == ["blueprint"]
             and request.GET.getlist("package") == ["starter-30-trx"]
-        ):
+        )
+        brief_retry = (
+            allow_brief_post_retry
+            and request.method == "POST"
+            and request.GET.getlist("service") == ["brief"]
+            and request.GET.getlist("package") == ["educational-weekly-brief"]
+        )
+        if not (starter_retry or brief_retry):
             return None, ""
     services = request.GET.getlist("service")
     packages = request.GET.getlist("package")
@@ -91,6 +99,20 @@ def _safe_service_prefill(request, *, allow_starter30_post_retry=False):
     if service not in routes:
         return None, ""
     if packages:
+        if service == "brief" and packages == ["educational-weekly-brief"]:
+            # Public one-time educational workbook inquiry. This fixed hint
+            # preserves product identity in the existing manual CRM only;
+            # it is not a paid SKU, invoice, payment or delivery entitlement.
+            return service, (
+                "Requested product: EDUCATIONAL-WEEKLY-BRIEF "
+                "(one-time educational market-research workbook; indicative "
+                "USD 9.90; individual written invoice requested; NOT paid)\n"
+                "Please confirm the workbook scope, covered markets, source "
+                "and timestamp policy, delivery format, delivery date, "
+                "cancellation and refund terms. This is an unpaid request, "
+                "not a live signal subscription, investment advice, executed "
+                "trade or guaranteed trading result."
+            )
         if service != "blueprint":
             return None, ""
         if packages == ["moj-prop-01"]:
@@ -234,6 +256,7 @@ def request_form(request, *, error=None, status=200):
     selected, prefill_notes = _safe_service_prefill(
         request,
         allow_starter30_post_retry=(request.method == "POST" and error is not None),
+        allow_brief_post_retry=(request.method == "POST" and error is not None),
     )
     digital_product = _safe_digital_product(request)
     if digital_product:
@@ -247,6 +270,9 @@ def request_form(request, *, error=None, status=200):
     # Retain the fixed product hint on the form POST, including validation
     # failures, without reflecting untrusted campaign data or buyer PII.
     is_starter30 = prefill_notes.startswith("Requested canonical product: MOJPROP-STARTER30 ")
+    is_educational_brief = prefill_notes.startswith(
+        "Requested product: EDUCATIONAL-WEEKLY-BRIEF "
+    )
     # Display a product-specific free inquiry label without changing the
     # blueprint service code validated, classified and stored by the CRM.
     service_options = _options(
@@ -261,7 +287,9 @@ def request_form(request, *, error=None, status=200):
         )
     action = (ACTION + "&amp;service=blueprint&amp;package=starter-30-trx"
               + _verified_public_campaign_suffix(request)
-              if is_starter30 else ACTION)
+              if is_starter30 else
+              ACTION + "&amp;service=brief&amp;package=educational-weekly-brief"
+              if is_educational_brief else ACTION)
     if digital_product:
         action = ACTION + "&amp;service=digital&amp;product_id=" + digital_product
     if prefill_notes.startswith("Prelaunch interest only: MOJ-PROP-01"):
@@ -278,6 +306,14 @@ def request_form(request, *, error=None, status=200):
         message += ('<p>Starter30 is a <strong>free request for written terms only</strong>; '
                     'this form does not issue an invoice, collect a fee, enroll a '
                     'challenge or activate a trading account.</p>')
+    elif is_educational_brief:
+        message += (
+            '<p><strong>Educational Weekly Brief — USD 9.90 indicative price.</strong> '
+            'This is a one-time educational workbook request, not a live-signal '
+            'subscription. An individual written invoice must be issued and '
+            'verified before payment. This form takes no payment and grants '
+            'no download or delivery entitlement.</p>'
+        )
     elif digital_product:
         message += (
             '<p><strong>Digital product question — no payment.</strong> '
@@ -295,11 +331,14 @@ def request_form(request, *, error=None, status=200):
                 + escape(plan.plan_id, quote=True) + '">' + escape(plan.title)
                 + f" — USD {plan.price_usd:.2f}" + '</a></li>'
             )
-        message += '</ul><p><a href="/commerce/book/1467/">Check one-time Weekly Brief purchase availability</a></p>'
+        message += '</ul><p><a href="/moj-prop/brief/">Request the one-time Educational Weekly Brief</a></p>'
     form = (
         ('<p>Request the free Starter30 written eligibility, risk and payout '
          'conditions before considering any purchase. This does not enroll '
          'you or create a payment obligation.</p>' if is_starter30 else
+         '<p>Request the one-time Educational Weekly Brief with written scope '
+         'and invoice details; this form does not collect payment.</p>'
+         if is_educational_brief else
          '<p>Request a written, manually reviewed service proposal. '
          'No payment, live account or return is promised.</p>')
         + message +
