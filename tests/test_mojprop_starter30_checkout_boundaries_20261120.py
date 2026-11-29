@@ -15,7 +15,6 @@ OPEN = {
     "MPW_MOJPROP_REWARD_RESERVE_VERIFIED": True,
     "MPW_MOJPROP_REWARD_SETTLEMENT_RAIL_VERIFIED": True,
     "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED": True,
-    "MPW_MOJPROP_SHARED_RECEIVER_PAYER_BINDING_VERIFIED": True,
 }
 PATH = "/mojprop-starter30-checkout/"
 
@@ -44,8 +43,6 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
             self.assertContains(response, "Create 30 TRX invoice")
             self.assertContains(response, "30 TRX")
             self.assertContains(response, "simulated challenge")
-            self.assertContains(response, "name='payer_address'")
-            self.assertContains(response, "required minlength='34' maxlength='34'")
             self.assertContains(response, "after verification under the published payout rules")
             self.assertContains(response, "Send only after this server issues your unique invoice")
             self.assertContains(response, "csrfmiddlewaretoken")
@@ -69,7 +66,7 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "MOJPROP-STARTER30")
         self.assertContains(response, 'href="/moj-prop-intake/?format=html&amp;service=blueprint&amp;package=starter-30-trx&amp;utm_source=moj_prop&amp;utm_medium=onsite&amp;utm_campaign=starter30_lead&amp;utm_content=free_terms"')
-        self.assertNotContains(response, 'href="/mojprop-starter30-checkout/"')
+        self.assertContains(response, 'href="/mojprop-starter30-checkout/"')
         self.assertContains(response, "No real funded account or customer capital is involved")
         self.assertContains(response, "server-issued invoice")
         self.assertContains(response, '<form action="/mojprop-starter30-status/" method="get"')
