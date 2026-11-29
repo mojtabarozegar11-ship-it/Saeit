@@ -334,7 +334,7 @@ def test_factory_runner_uses_only_the_pinned_direct_cpanel_path():
     assert "PINNED_DIRECT_CPANEL_AUTHENTICATED_ATTEMPT=" in source
     assert "PINNED_DIRECT_CPANEL=UNAVAILABLE" in source
     assert "for attempt in 1 2 3 4 5; do" in source
-    assert source.count('case "$COMMAND_HOST" in saeit-cpanel-direct)') == 7
+    assert source.count('case "$COMMAND_HOST" in saeit-cpanel-direct)') == 8
     assert source.count('COMMAND_HOST: ${{ steps.link.outputs.command_host }}') == 6
     assert 'ssh -F "$RUNNER_TEMP/zomorod-command-channel/config" "$COMMAND_HOST"' in source
     assert 'ssh -F "$d/config" saeit-cpanel-direct' in source
@@ -564,4 +564,25 @@ def test_mojprop_deep_readonly_audits_are_owner_gated_and_bounded():
     assert "SELECT *" not in step
     assert 'cat "$ast_manifest"' not in step
     assert 'cat "$routes_manifest"' not in step
+
+def test_mojprop_deep_audit_validator_is_valid_python():
+    source = _source()
+    step = source.split(
+        "- name: Deeper MojProp live context and route audits", 1
+    )[1].split(
+        "- name: Return private queue contract as sealed owner-only receipt", 1
+    )[0]
+    body = step.split("<<'MOJPROP_DEEP_VALIDATE_PY'\n", 1)[1].split(
+        "\n          MOJPROP_DEEP_VALIDATE_PY", 1
+    )[0]
+    parsed = "\n".join(line[10:] for line in body.splitlines()) + "\n"
+    ast.parse(parsed)
+    for marker in (
+        "MOJPROP_DEEP_AUDIT_OUTPUT_REJECTED",
+        "MOJPROP_DEEP_AUDIT_RECEIPT_MISSING",
+        "MOJPROP_DEEP_AUDIT_READONLY_CONTRACT_REJECTED",
+        "MOJPROP_DEEP_AUDIT_SIDE_EFFECT_FLAG_REJECTED",
+        "json.dumps(report, sort_keys=True, separators=(\\",\\", \\":\\"))",
+    ):
+        assert marker in parsed
 
