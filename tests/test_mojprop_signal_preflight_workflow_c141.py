@@ -1,0 +1,59 @@
+"""C141 keeps Signal Desk runtime and product inventory probes read-only."""
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github/workflows/mojprop-live-intake-source-readonly-c95.yml"
+RUNTIME = ROOT / "scripts/mpw_signal_runtime_preflight_20261126.py"
+PRODUCTS = ROOT / "scripts/mpw_signal_product_runtime_preflight_20261126.py"
+
+
+class MojPropSignalPreflightWorkflowC141Tests(unittest.TestCase):
+    def test_runtime_preflight_is_read_only_and_never_enables_public_sales(self):
+        source = RUNTIME.read_text(encoding="utf-8")
+        self.assertIn("Read-only runtime preflight", source)
+        self.assertIn('"public_signal_subscription_enabled": False', source)
+        self.assertIn("no payment or delivery is authorized", source)
+        self.assertNotIn("migrate(", source)
+        self.assertNotIn("objects.create(", source)
+        self.assertNotIn("send_mail(", source)
+        self.assertNotIn("MPW_COMMERCE_RELEASE_READY = True", source)
+
+    def test_product_inventory_reads_only_expected_public_subscription_skus(self):
+        source = PRODUCTS.read_text(encoding="utf-8")
+        for sku in ("education-weekly", "education-monthly", "education-quarterly"):
+            self.assertIn(sku, source)
+        self.assertIn('"public_signal_subscription_enabled": False', source)
+        self.assertIn('"public_sale_changed": False', source)
+        self.assertNotIn("objects.create(", source)
+        self.assertNotIn("objects.update(", source)
+        self.assertNotIn("send_mail(", source)
+
+    def test_secure_cpanel_workflow_runs_both_probes_and_redacts_product_rows(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        for marker in (
+            "scripts/mpw_signal_runtime_preflight_20261126.py",
+            "scripts/mpw_signal_product_runtime_preflight_20261126.py",
+            "MOJPROP_SIGNAL_SCHEMA_PREFLIGHT=",
+            "MOJPROP_SIGNAL_PRODUCT_PREFLIGHT=",
+            "candidate_count",
+            "exact_active_product_count",
+            "ready_for_adapter",
+            "public_sale_changed",
+            "No customer records queried; counts and readiness booleans only.",
+            "READ_ONLY_NO_MIGRATION_NO_PAYMENT",
+            "READ_ONLY_PRODUCT_METADATA_ONLY",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+        for forbidden in (
+            '"customer_id"', '"email"', '"wallet_address"', '"private_key"',
+            "objects.all()", "send_mail(", "migrate --run-syncdb",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, source)
+
+
+if __name__ == "__main__":
+    unittest.main()
