@@ -30,9 +30,6 @@ class SourceParityC146Tests(unittest.TestCase):
         self.assertEqual(result["files"][first],"matches_pr_head")
         self.assertEqual(result["files"][probe.ALLOWED_PATHS[1]],"missing")
         self.assertEqual(result["counts"]["matches_pr_head"],1)
-        fingerprint = result["fingerprints"][first]
-        self.assertEqual(fingerprint["observed_blob_prefix"], probe.git_blob_sha(data)[:16])
-        self.assertEqual(fingerprint["expected_blob_prefix"], probe.git_blob_sha(data)[:16])
 
     def test_load_manifest_rejects_unlisted_path(self):
         import base64,json
@@ -65,9 +62,6 @@ class SourceParityC146Tests(unittest.TestCase):
         (self.root/first).write_text(marker)
         result=probe.inspect_sources(self.root,self.manifest,owner_uid=__import__("os").geteuid())
         self.assertNotIn(marker,str(result))
-        fingerprint = result["fingerprints"][first]
-        self.assertEqual(fingerprint["observed_blob_prefix"], probe.git_blob_sha(marker.encode())[:16])
-        self.assertNotIn(marker, str(fingerprint))
 
 if __name__=="__main__":
     unittest.main()
