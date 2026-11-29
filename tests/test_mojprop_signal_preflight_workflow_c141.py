@@ -58,10 +58,11 @@ class MojPropSignalPreflightWorkflowC141Tests(unittest.TestCase):
             "def select_docroot(payload):",
             "def validate_project_root(",
             '"config/settings.py"',
-            '"mpw_commerce/signal_subscriptions.py"',
-            '"services/mojtaba_signal_catalog.py"',
+            '"core/models.py"',
             "stderr=subprocess.DEVNULL",
             "MAX_UAPI_BYTES",
+            "MOJPROP_C142_RESOLUTION_FAILED=",
+
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
