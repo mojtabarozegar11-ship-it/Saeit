@@ -15,6 +15,7 @@ on:
       - "tests/test_mojprop_starter30_public_presence_readonly_c122.py"
       - "scripts/mojprop_addon_domain_passenger_readonly_c140.py"
       - "tests/test_mojprop_addon_domain_passenger_readonly_c140.py"
+      - "scripts/mojprop_signal_project_root_readonly_c142.py"
       - "scripts/mpw_signal_runtime_preflight_20261126.py"
       - "scripts/mpw_signal_product_runtime_preflight_20261126.py"
       - "tests/test_mojprop_signal_preflight_workflow_c141.py"
@@ -53,9 +54,11 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_starter30_public_presence_readonly_c122 -q
           python3 -B -m py_compile scripts/mojprop_addon_domain_passenger_readonly_c140.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_addon_domain_passenger_readonly_c140 -q
+          python3 -B -m py_compile scripts/mojprop_signal_project_root_readonly_c142.py
           python3 -B -m py_compile scripts/mpw_signal_runtime_preflight_20261126.py
           python3 -B -m py_compile scripts/mpw_signal_product_runtime_preflight_20261126.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_signal_preflight_workflow_c141 -q
+          test ! -L scripts/mojprop_signal_project_root_readonly_c142.py
           test ! -L scripts/mpw_signal_runtime_preflight_20261126.py
           test ! -L scripts/mpw_signal_product_runtime_preflight_20261126.py
           test ! -L scripts/mojprop_addon_domain_passenger_readonly_c140.py
@@ -184,14 +187,28 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/mojprop-source-c95"
           timeout 100s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B - inspect' < scripts/mpw_public_passenger_runtime_readonly_20261102.py | python3 -c 'import json,sys; d=json.loads(sys.stdin.read(20000)); assert d["files_modified"] is False and d["release_permitted"] is False; print("MPW_PASSENGER_READONLY="+json.dumps(d,sort_keys=True))'
+      - name: Resolve exact MojProp project root for read-only Signal preflights
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          root="$(timeout 40s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' < scripts/mojprop_signal_project_root_readonly_c142.py)"
+          case "$root" in /home/zomorod2/*) ;; *) echo "Signal project root resolution rejected" >&2; exit 65;; esac
+          case "$root" in *[!A-Za-z0-9_./-]*|*/../*|*/..) echo "Signal project root resolution rejected" >&2; exit 65;; esac
+          printf '%s\n' "$root" > "$work/mojprop-signal-project-root"
+          chmod 600 "$work/mojprop-signal-project-root"
+          echo 'MOJPROP_SIGNAL_PROJECT_ROOT=RESOLVED_OWNER_SCOPED_NO_PATH_LOGGED' >> "$GITHUB_STEP_SUMMARY"
       - name: Preflight paid Signal Desk schema and feature flags — read only
         shell: bash
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/mojprop-source-c95"
           set +e
-          timeout 70s ssh -T -F "$work/config" cpanel \
-            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
+          signal_root="$(cat "$work/mojprop-signal-project-root")"
+          case "$signal_root" in /home/zomorod2/*) ;; *) echo "Signal preflight project root rejected" >&2; exit 65;; esac
+          case "$signal_root" in *[!A-Za-z0-9_./-]*|*/../*|*/..) echo "Signal preflight project root rejected" >&2; exit 65;; esac
+          remote_cmd="set -e; test \"\$(id -un)\" = \"zomorod2\"; cd '$signal_root'; test -f manage.py; test -f config/settings.py; export PYTHONPATH='$signal_root'; export PYTHONDONTWRITEBYTECODE=1; exec /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -"
+          timeout 70s ssh -T -F "$work/config" cpanel "$remote_cmd" \
             < scripts/mpw_signal_runtime_preflight_20261126.py > "$work/signal-runtime.json"
           rc=$?
           set -e
@@ -241,8 +258,11 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/mojprop-source-c95"
           set +e
-          timeout 70s ssh -T -F "$work/config" cpanel \
-            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
+          signal_root="$(cat "$work/mojprop-signal-project-root")"
+          case "$signal_root" in /home/zomorod2/*) ;; *) echo "Signal preflight project root rejected" >&2; exit 65;; esac
+          case "$signal_root" in *[!A-Za-z0-9_./-]*|*/../*|*/..) echo "Signal preflight project root rejected" >&2; exit 65;; esac
+          remote_cmd="set -e; test \"\$(id -un)\" = \"zomorod2\"; cd '$signal_root'; test -f manage.py; test -f config/settings.py; export PYTHONPATH='$signal_root'; export PYTHONDONTWRITEBYTECODE=1; exec /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -"
+          timeout 70s ssh -T -F "$work/config" cpanel "$remote_cmd" \
             < scripts/mpw_signal_product_runtime_preflight_20261126.py > "$work/signal-products.json"
           rc=$?
           set -e
