@@ -1171,4 +1171,10 @@ jobs:
           fi
       - name: Remove temporary relay credentials and receipts
         if: always()
-        run: rm -rf "$RUNNER_TEMP/zomorod-command-channel" "$RUNNER_TEMP/recipient-key.txt" "$RUNNER_TEMP/zomorod-sealed-command.txt"
+        shell: bash
+        run: |
+          d="$RUNNER_TEMP/zomorod-command-channel"
+          if test -S "$d/direct.sock" && test -f "$d/config"; then
+            timeout 5s ssh -F "$d/config" -O exit saeit-cpanel-direct >/dev/null 2>&1 || true
+          fi
+          rm -rf "$d" "$RUNNER_TEMP/recipient-key.txt" "$RUNNER_TEMP/zomorod-sealed-command.txt"
