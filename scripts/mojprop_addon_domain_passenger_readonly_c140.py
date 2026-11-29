@@ -85,7 +85,7 @@ def _target_docroot(payload):
 def _safe_owned_directory(path, home=HOME):
     """No symlinks, no traversal, fixed home boundary, owner-controlled directories."""
     try:
-        if type(path) is not Path or not path.is_absolute() or ".." in path.parts:
+        if not isinstance(path, Path) or not path.is_absolute() or ".." in path.parts:
             return "unsafe"
         home_info = home.lstat()
         if (not stat.S_ISDIR(home_info.st_mode) or home_info.st_uid != os.geteuid()
@@ -107,8 +107,21 @@ def _safe_owned_directory(path, home=HOME):
         return "unavailable"
 
 
-def _safe_file(path, max_bytes=MAX_SOURCE_BYTES):
+def _safe_file(path, max_bytes=MAX_SOURCE_BYTES, root=None):
     try:
+        if root is not None:
+            if path == root or root not in path.parents:
+                return "unsafe", None
+            cursor = path.parent
+            while cursor != root:
+                if cursor == cursor.parent or root not in cursor.parents:
+                    return "unsafe", None
+                parent_info = cursor.lstat()
+                if (not stat.S_ISDIR(parent_info.st_mode)
+                        or parent_info.st_uid != os.geteuid()
+                        or parent_info.st_mode & 0o022):
+                    return "unsafe", None
+                cursor = cursor.parent
         info = path.lstat()
         if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
                 or info.st_uid != os.geteuid() or info.st_mode & 0o022
@@ -328,7 +341,7 @@ def inspect(*, uapi_payload=None, home=HOME, workers=None, passenger_status_text
         ("config_wsgi", "config/wsgi.py"),
     ):
         path = docroot / rel
-        state, _ = _safe_file(path)
+        state, _ = _safe_file(path, root=docroot)
         report["files"][name] = state
 
     ht_state, ht_bytes = _safe_file(docroot / ".htaccess")
@@ -361,13 +374,13 @@ def inspect(*, uapi_payload=None, home=HOME, workers=None, passenger_status_text
         else:
             app_root_class = "separate_home_application"
 
-    wsgi_state, wsgi_data = _safe_file(docroot / "passenger_wsgi.py")
+    wsgi_state, wsgi_data = _safe_file(docroot / "passenger_wsgi.py", root=docroot)
     wsgi = _wsgi_summary(wsgi_data)
     app_root_wsgi = "missing"
     app_root_manage = False
     if declared_root:
-        app_root_wsgi, _ = _safe_file(declared_root / "passenger_wsgi.py")
-        app_root_manage = _safe_file(declared_root / "manage.py")[0] == "present"
+        app_root_wsgi, _ = _safe_file(declared_root / "passenger_wsgi.py", root=declared_root)
+        app_root_manage = _safe_file(declared_root / "manage.py", root=declared_root)[0] == "present"
 
     status = _passenger_status_summary(docroot, declared_root)
     if passenger_status_text is not None:
