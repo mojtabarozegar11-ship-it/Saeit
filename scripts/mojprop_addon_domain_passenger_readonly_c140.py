@@ -277,7 +277,7 @@ def _venv_config_summary(interpreter, *, configured_version, project, home=HOME,
             continue
         key, value = line.split("=", 1)
         key = key.strip().lower()
-        if key in ("version", "home", "include-system-site-packages"):
+        if key in ("version", "version_info", "version-info", "python-version", "home", "include-system-site-packages"):
             values[key] = value.strip()
     result["config_keys"] = sorted(values.keys())
     for key in ("version", "version_info", "version-info", "python-version"):
