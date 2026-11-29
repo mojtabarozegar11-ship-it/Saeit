@@ -49,6 +49,7 @@ class PublicReachabilityDiagnosticTests(unittest.TestCase):
             "https://mojprop.top/moj-prop/catalog/",
             "https://mojprop.top/moj-prop/signals/",
             "https://mojprop.top/moj-prop/rules/",
+            "https://mojprop.top/moj-signal-free-subscribe/",
             "https://mojtaba.bot.ai/",
         ):
             self.assertIn(path, source)
@@ -64,6 +65,9 @@ class PublicReachabilityDiagnosticTests(unittest.TestCase):
         self.assertIn("PUBLIC_MOJPROP_TOP_STARTER_STALE_COPY=", source)
         self.assertIn("PUBLIC_MOJPROP_TOP_COPY_GATE=DEGRADED", source)
         self.assertIn("PUBLIC_MOJPROP_TOP_COPY_ISSUE_COUNT=", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_SIGNAL_FREE_API_CONTRACT=", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_SIGNAL_FREE_FLAG=", source)
+        self.assertIn('"paid_entitlement") is False', source)
         self.assertIn("PUBLIC_MOJPROP_TOP_LEGACY_PAID_CTA=", source)
         self.assertIn("Buy the 9.90 USD Educational Weekly Brief", source)
         self.assertIn("wallet connection is optional", source)
