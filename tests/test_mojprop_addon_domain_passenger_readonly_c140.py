@@ -35,6 +35,7 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         config = self.docroot / "config"
         config.mkdir()
         (config / "wsgi.py").write_text("application = object()\n", encoding="utf-8")
+        (config / "settings.py").write_text("SECRET_KEY = 'test-only'\\n", encoding="utf-8")
         self.payload = {
             "result": {
                 "status": 1,
@@ -145,6 +146,32 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
             "financial_writes", "release_permitted",
         ):
             self.assertIs(report[key], False)
+
+    def test_app_root_candidates_identify_complete_django_layout_without_paths(self):
+        other = self.home / "alternate"
+        other.mkdir()
+        (other / "manage.py").write_text("# alternate only\n", encoding="utf-8")
+        text = (
+            "PassengerAppRoot " + str(self.docroot) + "\n"
+            "PassengerAppRoot " + str(other) + "\n"
+        )
+        summary = probe._app_root_candidate_summaries(text, self.docroot, home=self.home)
+        self.assertEqual(summary["candidate_count"], 2)
+        self.assertEqual(summary["candidates"][0]["path_class"], "same_as_docroot")
+        self.assertTrue(summary["candidates"][0]["django_layout_ready"])
+        self.assertFalse(summary["candidates"][0]["intake_runtime_ready"])
+        self.assertFalse(summary["candidates"][0]["signal_subscription_module_present"])
+        self.assertFalse(summary["candidates"][1]["django_layout_ready"])
+        self.assertNotIn(str(self.home), json.dumps(summary))
+
+    def test_app_root_candidate_symlink_is_rejected_without_path_disclosure(self):
+        link = self.home / "linked-root"
+        link.symlink_to(self.docroot, target_is_directory=True)
+        text = "PassengerAppRoot " + str(link) + "\n"
+        summary = probe._app_root_candidate_summaries(text, self.docroot, home=self.home)
+        self.assertEqual(summary["candidate_count"], 1)
+        self.assertEqual(summary["candidates"][0]["directory_state"], "unsafe")
+        self.assertNotIn(str(self.home), json.dumps(summary))
 
     def test_repeated_identical_directives_are_coalesced_without_path_disclosure(self):
         text = (
