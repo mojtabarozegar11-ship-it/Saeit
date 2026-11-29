@@ -106,6 +106,19 @@ def _provider_pair() -> tuple[RpcProvider, RpcProvider]:
     return first, second
 
 
+def _require_wallet_ownership_proof() -> None:
+    """Fail closed until invoice-bound cryptographic wallet proof is available.
+
+    A public TRON address or a matching on-chain sender is not proof that the
+    customer controls that wallet. This guard must be replaced only together
+    with durable one-time challenge storage, signature verification bound to
+    the invoice/terms/amount/domain, and atomic nonce consumption.
+    """
+    raise Starter30PaymentRejected(
+        "wallet ownership proof is not available; automatic settlement is disabled"
+    )
+
+
 def _token(prefix: str) -> str:
     alphabet = string.ascii_uppercase + string.digits
     return prefix + "".join(secrets.choice(alphabet) for _ in range(20))
@@ -366,9 +379,7 @@ def _settle_verified_invoice(*, invoice_ref: str, transfer_a):
         # verifier is implemented and its durable one-time nonce is consumed
         # atomically. This intentionally blocks all new automatic settlements;
         # historical already-paid idempotent reads above remain available.
-        raise Starter30PaymentRejected(
-            "wallet ownership proof is not available; automatic settlement is disabled"
-        )
+        _require_wallet_ownership_proof()
         if payment.status not in (
             PropSimulationPayment.Status.AWAITING,
             PropSimulationPayment.Status.EXPIRED,
