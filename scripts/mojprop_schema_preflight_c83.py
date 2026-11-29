@@ -17,15 +17,9 @@ MIGRATIONS = (
     "0045_mojprop_delivery_evidence",
     "0046_signal_free_subscription",
     "0047_mpw_guest_email_recovery",
+    "0048_alter_commercefunnelevent_event_name",
+    "0049_alter_mojproprequest_route",
 )
-# A post-0047 choice-only migration exists in the reviewed repository.
-# C83's manual installer still targets 0047: this exception is ONLY for its
-# source-tree selftest when both paths refer to the same tree. Existing cPanel
-# live trees with 0048 must still refuse an implicit migration downgrade.
-REVIEWED_SELFTEST_ONLY_LATER = {
-    "0048_alter_commercefunnelevent_event_name":
-        "b78d4233482f03e080cbe0bd30a92abec4a272bd",
-}
 MODELS = ("MojPropRequest", "MojPropOffer", "MojPropDeliveryEvidence")
 ADMINS = ("MojPropRequestAdmin", "MojPropOfferAdmin", "MojPropDeliveryEvidenceAdmin")
 LEGACY_BASELINES = {
@@ -278,13 +272,6 @@ def check_schema_closure(live_root, staged_root):
         head = path.stem.split("_", 1)[0]
         if not (head.isdigit() and int(head) >= 41 and path.stem not in known):
             continue
-        if live_root == staged_root and path.stem in REVIEWED_SELFTEST_ONLY_LATER:
-            data = path.read_bytes()
-            git_blob = hashlib.sha1(
-                b"blob " + str(len(data)).encode("ascii") + b"\x00" + data
-            ).hexdigest()
-            if len(data) <= 4096 and git_blob == REVIEWED_SELFTEST_ONLY_LATER[path.stem]:
-                continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         migration = next(
             (node for node in tree.body
