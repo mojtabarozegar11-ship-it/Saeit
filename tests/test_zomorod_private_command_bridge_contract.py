@@ -518,4 +518,10 @@ def test_mojprop_readonly_audit_is_allowlisted_static_and_redacted():
     assert "DJANGO_SETTINGS_MODULE" not in parsed
     assert "manage.py migrate" not in parsed
     assert "collectstatic" not in parsed
+    assert "root=None" in parsed
+    assert "current.is_symlink()" in parsed
+    assert String.raw`PassengerAppRoot\s+` in parsed
+    assert String.raw`(\d+)\s+(\d+)\s+(\S+)` in parsed
+    assert "dist-info" in parsed
+    assert "[str(executable), \"-c\"" not in parsed
 
