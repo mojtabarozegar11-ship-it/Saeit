@@ -66,7 +66,7 @@ jobs:
           test ! -L scripts/mpw_signal_runtime_preflight_20261126.py
           test ! -L scripts/mpw_signal_product_runtime_preflight_20261126.py
           test ! -L scripts/mojprop_passenger_context_readonly_c144.py
-          test "$(git hash-object -- scripts/mojprop_passenger_context_readonly_c144.py)" = "fea2abf761897a76269307537345a843976c0216"
+          test "$(git hash-object -- scripts/mojprop_passenger_context_readonly_c144.py)" = "8b0d8c8949f693f06c5f92735694f6d5d32ae7e7"
           test ! -L tests/test_mojprop_passenger_context_readonly_c144.py
           test "$(git hash-object -- tests/test_mojprop_passenger_context_readonly_c144.py)" = "43ab755d3c9a402a858153dbae76b0e85574677d"
           test ! -L scripts/mojprop_addon_domain_passenger_readonly_c140.py
@@ -170,7 +170,7 @@ jobs:
             < scripts/mojprop_passenger_context_readonly_c144.py \
             | python3 -c 'import json,sys; p="MOJPROP_C144_PASSENGER_CONTEXT_READONLY="; rows=[x for x in sys.stdin.read(9000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C144_DIAGNOSTIC"; d=json.loads(rows[0][len(p):]);
           if "error_class" in d:
-              print("MOJPROP_C144_DIAGNOSTIC_ERROR_CLASS="+str(d["error_class"])); raise SystemExit(2)
+              print("MOJPROP_C144_DIAGNOSTIC_ERROR_CLASS="+str(d["error_class"])+"_"+str(d.get("error_code","unknown"))); raise SystemExit(2)
           assert d["schema"]=="mojprop.passenger_context.readonly.c144.v1" and d["read_only"] is True; assert all(d[k] is False for k in ("customer_data_accessed","database_accessed","files_modified","passenger_restarted","email_sent","payment_created","release_permitted")); assert type(d["passenger_app_root"]["count"]) is int and 0<=d["passenger_app_root"]["count"]<=8; assert type(d["passenger_app_root"]["unique_context_count"]) is int; assert type(d["passenger_python"]["count"]) is int and 0<=d["passenger_python"]["count"]<=8; assert type(d["passenger_python"]["unique_value_count"]) is int; assert d["block_structure_valid"] is True; assert all(x["kind"] in ("passengerapproot","passengerpython","passengerstartupfile") for x in d["directives"]); assert not any(k in d for k in ("docroot","absolute_path","file_path","token","secret")); print(rows[0])'
           echo 'MOJPROP_C144_PASSENGER_CONTEXT_READONLY=COMPLETE_NO_CHANGE' >> "$GITHUB_STEP_SUMMARY"
       - name: Verify separate owner-local store and email archives without extraction or transfer
