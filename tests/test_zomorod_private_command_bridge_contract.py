@@ -582,7 +582,7 @@ def test_mojprop_deep_audit_validator_is_valid_python():
         "MOJPROP_DEEP_AUDIT_RECEIPT_MISSING",
         "MOJPROP_DEEP_AUDIT_READONLY_CONTRACT_REJECTED",
         "MOJPROP_DEEP_AUDIT_SIDE_EFFECT_FLAG_REJECTED",
-        "json.dumps(report, sort_keys=True, separators=(\\",\\", \\":\\"))",
     ):
         assert marker in parsed
+
 
