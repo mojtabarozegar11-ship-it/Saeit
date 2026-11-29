@@ -53,6 +53,7 @@ jobs:
             "mojprop_top_catalog|https://mojprop.top/moj-prop/catalog/"
             "mojprop_top_signals|https://mojprop.top/moj-prop/signals/"
             "mojprop_top_rules|https://mojprop.top/moj-prop/rules/"
+            "mojprop_top_signal_free_signup_api|https://mojprop.top/moj-signal-free-subscribe/"
             "signal_desk|https://mojplaywin.com/moj-prop/signals/"
             "signal_free_signup_api|https://mojplaywin.com/moj-signal-free-subscribe/"
             "saman_brand_signals|https://mojplaywin.com/saman/market-signals/"
@@ -171,6 +172,26 @@ jobs:
           PY
             fi
           done
+          python3 - "$check_dir/mojprop_top_signal_free_signup_api.body" <<'PY'
+          import json,sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as f:
+                  data=json.load(f)
+              valid=(type(data) is dict and data.get("ok") is True
+                     and data.get("agent") == "mojtaba.bot.ai"
+                     and data.get("product") == "free-historical-research-updates"
+                     and data.get("paid_entitlement") is False
+                     and type(data.get("enabled")) is bool
+                     and type(data.get("csrf_token")) is str
+                     and bool(data.get("csrf_token")))
+          except (OSError, UnicodeError, ValueError, TypeError):
+              data={}
+              valid=False
+          print("PUBLIC_MOJPROP_TOP_SIGNAL_FREE_API_CONTRACT=" + ("valid" if valid else "invalid"))
+          print("PUBLIC_MOJPROP_TOP_SIGNAL_FREE_FLAG=" +
+                ("enabled-config-only" if valid and data.get("enabled") is True
+                 else "disabled" if valid else "unknown"))
+          PY
           # Sensitive GET content (including CSRF) remains only in ephemeral runner
           # files. Print Boolean shape diagnostics, never response bodies.
           python3 -B scripts/mojprop_public_nojs_get_contract_c123.py \
