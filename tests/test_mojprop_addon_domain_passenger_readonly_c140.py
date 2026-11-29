@@ -48,6 +48,10 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
             }
         }
 
+    @staticmethod
+    def _api2(rows):
+        return {"cpanelresult": {"data": rows, "event": {"result": 1}}}
+
     def _inspect(self, **kwargs):
         owner = SimpleNamespace(pw_name="zomorod2")
         with patch.object(probe.pwd, "getpwuid", return_value=owner):
@@ -186,12 +190,12 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         self.assertNotIn(str(self.home), json.dumps(summary))
 
     def test_unknown_domain_is_not_replaced_with_a_guessed_root(self):
-        payload = {"result": {"status": 1, "data": [
+        payload = self._api2([
             {"domain": "another.example", "docroot": str(self.docroot)}
-        ]}}
+        ])
         with patch.object(probe.pwd, "getpwuid", return_value=SimpleNamespace(pw_name="zomorod2")):
             report = probe.inspect(
-                uapi_payload=payload, home=self.home,
+                api2_payload=payload, home=self.home,
                 workers={"candidate_count": 0, "cwd_docroot_count": 0,
                          "cwd_app_root_count": 0},
                 passenger_status_text="",
@@ -202,19 +206,19 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         self.assertFalse(report["release_permitted"])
 
     def test_duplicate_domain_records_are_ambiguous(self):
-        payload = {"result": {"status": 1, "data": [
+        payload = self._api2([
             {"domain": "mojprop.top", "docroot": str(self.docroot)},
             {"domain": "MOJPROP.TOP", "docroot": str(self.docroot)},
-        ]}}
+        ])
         self.assertEqual(probe._target_docroot(payload), ("ambiguous", None))
 
     def test_outside_home_docroot_is_rejected(self):
-        payload = {"result": {"status": 1, "data": [
+        payload = self._api2([
             {"domain": "mojprop.top", "docroot": "/tmp/foreign"}
-        ]}}
+        ])
         with patch.object(probe.pwd, "getpwuid", return_value=SimpleNamespace(pw_name="zomorod2")):
             report = probe.inspect(
-                uapi_payload=payload, home=self.home,
+                api2_payload=payload, home=self.home,
                 workers={"candidate_count": 0, "cwd_docroot_count": 0,
                          "cwd_app_root_count": 0},
                 passenger_status_text="",
@@ -228,12 +232,12 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         real.mkdir()
         link = self.home / "link"
         link.symlink_to(real, target_is_directory=True)
-        payload = {"result": {"status": 1, "data": [
+        payload = self._api2([
             {"domain": "mojprop.top", "docroot": str(link)}
-        ]}}
+        ])
         with patch.object(probe.pwd, "getpwuid", return_value=SimpleNamespace(pw_name="zomorod2")):
             report = probe.inspect(
-                uapi_payload=payload, home=self.home,
+                api2_payload=payload, home=self.home,
                 workers={"candidate_count": 0, "cwd_docroot_count": 0,
                          "cwd_app_root_count": 0},
                 passenger_status_text="",
@@ -254,7 +258,7 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
 
     def test_wrong_owner_fails_closed(self):
         with patch.object(probe.pwd, "getpwuid", return_value=SimpleNamespace(pw_name="other")):
-            report = probe.inspect(uapi_payload=self.payload, home=self.home)
+            report = probe.inspect(api2_payload=self.payload, home=self.home)
         self.assertFalse(report["cPanel_owner_verified"])
         self.assertEqual(report["domain_mapping"], "wrong_owner")
         self.assertFalse(report["release_permitted"])
