@@ -106,6 +106,19 @@ def _provider_pair() -> tuple[RpcProvider, RpcProvider]:
     return first, second
 
 
+def _require_wallet_ownership_proof() -> None:
+    """Fail closed until invoice-bound cryptographic wallet proof is available.
+
+    A public TRON address or a matching on-chain sender is not proof that the
+    customer controls that wallet. This guard must be replaced only together
+    with durable one-time challenge storage, signature verification bound to
+    the invoice/terms/amount/domain, and atomic nonce consumption.
+    """
+    raise Starter30PaymentRejected(
+        "wallet ownership proof is not available; automatic settlement is disabled"
+    )
+
+
 def _token(prefix: str) -> str:
     alphabet = string.ascii_uppercase + string.digits
     return prefix + "".join(secrets.choice(alphabet) for _ in range(20))
@@ -181,6 +194,9 @@ def issue_invoice(
     if terms_accepted is not True:
         raise Starter30PaymentRejected("simulation disclosure must be accepted")
     verify_pre_invoice_configuration()
+    # Do not issue a new invoice (and thereby invite a customer transfer)
+    # until invoice-bound wallet ownership proof is implemented.
+    _require_wallet_ownership_proof()
     # Guest checkout does not require a wallet connection or predeclared
     # sender. The finalized on-chain sender is recorded during settlement;
     # the receive address and exact amount remain mandatory.
@@ -390,6 +406,14 @@ def _settle_verified_invoice(*, invoice_ref: str, transfer_a):
             expected_sender = hex_to_tron_address(payment.payer_hex41)
             if transfer_a.sender != expected_sender:
                 raise Starter30PaymentRejected("sender does not match the wallet bound to this invoice")
+        # P0 containment: a public payer address is not proof that the buyer
+        # controls that wallet. The current checkout has no cryptographic,
+        # invoice-bound wallet challenge/signature verifier. Do not mark an
+        # invoice paid, activate an identity, or create an account until that
+        # verifier is implemented and its durable one-time nonce is consumed
+        # atomically. This intentionally blocks new automatic settlements;
+        # historical already-paid idempotent reads above remain available.
+        _require_wallet_ownership_proof()
         if PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).filter(txid=transfer_a.tx_hash).exists():
             raise Starter30PaymentRejected("transaction is already assigned")
         owner = payment.invoice_owner
