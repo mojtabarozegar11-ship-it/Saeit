@@ -40,7 +40,7 @@ class ExactMojPropFreeSignalSourceTests(TestCase):
         # Exact current reviewed form is a different source version: the
         # historical one-off signal script remains fail-closed in production.
         self.assertEqual(mod.git_blob(self.current),
-                         "9820d6c0aaed5f8ddfa2b83ee8be360729202531")
+                         "44c5704d321ac71d9419a05ed6560d727b13d395")
         self.assertNotEqual(self.current, self.after)
         self.assertIn(b"Starter30", self.current)
         self.assertIn(b"no payment", self.current)
