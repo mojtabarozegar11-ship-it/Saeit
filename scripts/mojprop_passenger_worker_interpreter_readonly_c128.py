@@ -221,24 +221,36 @@ def _virtualenv_candidates(euid: int) -> list:
     return [unique[key] for key in sorted(unique)][:18]
 
 
-def _process_argv_signals(raw: bytes) -> dict:
-    """Return booleans only; never expose process arguments or environment values."""
+def _process_argv_signals(raw: bytes, passenger_python_directives=()) -> dict:
+    """Return booleans and an already allowlisted configured interpreter path only."""
     args = [item for item in raw[:8192].split(b"\x00") if item]
     root = str(APP_ROOT).encode("utf-8")
+    first_arg = args[0].decode("utf-8", "replace") if args else ""
+    matched_python = next(
+        (path for path in passenger_python_directives if first_arg == path),
+        None,
+    )
     return {
         "argv_mentions_app_root": any(root in item for item in args),
         "argv_mentions_passenger_wsgi": any(
             item.rsplit(b"/", 1)[-1] == b"passenger_wsgi.py" for item in args
         ),
+        "argv0_matches_passenger_python": matched_python is not None,
+        "argv0_passenger_python_path": matched_python,
     }
 
 
-def _proc_worker_signals(euid: int) -> dict:
+def _proc_worker_signals(euid: int, passenger_python_directives=()) -> dict:
     out = {
         "proc_scan_completed": False,
         "diagnostic_process_excluded": True,
         "owned_processes_scanned": 0,
         "owned_python_processes_scanned": 0,
+        "owned_processes_with_app_root_cwd": 0,
+        "owned_processes_with_wsgi_argv": 0,
+        "owned_processes_with_passenger_app_root_env": 0,
+        "owned_processes_with_env_and_app_root_cwd": 0,
+        "owned_processes_with_full_passenger_identity": 0,
         "python_processes_with_app_root_cwd": 0,
         "python_processes_with_app_root_argv": 0,
         "python_processes_with_wsgi_argv": 0,
@@ -247,6 +259,7 @@ def _proc_worker_signals(euid: int) -> dict:
         "python_processes_with_passenger_root_env_and_app_root_cwd": 0,
         "candidate_worker_executable_paths": [],
         "worker_executable_paths": [],
+        "worker_configured_interpreter_paths": [],
     }
     proc = Path("/proc")
     try:
@@ -257,10 +270,9 @@ def _proc_worker_signals(euid: int) -> dict:
                     pids.append(entry.name)
                 if len(pids) >= MAX_PROC_ENTRIES:
                     break
-        paths, candidates = set(), set()
+        paths, candidates, configured_paths = set(), set(), set()
         diagnostic_pid = str(os.getpid())
         for pid in pids:
-            # The probe itself is Python and must never be mistaken for Passenger.
             if pid == diagnostic_pid:
                 continue
             base = proc / pid
@@ -278,22 +290,32 @@ def _proc_worker_signals(euid: int) -> dict:
                     encoding="ascii", errors="ignore"
                 ).strip()[:64].lower()
                 argv_raw = (base / "cmdline").read_bytes()[:8192]
-                argv = _process_argv_signals(argv_raw)
+                argv = _process_argv_signals(argv_raw, passenger_python_directives)
                 first_arg = argv_raw.split(b"\x00", 1)[0].rsplit(b"/", 1)[-1].lower()
                 is_python = bool(
                     re.search(r"(?:^|/)python(?:\d+(?:\.\d+)*)?$", exe)
                     or re.fullmatch(r"python(?:\d+(?:\.\d+)*)?", comm)
                     or re.fullmatch(rb"python(?:\d+(?:\.\d+)*)?", first_arg)
                 )
-                if not is_python:
+                # CloudLinux Python selector binaries may resolve through a
+                # shared python_wrapper name. Do not discard a process merely
+                # because /proc/PID/exe or comm does not look like "python":
+                # an exact passenger_wsgi.py argv plus owner-scoped metadata
+                # is also inspected below.
+                if not is_python and not argv["argv_mentions_passenger_wsgi"]:
                     continue
-                out["owned_python_processes_scanned"] += 1
+                if is_python:
+                    out["owned_python_processes_scanned"] += 1
                 if cwd == str(APP_ROOT):
-                    out["python_processes_with_app_root_cwd"] += 1
-                if argv["argv_mentions_app_root"]:
+                    out["owned_processes_with_app_root_cwd"] += 1
+                    if is_python:
+                        out["python_processes_with_app_root_cwd"] += 1
+                if argv["argv_mentions_app_root"] and is_python:
                     out["python_processes_with_app_root_argv"] += 1
                 if argv["argv_mentions_passenger_wsgi"]:
-                    out["python_processes_with_wsgi_argv"] += 1
+                    out["owned_processes_with_wsgi_argv"] += 1
+                    if is_python:
+                        out["python_processes_with_wsgi_argv"] += 1
                 env_match = False
                 try:
                     raw = (base / "environ").read_bytes()[:MAX_ENV_BYTES]
@@ -305,27 +327,38 @@ def _proc_worker_signals(euid: int) -> dict:
                 except OSError:
                     pass
                 if env_match:
+                    out["owned_processes_with_passenger_app_root_env"] += 1
                     out["passenger_app_root_env_matches"] += 1
-                    out["python_processes_with_passenger_app_root_env"] += 1
+                    if is_python:
+                        out["python_processes_with_passenger_app_root_env"] += 1
                     if cwd == str(APP_ROOT):
-                        out["python_processes_with_passenger_root_env_and_app_root_cwd"] += 1
+                        out["owned_processes_with_env_and_app_root_cwd"] += 1
+                        if is_python:
+                            out["python_processes_with_passenger_root_env_and_app_root_cwd"] += 1
                 if ((env_match or argv["argv_mentions_app_root"]
                      or argv["argv_mentions_passenger_wsgi"])
                         and re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", exe)):
                     candidates.add(exe[:512])
-                # PASSENGER_APP_ROOT and cwd are inherited by child processes;
-                # neither proves that this process is the Passenger application worker.
-                # Require the exact WSGI entrypoint in argv as an additional,
-                # fail-closed Passenger-specific identity signal.
+                # Require all four signals: owner-scoped process, Passenger's
+                # exact app-root environment, exact app-root cwd, the WSGI
+                # entrypoint in argv, and argv[0] equal to one exact configured
+                # PassengerPython path. The matched path is a directive already
+                # extracted from this app's own .htaccess; no arbitrary argv or
+                # environment value is emitted.
                 if (env_match and cwd == str(APP_ROOT)
                         and argv["argv_mentions_passenger_wsgi"]
+                        and argv["argv0_matches_passenger_python"]
+                        and argv["argv0_passenger_python_path"] in passenger_python_directives
                         and re.fullmatch(r"/[A-Za-z0-9_./+-]{1,511}", exe)):
+                    out["owned_processes_with_full_passenger_identity"] += 1
                     paths.add(exe[:512])
+                    configured_paths.add(argv["argv0_passenger_python_path"])
             except (OSError, ValueError, UnicodeError):
                 continue
         out["proc_scan_completed"] = True
         out["candidate_worker_executable_paths"] = sorted(candidates)[:8]
         out["worker_executable_paths"] = sorted(paths)[:6]
+        out["worker_configured_interpreter_paths"] = sorted(configured_paths)[:6]
     except OSError:
         pass
     return out
@@ -400,7 +433,7 @@ def report() -> dict:
         out["cpanel_virtualenv_roots_present"] = present_roots
         out["cpanel_virtualenv_root_present"] = bool(present_roots)
         out["cpanel_virtualenv_candidates"] = _virtualenv_candidates(os.geteuid())
-        out.update(_proc_worker_signals(os.geteuid()))
+        out.update(_proc_worker_signals(os.geteuid(), out["passenger_python_directives"]))
 
         possible_paths = set(out["interpreter_literals"])
         possible_paths.update(out["passenger_python_directives"])
@@ -416,8 +449,11 @@ def report() -> dict:
             except OSError:
                 continue
         live_paths = set(out["worker_executable_paths"])
+        configured_live_paths = set(out["worker_configured_interpreter_paths"])
         out["live_worker_interpreter_proven"] = bool(
-            out["python_processes_with_passenger_app_root_env"] > 0
+            out["owned_processes_with_full_passenger_identity"] > 0
+            and configured_live_paths
+            and configured_live_paths.issubset(set(out["passenger_python_directives"]))
             and live_paths and live_paths.issubset(resolved_paths)
         )
     except (OSError, KeyError, ValueError):
