@@ -134,34 +134,149 @@ def _safe_file(path, max_bytes=MAX_SOURCE_BYTES, root=None):
         return "unavailable", None
 
 
+def _directive_values(values):
+    normalized = []
+    for value in values:
+        item = value.strip().strip('"').strip("'").rstrip("/")
+        if item and item not in normalized:
+            normalized.append(item)
+    return normalized
+
+
 def _passenger_directives(htaccess):
+    empty = {
+        "app_root_state": "unavailable",
+        "app_root_directive_count": 0,
+        "app_root_unique_value_count": 0,
+        "app_root_all_same": False,
+        "python_directive_count": 0,
+        "python_unique_value_count": 0,
+        "python_all_same": False,
+        "python_311": False,
+        "python_expected_venv": False,
+        "startup_file_count": 0,
+        "startup_file_unique_value_count": 0,
+        "startup_file_all_same": False,
+        "startup_file_is_wsgi": False,
+        "rewrite_rule_count": 0,
+    }
     if not isinstance(htaccess, str) or len(htaccess) > MAX_SOURCE_BYTES:
-        return {"app_root_state": "unavailable",
-                "python_directive_count": 0,
-                "python_311": False,
-                "python_expected_venv": False,
-                "startup_file_count": 0,
-                "startup_file_is_wsgi": False,
-                "rewrite_rule_count": 0}, None
-    roots = re.findall(r"(?im)^\s*PassengerAppRoot\s+([^\r\n#]+)", htaccess)
-    pythons = re.findall(r"(?im)^\s*PassengerPython\s+([^\r\n#]+)", htaccess)
-    startup = re.findall(r"(?im)^\s*PassengerStartupFile\s+([^\r\n#]+)", htaccess)
-    root = roots[0].strip().strip('"') if len(roots) == 1 else None
+        return empty, None
+    roots_raw = re.findall(r"(?im)^\\s*PassengerAppRoot\\s+([^\\r\\n#]+)", htaccess)
+    pythons_raw = re.findall(r"(?im)^\\s*PassengerPython\\s+([^\\r\\n#]+)", htaccess)
+    startup_raw = re.findall(r"(?im)^\\s*PassengerStartupFile\\s+([^\\r\\n#]+)", htaccess)
+    roots = _directive_values(roots_raw)
+    pythons = _directive_values(pythons_raw)
+    startup = _directive_values(startup_raw)
+    root = roots[0] if len(roots) == 1 else None
     return {
         "app_root_state": "one_declared" if len(roots) == 1 else
-                          "missing" if not roots else "ambiguous",
-        "python_directive_count": min(8, len(pythons)),
-        "python_311": any("/3.11/" in value for value in pythons),
-        "python_expected_venv": any(
+                          "missing" if not roots_raw else "ambiguous",
+        "app_root_directive_count": min(8, len(roots_raw)),
+        "app_root_unique_value_count": min(8, len(roots)),
+        "app_root_all_same": bool(roots_raw) and len(roots) == 1,
+        "python_directive_count": min(8, len(pythons_raw)),
+        "python_unique_value_count": min(8, len(pythons)),
+        "python_all_same": bool(pythons_raw) and len(pythons) == 1,
+        "python_311": bool(pythons) and all("/3.11/" in value for value in pythons),
+        "python_expected_venv": bool(pythons) and all(
             "/virtualenv/Saeit-staging/3.11/" in value for value in pythons
         ),
-        "startup_file_count": min(8, len(startup)),
-        "startup_file_is_wsgi": len(startup) == 1 and
-                                Path(startup[0].strip()).name == "passenger_wsgi.py",
+        "startup_file_count": min(8, len(startup_raw)),
+        "startup_file_unique_value_count": min(8, len(startup)),
+        "startup_file_all_same": bool(startup_raw) and len(startup) == 1,
+        "startup_file_is_wsgi": bool(startup_raw) and len(startup) == 1
+                                 and Path(startup[0]).name == "passenger_wsgi.py",
         "rewrite_rule_count": min(32, len(re.findall(
-            r"(?im)^\s*RewriteRule\b", htaccess
+            r"(?im)^\\s*RewriteRule\\b", htaccess
         ))),
     }, root
+
+
+def _uapi_passenger_apps_payload():
+    executable = shutil.which("uapi") or (
+        "/usr/local/cpanel/bin/uapi"
+        if Path("/usr/local/cpanel/bin/uapi").is_file()
+        else None
+    )
+    if not executable:
+        return None
+    try:
+        result = subprocess.run(
+            [executable, "--output=json", "PassengerApps", "list_applications"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=20, check=False,
+            env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+                 "LANG": "C", "LC_ALL": "C"},
+        )
+        if result.returncode != 0 or len(result.stdout) > MAX_UAPI_BYTES:
+            return None
+        value = json.loads(result.stdout)
+        return value if isinstance(value, dict) else None
+    except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
+        return None
+
+
+def _passenger_apps_summary(payload, docroot, declared_root):
+    summary = {
+        "available": isinstance(payload, dict),
+        "readable": False,
+        "mojprop_domain_record_count": 0,
+        "app_root_value_count": 0,
+        "app_root_matches_docroot": False,
+        "app_root_matches_declared": False,
+    }
+    if not isinstance(payload, dict):
+        return summary
+    result = payload.get("result")
+    if not isinstance(result, dict) or result.get("status") not in (1, True):
+        return summary
+    data = result.get("data")
+    if not isinstance(data, (list, dict)):
+        return summary
+    summary["readable"] = True
+    records = []
+
+    def walk(item, depth=0):
+        if depth > 8 or len(records) >= 256:
+            return
+        if isinstance(item, dict):
+            domain_values = [
+                value for key, value in item.items()
+                if isinstance(key, str) and key.lower() in
+                ("domain", "domain_name", "hostname", "website")
+            ]
+            if any(type(value) is str and value.strip().lower().rstrip(".") == DOMAIN
+                   for value in domain_values):
+                roots = [
+                    value for key, value in item.items()
+                    if isinstance(key, str) and key.lower() in
+                    ("app_root", "app_path", "application_root", "path", "directory")
+                    and type(value) is str
+                ]
+                records.append(roots)
+            for value in item.values():
+                if isinstance(value, (dict, list)):
+                    walk(value, depth + 1)
+        elif isinstance(item, list):
+            for value in item[:256]:
+                walk(value, depth + 1)
+
+    walk(data)
+    summary["mojprop_domain_record_count"] = min(8, len(records))
+    root_values = _directive_values([
+        value for record in records for value in record
+        if value.startswith("/")
+    ])
+    summary["app_root_value_count"] = min(8, len(root_values))
+    if root_values:
+        summary["app_root_matches_docroot"] = any(
+            Path(value) == docroot for value in root_values
+        )
+        summary["app_root_matches_declared"] = bool(declared_root) and any(
+            Path(value) == declared_root for value in root_values
+        )
+    return summary
 
 
 def _wsgi_summary(data):
@@ -272,7 +387,8 @@ def _passenger_status_summary(docroot, app_root):
                 "app_root_matches_docroot": False, "app_root_matches_declared": False}
 
 
-def inspect(*, uapi_payload=None, home=HOME, workers=None, passenger_status_text=None):
+def inspect(*, uapi_payload=None, uapi_passenger_apps_payload=None, home=HOME,
+            workers=None, passenger_status_text=None):
     if pwd.getpwuid(os.geteuid()).pw_name != "zomorod2":
         return {
             "schema": "mojprop.addon_domain_passenger.readonly.c140.v1",
@@ -310,10 +426,17 @@ def inspect(*, uapi_payload=None, home=HOME, workers=None, passenger_status_text
             "config_wsgi": "not_checked",
         },
         "passenger": {
-            "app_root_state": "not_checked", "python_directive_count": 0,
-            "python_311": False, "python_expected_venv": False,
-            "startup_file_count": 0, "startup_file_is_wsgi": False,
-            "rewrite_rule_count": 0, "app_root_class": "unknown",
+            "app_root_state": "not_checked", "app_root_directive_count": 0,
+            "app_root_unique_value_count": 0, "app_root_all_same": False,
+            "python_directive_count": 0, "python_unique_value_count": 0,
+            "python_all_same": False, "python_311": False,
+            "python_expected_venv": False, "startup_file_count": 0,
+            "startup_file_unique_value_count": 0, "startup_file_all_same": False,
+            "startup_file_is_wsgi": False, "rewrite_rule_count": 0,
+            "uapi_apps_available": False, "uapi_apps_readable": False,
+            "uapi_mojprop_domain_record_count": 0, "uapi_app_root_value_count": 0,
+            "uapi_app_root_matches_docroot": False,
+            "uapi_app_root_matches_declared": False, "app_root_class": "unknown",
             "wsgi_state": "not_checked", "wsgi_sha256": None,
             "wsgi_ast_parsed": False, "application_binding": False,
             "django_wsgi_entrypoint": False, "staging_literal": False,
@@ -393,6 +516,12 @@ def inspect(*, uapi_payload=None, home=HOME, workers=None, passenger_status_text
         app_root_wsgi, _ = _safe_file(declared_root / "passenger_wsgi.py", root=declared_root)
         app_root_manage = _safe_file(declared_root / "manage.py", root=declared_root)[0] == "present"
 
+    passenger_apps = _passenger_apps_summary(
+        _uapi_passenger_apps_payload() if uapi_passenger_apps_payload is None
+        else uapi_passenger_apps_payload,
+        docroot,
+        declared_root,
+    )
     status = _passenger_status_summary(docroot, declared_root)
     if passenger_status_text is not None:
         roots = [Path(value.strip()) for value in re.findall(
@@ -409,6 +538,12 @@ def inspect(*, uapi_payload=None, home=HOME, workers=None, passenger_status_text
         **directives,
         "app_root_state": declared_state,
         "app_root_class": app_root_class,
+        "uapi_apps_available": passenger_apps["available"],
+        "uapi_apps_readable": passenger_apps["readable"],
+        "uapi_mojprop_domain_record_count": passenger_apps["mojprop_domain_record_count"],
+        "uapi_app_root_value_count": passenger_apps["app_root_value_count"],
+        "uapi_app_root_matches_docroot": passenger_apps["app_root_matches_docroot"],
+        "uapi_app_root_matches_declared": passenger_apps["app_root_matches_declared"],
         "app_root_has_wsgi": app_root_wsgi == "present",
         "app_root_has_manage_py": app_root_manage,
         "wsgi_state": wsgi_state,
