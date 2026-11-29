@@ -16,7 +16,7 @@ urlpatterns = [
 """
     def test_route_map_detects_view_change(self):
         a,_=probe._route_map(self.source)
-        b,_=probe._route_map(self.source.replace(b"mojprop_intake",b"other_intake"))
+        b,_=probe._route_map(self.source.replace(b"path('moj-prop-intake/', mojprop_intake,",b"path('moj-prop-intake/', other_intake,"))
         self.assertNotEqual(a["mojprop_intake"][0]["view"],b["mojprop_intake"][0]["view"])
     def test_route_map_does_not_emit_source(self):
         a,_=probe._route_map(self.source)
