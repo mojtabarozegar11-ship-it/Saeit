@@ -84,6 +84,29 @@ class MojPropOfferDraftTests(TestCase):
         self.assertNotIn("Indicative starting amount: USD 39", draft)
         self.assertIn("Payment: DISABLED", draft)
 
+    def test_lowercase_educational_weekly_brief_identifier_withholds_private_brief_price(self):
+        self.lead.route = "brief"
+        self.lead.notes = (
+            "I am interested in educational-weekly-brief; please confirm the "
+            "one-time workbook scope, source dates and delivery terms."
+        )
+        draft = build_offer_draft(self.lead)
+        self.assertIn("Price WITHHELD: ambiguous Educational Weekly Brief identifier", draft)
+        self.assertNotIn("Indicative starting amount: USD 39", draft)
+        self.assertNotIn("/moj-prop/samples/gold-market-brief/", draft)
+        self.assertIn("Payment: DISABLED", draft)
+
+    def test_lowercase_structured_weekly_brief_marker_is_still_buyer_claim_only(self):
+        self.lead.route = "brief"
+        self.lead.notes = (
+            "requested product: educational-weekly-brief (one-time workbook; not paid)\\n"
+            "Please confirm sources, coverage and delivery terms."
+        )
+        draft = build_offer_draft(self.lead)
+        self.assertIn("Educational Weekly Brief (buyer-claimed, NOT approved)", draft)
+        self.assertIn("Price WITHHELD: Educational Weekly Brief is a separate one-time", draft)
+        self.assertNotIn("Indicative starting amount: USD 39", draft)
+
     def test_generic_private_market_brief_keeps_its_own_quote_classification(self):
         self.lead.route = "brief"
         self.lead.notes = (
