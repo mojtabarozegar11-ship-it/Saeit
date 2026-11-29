@@ -166,6 +166,8 @@ class MojPropSignalPreflightWorkflowC141Tests(unittest.TestCase):
             'd.get("runtime_source_ready") is True',
             '"missing_module":missing',
             '"runtime_error_type":error_type',
+            '"missing_module":missing',
+            'all(part.isidentifier() for part in missing.split("."))',
             '"available":False',
             "candidate_count",
             "exact_active_product_count",
