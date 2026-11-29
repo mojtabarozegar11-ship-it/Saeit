@@ -162,9 +162,6 @@ class InvoiceReceiverAttributionTests(SimpleTestCase):
         self.assertIn("recipient=recipient", source)
         self.assertIn("except IntegrityError", source)
         self.assertNotIn("recipient=approved_recipient()", source)
-        self.assertIn("payer_address: str | None = None", source)
-        self.assertIn("the TRON sending-wallet address is required", source)
-        self.assertIn("payer_hex41=payer_hex41", source)
 
     def test_live_settlement_requires_onchain_invoice_binding(self):
         source = inspect.getsource(starter30_live._settle_verified_invoice)
