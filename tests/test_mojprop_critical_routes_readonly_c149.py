@@ -1,0 +1,41 @@
+"""C149 tests critical MojProp route contract matching and redaction."""
+from __future__ import annotations
+import ast,base64,json,unittest
+from scripts import mojprop_critical_routes_readonly_c149 as probe
+
+class CriticalRoutesC149Tests(unittest.TestCase):
+    def setUp(self):
+        self.source=b"""
+from django.urls import path
+from core.mojprop_views import mojprop_intake, mojprop_receipt_status
+urlpatterns = [
+ path('moj-prop-intake/', mojprop_intake, name='mojprop_intake'),
+ path('moj-prop-status/', mojprop_receipt_status, name='mojprop_receipt_status'),
+]
+"""
+    def test_route_map_and_expected_manifest(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp); (root/"config").mkdir()
+            (root/"config"/"urls.py").write_bytes(self.source)
+            with self.assertRaises(ValueError):
+                probe.build_manifest(root)
+    def test_route_map_detects_view_change(self):
+        a,_=probe._route_map(self.source)
+        b,_=probe._route_map(self.source.replace(b"mojprop_intake",b"other_intake"))
+        self.assertNotEqual(a["mojprop_intake"][0]["view"],b["mojprop_intake"][0]["view"])
+    def test_route_map_does_not_emit_source(self):
+        a,_=probe._route_map(self.source)
+        serialized=json.dumps(a)
+        self.assertNotIn("moj-prop-intake",serialized)
+        self.assertNotIn("mojprop_intake",serialized)
+    def test_manifest_requires_all_contracts(self):
+        bad={"schema":"mojprop.critical_routes.c149.v1","routes":{}}
+        with self.assertRaises(ValueError):
+            probe._load_manifest(base64.b64encode(json.dumps(bad).encode()).decode())
+    def test_route_contract_inventory_is_fixed(self):
+        self.assertEqual(len(probe.ROUTES),11)
+        self.assertEqual(len({x[0] for x in probe.ROUTES}),11)
+
+if __name__=="__main__":unittest.main()
