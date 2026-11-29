@@ -51,7 +51,7 @@ class RestoreGateOrderingTests(unittest.TestCase):
         self.assertIn('"core", migration_target, "--noinput"', source)
         self.assertNotIn('"manage.py", "migrate", "--noinput"', source)
 
-    def test_release_target_is_current_reviewed_0047(self):
+    def test_release_target_is_current_reviewed_0049(self):
         assignments = [
             node for node in ast.walk(self.deploy)
             if isinstance(node, ast.Assign)
