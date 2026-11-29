@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "templates/moj-prop-v4/starter-30-trx/index.html"
 PIN = ROOT / "scripts/mojprop_starter30_static_release.py"
 APPROVED_LIVE_SHA256 = "a81d4e25d0f6a7c2a75a46f5ea88ddf8ad3b1b5c71c4ee833a6940008975cd38"
-APPROVED_LIVE_GIT_BLOB = "c18df7eff14d8ec50fded1667f6a85b60c18d2f6"
+APPROVED_LIVE_GIT_BLOB = "0cb2a2407d7e2bec46dc02530f84a5162b0e64d8"
 
 
 class Scan(HTMLParser):
@@ -56,6 +56,9 @@ class OfficialStarter30LiveSourceTests(unittest.TestCase):
         page.feed(data)
         self.assertEqual(page.h1_count, 1)
         self.assertEqual(page.canonical, ["https://mojprop.top/moj-prop/starter-30-trx/"])
+        self.assertIn('"@id":"https://mojprop.top/#website"', data)
+        self.assertNotIn('"@id":"https://mojplaywin.com/#website"', data)
+        self.assertIn("New paid admissions and invoice issuance are currently closed.", data)
         self.assertEqual(page.ctas.count("/mojprop-starter30-checkout/"), 0)
         self.assertEqual(page.ctas.count("/moj-prop-intake/?format=html&service=blueprint&package=starter-30-trx&utm_source=moj_prop&utm_medium=onsite&utm_campaign=starter30_lead&utm_content=free_terms"), 2)
         status = [x for x in page.forms if x.get("method") == "get"
