@@ -45,6 +45,11 @@ jobs:
             "mojprop_intake_get|https://mojplaywin.com/moj-prop-intake/"
             "mojprop_intake_html|https://mojplaywin.com/moj-prop-intake/?format=html"
             "mojprop_status_html|https://mojplaywin.com/moj-prop-status/?format=html"
+            "mojprop_top_root|https://mojprop.top/"
+            "mojprop_top_starter30|https://mojprop.top/moj-prop/starter-30-trx/"
+            "mojprop_top_payment|https://mojprop.top/moj-prop/payment/"
+            "mojprop_top_contact|https://mojprop.top/moj-prop/contact/"
+            "mojprop_top_intake_html|https://mojprop.top/moj-prop-intake/?format=html"
             "signal_desk|https://mojplaywin.com/moj-prop/signals/"
             "signal_free_signup_api|https://mojplaywin.com/moj-signal-free-subscribe/"
             "saman_brand_signals|https://mojplaywin.com/saman/market-signals/"
@@ -53,6 +58,7 @@ jobs:
           )
           unhealthy=0
           mojplaywin_unhealthy=0
+          mojprop_top_unhealthy=0
           for item in "${targets[@]}"; do
             name="${item%%|*}"
             url="${item#*|}"
@@ -80,7 +86,11 @@ jobs:
             esac
             if [[ "$code" != "200" || "$curl_exit" != "0" ]]; then
               unhealthy=$((unhealthy+1))
-              [[ "$name" == "single_bot_root" ]] || mojplaywin_unhealthy=$((mojplaywin_unhealthy+1))
+              if [[ "$name" == mojprop_top_* ]]; then
+                mojprop_top_unhealthy=$((mojprop_top_unhealthy+1))
+              elif [[ "$name" != "single_bot_root" ]]; then
+                mojplaywin_unhealthy=$((mojplaywin_unhealthy+1))
+              fi
             fi
             echo "GET_ONLY_${name}_HTTP=$code"
             echo "GET_ONLY_${name}_CURL_EXIT=$curl_exit"
@@ -90,6 +100,29 @@ jobs:
             echo "GET_ONLY_${name}_TLS_SECONDS=${tls_time:-unknown}"
             echo "GET_ONLY_${name}_TTFB_SECONDS=${ttfb:-unknown}"
             printf '%s\n' "- $name : HTTP $code; curl exit $curl_exit ($class); DNS ${dns_time:-?}s; TCP ${connect_time:-?}s; TLS ${tls_time:-?}s; TTFB ${ttfb:-?}s — GET only" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$code" == "200" && "$name" == "mojprop_top_root" ]]; then
+              if grep -Fq 'starter-30-trx' "$check_dir/$name.body"; then
+                echo "PUBLIC_MOJPROP_TOP_STARTER_LINK=yes"
+              else
+                echo "PUBLIC_MOJPROP_TOP_STARTER_LINK=no"
+              fi
+            fi
+            if [[ "$code" == "200" && "$name" == "mojprop_top_starter30" ]]; then
+              if grep -Fqi 'new paid admissions and invoice issuance are currently closed' "$check_dir/$name.body" &&
+                 grep -Fq 'Do not send TRX.' "$check_dir/$name.body"; then
+                echo "PUBLIC_MOJPROP_TOP_STARTER_CLOSED_COPY=yes"
+              else
+                echo "PUBLIC_MOJPROP_TOP_STARTER_CLOSED_COPY=no"
+              fi
+            fi
+            if [[ "$code" == "200" && "$name" == "mojprop_top_payment" ]]; then
+              if grep -Fq 'Starter30 admission is closed.' "$check_dir/$name.body" &&
+                 grep -Fq 'Do not send TRX to any address or wallet.' "$check_dir/$name.body"; then
+                echo "PUBLIC_MOJPROP_TOP_PAYMENT_HOLD_COPY=yes"
+              else
+                echo "PUBLIC_MOJPROP_TOP_PAYMENT_HOLD_COPY=no"
+              fi
+            fi
             if [[ "$code" == "200" && "$name" == "mojprop_root" ]]; then
               if grep -Fq 'starter-30-trx' "$check_dir/$name.body"; then
                 echo "PUBLIC_STARTER_IN_ROOT=yes"
@@ -244,6 +277,12 @@ jobs:
             echo "PUBLIC_MOJPLAYWIN_HOST_ROUTE_GATE=DEGRADED"
           fi
           echo "PUBLIC_MOJPLAYWIN_UNHEALTHY_ROUTE_COUNT=$mojplaywin_unhealthy"
+          if [[ "$mojprop_top_unhealthy" == "0" ]]; then
+            echo "PUBLIC_MOJPROP_TOP_GATE=PASS"
+          else
+            echo "PUBLIC_MOJPROP_TOP_GATE=DEGRADED"
+          fi
+          echo "PUBLIC_MOJPROP_TOP_UNHEALTHY_ROUTE_COUNT=$mojprop_top_unhealthy"
           if [[ "$unhealthy" == "0" ]]; then
             echo "PUBLIC_BUYER_ROUTE_GATE=PASS"
           else
