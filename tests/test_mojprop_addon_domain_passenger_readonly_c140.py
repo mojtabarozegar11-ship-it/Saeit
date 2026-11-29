@@ -69,7 +69,7 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
             probe._uapi_payload()
             domain_args = run.call_args.args[0]
             self.assertIn("--user=zomorod2", domain_args)
-            self.assertEqual(domain_args[-2:], ["DomainLookup", "getdocroots"])
+            self.assertEqual(domain_args[-3:], ["DomainInfo", "domains_data", "format=list"])
             probe._uapi_passenger_apps_payload()
             passenger_args = run.call_args.args[0]
             self.assertIn("--user=zomorod2", passenger_args)
