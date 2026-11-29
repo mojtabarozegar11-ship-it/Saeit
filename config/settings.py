@@ -207,6 +207,9 @@ MPW_MOJPROP_REWARD_SETTLEMENT_RAIL_VERIFIED = env.bool(
 MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED = env.bool(
     "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED", default=False
 )
+MPW_MOJPROP_SHARED_RECEIVER_PAYER_BINDING_VERIFIED = env.bool(
+    "MPW_MOJPROP_SHARED_RECEIVER_PAYER_BINDING_VERIFIED", default=False
+)
 # A private offline-custody attested pool of public per-invoice TRON addresses.
 # Fail closed by default. Never place owner wallet seeds or private keys here.
 MPW_MOJPROP_INVOICE_ADDRESS_POOL_VERIFIED = env.bool(
