@@ -51,7 +51,7 @@ class RestoreSourceAdmissionOrdering(unittest.TestCase):
         self.assertEqual(len(mkdir), 1)
         self.assertLess(guard[0], mkdir[0])
 
-    def test_reviewed_0047_target_is_not_downgraded(self):
+    def test_reviewed_0049_target_is_not_downgraded(self):
         self.assertIn('migration_target = "0049_alter_mojproprequest_route"',
                       self.source)
         self.assertIn('"core", migration_target, "--noinput"', self.source)
