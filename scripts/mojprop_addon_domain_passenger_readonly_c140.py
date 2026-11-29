@@ -241,6 +241,75 @@ def _passenger_directives(htaccess):
     }, root
 
 
+def _app_root_candidate_summaries(htaccess, docroot, home=HOME):
+    """Classify every distinct PassengerAppRoot without disclosing filesystem paths."""
+    if not isinstance(htaccess, str) or len(htaccess) > MAX_SOURCE_BYTES:
+        return {"candidate_count": 0, "candidates": [], "truncated": False}
+    raw = re.findall(r"(?im)^\s*PassengerAppRoot\s+([^\r\n#]+)", htaccess)
+    values = _directive_values(raw)
+    candidates = []
+    checks = {
+        "manage_py": "manage.py",
+        "passenger_wsgi": "passenger_wsgi.py",
+        "config_wsgi": "config/wsgi.py",
+        "settings_py": "config/settings.py",
+        "mojprop_views": "core/mojprop_views.py",
+        "accessible_intake": "core/mojprop_accessible_intake.py",
+        "receipts": "core/mojprop_receipts.py",
+        "sales_action_queue": "core/management/commands/mojprop_sales_action_queue.py",
+        "signal_subscriptions": "mpw_commerce/signal_subscriptions.py",
+    }
+    for index, value in enumerate(values[:8], start=1):
+        row = {
+            "label": "candidate_" + str(index),
+            "directory_state": "unsafe",
+            "path_class": "unknown",
+            "files": {key: "not_checked" for key in checks},
+            "django_layout_ready": False,
+            "intake_runtime_ready": False,
+            "signal_subscription_module_present": False,
+        }
+        if not value.startswith("/"):
+            candidates.append(row)
+            continue
+        candidate = Path(value)
+        state = _safe_owned_directory(candidate, home=home)
+        row["directory_state"] = state
+        if state == "safe":
+            if candidate == docroot:
+                row["path_class"] = "same_as_docroot"
+            elif candidate == home / "Saeit-staging":
+                row["path_class"] = "staging_repository_root"
+            elif candidate == home / "Saeit":
+                row["path_class"] = "main_repository_root"
+            elif docroot in candidate.parents:
+                row["path_class"] = "child_of_docroot"
+            else:
+                row["path_class"] = "separate_home_application"
+            states = {
+                key: _safe_file(candidate / relative, root=candidate)[0]
+                for key, relative in checks.items()
+            }
+            row["files"] = states
+            row["django_layout_ready"] = all(
+                states[key] == "present"
+                for key in ("manage_py", "passenger_wsgi", "config_wsgi", "settings_py")
+            )
+            row["intake_runtime_ready"] = all(
+                states[key] == "present"
+                for key in ("mojprop_views", "accessible_intake", "receipts", "sales_action_queue")
+            )
+            row["signal_subscription_module_present"] = (
+                states["signal_subscriptions"] == "present"
+            )
+        candidates.append(row)
+    return {
+        "candidate_count": min(8, len(values)),
+        "candidates": candidates,
+        "truncated": len(values) > 8,
+    }
+
+
 def _uapi_passenger_apps_payload():
     executable = shutil.which("uapi") or (
         "/usr/local/cpanel/bin/uapi"
