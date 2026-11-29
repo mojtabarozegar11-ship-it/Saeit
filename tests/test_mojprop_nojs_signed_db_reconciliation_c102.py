@@ -36,9 +36,9 @@ class MojPropNoJsDbProofClosureTests(unittest.TestCase):
                         code.index("require_independent_db_restore(run_id, commit, staged_root)"))
 
     def test_05_migration_target_is_not_0046_or_unknown(self):
-        self.assertEqual(MIGRATIONS[-1], "0047_mpw_guest_email_recovery")
+        self.assertEqual(MIGRATIONS[-1], "0049_alter_mojproprequest_route")
         code = (ROOT / "scripts/deploy_mojplaywin_moj_prop_backend.py").read_text()
-        self.assertIn('migration_target = "0047_mpw_guest_email_recovery"', code)
+        self.assertIn('migration_target = "0049_alter_mojproprequest_route"', code)
         self.assertIn('"core", migration_target, "--noinput"', code)
         self.assertIn("schema target is stale; release denied", code)
 

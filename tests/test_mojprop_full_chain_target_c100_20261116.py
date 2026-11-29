@@ -20,6 +20,8 @@ CHAIN = [
     "0045_mojprop_delivery_evidence",
     "0046_signal_free_subscription",
     "0047_mpw_guest_email_recovery",
+    "0048_alter_commercefunnelevent_event_name",
+    "0049_alter_mojproprequest_route",
 ]
 
 
@@ -36,7 +38,7 @@ class ReviewedMigrationHeadTests(unittest.TestCase):
     def test_full_target_is_explicit_not_partial_0046(self):
         source = (Path(__file__).resolve().parents[1] /
                   "scripts/deploy_mojplaywin_moj_prop_backend.py").read_text()
-        self.assertIn('migration_target = "0047_mpw_guest_email_recovery"', source)
+        self.assertIn('migration_target = "0049_alter_mojproprequest_route"', source)
         self.assertIn('"core", migration_target, "--noinput"', source)
         self.assertNotIn('"core", "0046_signal_free_subscription", "--noinput"', source)
         self.assertIn("schema target is stale; release denied", source)

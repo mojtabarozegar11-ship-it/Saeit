@@ -86,7 +86,7 @@ class ReviewedLegacyUpgradeTests(unittest.TestCase):
     def test_expanded_sources_pass_current_main_closure(self):
         self.patch_both()
         result = check_schema_closure(self.live, SOURCE)
-        self.assertEqual(result["source_chain"][-1], "0047_mpw_guest_email_recovery")
+        self.assertEqual(result["source_chain"][-1], "0049_alter_mojproprequest_route")
 
     def test_unknown_legacy_suffix_is_denied(self):
         path = self.live / "core/models.py"

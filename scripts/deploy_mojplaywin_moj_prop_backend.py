@@ -25,7 +25,7 @@ import tempfile
 # SSH executes this file by absolute path: insert the bundle root explicitly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.mojprop_schema_preflight_c83 import (
-    LEGACY_BASELINES, check_schema_closure, has_reviewed_legacy_suffix,
+    LEGACY_BASELINES, MIGRATIONS, check_schema_closure, has_reviewed_legacy_suffix,
     migration_operations_signature,
 )
 from scripts.mojprop_db_release_evidence import verify_database_restore_evidence
@@ -70,6 +70,8 @@ FILES = (
     Path("core/migrations/0045_mojprop_delivery_evidence.py"),
     Path("core/migrations/0046_signal_free_subscription.py"),
     Path("core/migrations/0047_mpw_guest_email_recovery.py"),
+    Path("core/migrations/0048_alter_commercefunnelevent_event_name.py"),
+    Path("core/migrations/0049_alter_mojproprequest_route.py"),
     Path("scripts/fixtures/mojprop_legacy_request_source_c84.py"),
     Path("scripts/fixtures/mojprop_legacy_admin_source_c84.py"),
     Path("scripts/mojprop_schema_preflight_c83.py"),
@@ -929,19 +931,13 @@ def deploy(run_id: str, commit: str, staged_root: Path) -> None:
     closure = check_schema_closure(ROOT, staged_root)
     print("MOJ_PROP_SCHEMA_CLOSURE=PASS; MIGRATIONS=" + ",".join(closure["source_chain"]))
     print("MOJ_PROP_DB_RESTORE_EVIDENCE=INDEPENDENTLY_REQUIRED")
-    # The reviewed commercial chain includes 0047 guest email recovery.
-    # A source-only check NEVER substitutes for an isolated MariaDB restore.
-    # Refuse an unknown later migration before backing up or writing files.
-    migration_target = "0047_mpw_guest_email_recovery"
+    # The reviewed commercial chain includes the 0048 funnel-event and
+    # 0049 request-route state migrations. A source-only check NEVER
+    # substitutes for an isolated MariaDB restore or authorizes live release.
+    # Refuse any unknown later migration before backing up or writing files.
+    migration_target = "0049_alter_mojproprequest_route"
     if (closure["source_chain"][-1] != migration_target
-            or closure["source_chain"] != [
-                "0041_mojprop_request", "0042_mojprop_offer",
-                "0043_mojprop_digital_inquiry",
-                "0044_mojprop_acceptance_evidence",
-                "0045_mojprop_delivery_evidence",
-                "0046_signal_free_subscription",
-                migration_target,
-            ]):
+            or closure["source_chain"] != list(MIGRATIONS)):
         raise RuntimeError("Moj Prop backend installer schema target is stale; release denied")
     # Release requires a separately signed MariaDB *restore rehearsal* and a
     # fingerprint of the actual connected live DB. A workflow flag is not proof.
