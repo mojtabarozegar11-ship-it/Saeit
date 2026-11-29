@@ -305,7 +305,7 @@ def report() -> dict:
                     pids.append(item.name)
                 if len(pids) >= MAX_PIDS:
                     break
-        rows = set()
+        rows = {}
         current_pid = str(os.getpid())
         for pid in pids:
             if pid == current_pid:
@@ -318,25 +318,31 @@ def report() -> dict:
                 row = _worker_row(Path("/proc") / pid)
                 if row is None:
                     continue
-                rows.add(tuple(sorted(row.items())))
+                key = tuple(sorted(row.items()))
+                rows[key] = rows.get(key, 0) + 1
             except (OSError, ValueError, UnicodeError):
                 continue
 
-        normalized = [dict(row) for row in sorted(rows)]
+        normalized = [
+            {"process_count": count, "worker": dict(row)}
+            for row, count in sorted(rows.items())
+        ]
         out["proc_scan_completed"] = True
-        out["owner_wsgi_workers"] = len(normalized)
+        out["owner_wsgi_workers"] = sum(rows.values())
         out["mojprop_app_group_workers"] = sum(
-            row["passenger_app_group"] == "mojprop-domain" for row in normalized
+            item["process_count"] for item in normalized
+            if item["worker"]["passenger_app_group"] == "mojprop-domain"
         )
         out["docroot_bound_workers"] = sum(
-            row["passenger_app_root"] == "docroot" for row in normalized
+            item["process_count"] for item in normalized
+            if item["worker"]["passenger_app_root"] == "docroot"
         )
         out["complete_mojprop_docroot_worker_matches"] = sum(
-            row["passenger_app_group"] == "mojprop-domain"
-            and row["passenger_app_root"] == "docroot"
-            and row["worker_cwd"] == "docroot"
-            and row["worker_argv_root"] in {"docroot", "docroot,owner-home"}
-            for row in normalized
+            item["process_count"] for item in normalized
+            if item["worker"]["passenger_app_group"] == "mojprop-domain"
+            and item["worker"]["passenger_app_root"] == "docroot"
+            and item["worker"]["worker_cwd"] == "docroot"
+            and item["worker"]["worker_argv_root"] in {"docroot", "docroot,owner-home"}
         )
         out["worker_rows"] = normalized[:16]
     except (OSError, KeyError, ValueError):
