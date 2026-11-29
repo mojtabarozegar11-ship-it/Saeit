@@ -117,7 +117,7 @@ class CommercialBackendClosureTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), before)
 
     def test_reviewed_0048_and_0049_are_part_of_source_chain(self):
-        # A source-tree review is not permission for the manual 0047 installer
+        # A source-tree review is not permission to bypass independent release gates
         # to reverse a newer live schema. Preserve this distinction.
         audit = check_schema_closure(SOURCE, SOURCE)
         self.assertEqual(audit["source_chain"][-2:], ["0048_alter_commercefunnelevent_event_name", "0049_alter_mojproprequest_route"])
