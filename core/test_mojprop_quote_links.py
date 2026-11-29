@@ -14,7 +14,7 @@ from core.models import MojPropOffer, MojPropRequest
 from core.mojprop_quote_views import quote_read_token
 
 
-@override_settings(ALLOWED_HOSTS=["mojplaywin.com", "zomorodmelal.ir", "testserver"])
+@override_settings(ALLOWED_HOSTS=["mojprop.top", "www.mojprop.top", "mojplaywin.com", "zomorodmelal.ir", "testserver"])
 class CustomerQuoteTokenTests(TestCase):
     def setUp(self):
         self.client = Client()
@@ -68,6 +68,11 @@ class CustomerQuoteTokenTests(TestCase):
         self.assertEqual(self.view(secure=False).status_code, 404)
         self.assertEqual(self.view(host="testserver").status_code, 404)
         self.assertEqual(self.view(host="zomorodmelal.ir").status_code, 200)
+        for host in ("mojprop.top", "www.mojprop.top"):
+            with self.subTest(host=host):
+                response = self.view(host=host)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("NOT A PAYMENT INVOICE", response.content.decode("utf-8"))
 
     @override_settings(MOJPROP_PUBLIC_QUOTES_ENABLED=True)
     def test_tampered_token_and_mismatched_version_are_refused(self):
