@@ -13,6 +13,7 @@ class MojPropSignalPreflightWorkflowC141Tests(unittest.TestCase):
     def test_runtime_preflight_is_read_only_and_never_enables_public_sales(self):
         source = RUNTIME.read_text(encoding="utf-8")
         self.assertIn("Read-only runtime preflight", source)
+        self.assertIn('"runtime_source_ready": True', source)
         self.assertIn('"public_signal_subscription_enabled": False', source)
         self.assertIn("no payment or delivery is authorized", source)
         self.assertNotIn("migrate(", source)
@@ -36,6 +37,7 @@ class MojPropSignalPreflightWorkflowC141Tests(unittest.TestCase):
             "scripts/mpw_signal_runtime_preflight_20261126.py",
             "scripts/mpw_signal_product_runtime_preflight_20261126.py",
             "MOJPROP_SIGNAL_SCHEMA_PREFLIGHT=",
+            '"runtime_source_ready":d.get("runtime_source_ready") is True',
             "MOJPROP_SIGNAL_PRODUCT_PREFLIGHT=",
             "candidate_count",
             "exact_active_product_count",
