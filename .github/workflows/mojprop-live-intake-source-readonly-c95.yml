@@ -255,12 +255,18 @@ jobs:
           except (OSError,UnicodeError,ValueError,TypeError):
               d={}
               valid=False
-          if not valid:
-              summary={"read_only":True,"available":False,"public_sale_changed":False,"probe_exit":int(sys.argv[2])}
+          ready=valid and d.get("runtime_source_ready") is True and isinstance(d.get("plans"),dict)
+          if not ready:
+              missing=d.get("missing_module") if isinstance(d.get("missing_module"),str) else None
+              error_type=d.get("runtime_error_type") if isinstance(d.get("runtime_error_type"),str) else None
+              summary={"read_only":True,"available":False,"runtime_source_ready":False,
+                  "missing_module":missing,"runtime_error_type":error_type,
+                  "public_sale_changed":False,"public_signal_subscription_enabled":False,
+                  "probe_exit":int(sys.argv[2])}
           else:
               plans=d.get("plans") if isinstance(d.get("plans"),dict) else {}
-              summary={"read_only":True,"available":True,"public_sale_changed":False,
-                  "public_signal_subscription_enabled":False,
+              summary={"read_only":True,"available":True,"runtime_source_ready":True,
+                  "public_sale_changed":False,"public_signal_subscription_enabled":False,
                   "plans":{},"all_expected_products_present":d.get("all_expected_products_present") is True,
                   "note":"No customer records queried; counts and readiness booleans only."}
               for key in ("education-weekly","education-monthly","education-quarterly"):
