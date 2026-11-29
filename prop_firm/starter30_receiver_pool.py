@@ -58,11 +58,12 @@ def select_unused_receiver(pool: tuple[str, ...], used: set[str]) -> str:
 
 
 def require_payment_binding(*, recorded_recipient: str, onchain_recipient: str) -> None:
-    """Trust only a current, unique, owner-attested invoice receiver.
+    """Check the shared receive-only merchant address, not invoice uniqueness.
 
-    Actual uniqueness is enforced by a database UNIQUE constraint on the
-    PropSimulationPayment.recipient column. Transaction dual-RPC proofs alone
-    are NOT evidence of invoice ownership.
+    Single-receiver mode deliberately reuses the same owner-approved address.
+    This check proves only that the invoice and on-chain transfer use that
+    receiving address. Sender-to-invoice attribution is enforced separately
+    by the bound payer address, invoice time window and unique transaction ID.
     """
     allowed = attested_receivers()
     if recorded_recipient not in allowed or onchain_recipient != recorded_recipient:
