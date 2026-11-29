@@ -58,6 +58,11 @@ class PublicReachabilityDiagnosticTests(unittest.TestCase):
         self.assertIn("PUBLIC_MOJPROP_TOP_UNHEALTHY_ROUTE_COUNT=", source)
         self.assertIn("PUBLIC_MOJPROP_TOP_STARTER_CLOSED_COPY=", source)
         self.assertIn("PUBLIC_MOJPROP_TOP_PAYMENT_HOLD_COPY=", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_STARTER_STALE_COPY=", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_COPY_GATE=DEGRADED", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_COPY_ISSUE_COUNT=", source)
+        self.assertIn("wallet connection is optional", source)
+        self.assertIn("secure checkout opens after the customer confirms", source)
 
     def test_http000_is_labeled_by_curl_exit_not_claimed_to_be_http_response(self):
         source = self.content
