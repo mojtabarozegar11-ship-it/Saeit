@@ -54,6 +54,46 @@ class MojPropOfferDraftTests(TestCase):
         self.assertNotIn("/moj-prop/samples/prop-blueprint/", draft)
         self.assertNotIn("payable quote", draft.split("Requested Starter30 reference: ", 1)[0])
 
+    def test_educational_weekly_brief_does_not_inherit_private_brief_usd39_quote(self):
+        self.lead.route = "brief"
+        self.lead.notes = (
+            "Requested product: EDUCATIONAL-WEEKLY-BRIEF "
+            "(one-time educational market-research workbook; indicative USD 9.90; "
+            "individual written invoice requested; NOT paid)\\n"
+            "Please confirm workbook scope, sources, date coverage and delivery terms."
+        )
+        draft = build_offer_draft(self.lead)
+        self.assertIn(
+            "Requested service: Educational Weekly Brief (buyer-claimed, NOT approved)",
+            draft,
+        )
+        self.assertIn("Price WITHHELD: Educational Weekly Brief is a separate one-time", draft)
+        self.assertIn("one-time workbook request", draft)
+        self.assertNotIn("Indicative starting amount: USD 39", draft)
+        self.assertNotIn("Deliverable sample: /moj-prop/samples/gold-market-brief/", draft)
+        self.assertIn("Payment: DISABLED", draft)
+
+    def test_ambiguous_educational_weekly_brief_reference_withholds_private_brief_price(self):
+        self.lead.route = "brief"
+        self.lead.notes = (
+            "I may want EDUCATIONAL-WEEKLY-BRIEF, or perhaps the separate "
+            "Private market brief; please clarify scope and price before quoting."
+        )
+        draft = build_offer_draft(self.lead)
+        self.assertIn("Price WITHHELD: ambiguous Educational Weekly Brief identifier", draft)
+        self.assertNotIn("Indicative starting amount: USD 39", draft)
+        self.assertIn("Payment: DISABLED", draft)
+
+    def test_generic_private_market_brief_keeps_its_own_quote_classification(self):
+        self.lead.route = "brief"
+        self.lead.notes = (
+            "Please prepare the standard Private market brief with a dated "
+            "market overview, sources, limitations and educational context."
+        )
+        draft = build_offer_draft(self.lead)
+        self.assertIn("Indicative starting amount: USD 39", draft)
+        self.assertIn("/moj-prop/samples/gold-market-brief/", draft)
+
     def test_unanchored_starter30_reference_blocks_generic_blueprint_quote(self):
         self.lead.notes = (
             "The buyer mentions MOJPROP-STARTER30 as a possible option but "
