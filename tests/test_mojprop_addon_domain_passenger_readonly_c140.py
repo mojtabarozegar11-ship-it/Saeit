@@ -164,6 +164,52 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         self.assertFalse(summary["candidates"][1]["django_layout_ready"])
         self.assertNotIn(str(self.home), json.dumps(summary))
 
+    def test_python_directive_summary_classifies_each_interpreter_without_paths(self):
+        text = (
+            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\n"
+            "PassengerPython /usr/bin/python3\n"
+            "PassengerPython /home/zomorod2/virtualenv/Saeit/3.10/bin/python\n"
+        )
+        rows = probe._python_directive_summaries(text, home=Path("/home/zomorod2"))
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["path_class"], "account_virtualenv")
+        self.assertEqual(rows[0]["project_class"], "staging_repository")
+        self.assertEqual(rows[0]["configured_venv_version"], "3.11")
+        self.assertEqual(rows[1]["path_class"], "system_interpreter")
+        self.assertEqual(rows[2]["project_class"], "main_repository")
+        self.assertEqual(rows[2]["configured_venv_version"], "3.10")
+        self.assertNotIn("/home/zomorod2", json.dumps(rows))
+        self.assertNotIn("/usr/bin", json.dumps(rows))
+
+    def test_app_root_candidate_rows_link_to_exact_directive_lines_without_paths(self):
+        other = self.home / "alternate"
+        other.mkdir()
+        text = (
+            "PassengerAppRoot " + str(self.docroot) + "\n"
+            "PassengerAppRoot " + str(other) + "\n"
+            "PassengerAppRoot " + str(self.docroot) + "/\n"
+        )
+        summary = probe._app_root_candidate_summaries(text, self.docroot, home=self.home)
+        self.assertEqual(summary["candidates"][0]["directive_lines"], [1, 3])
+        self.assertEqual(summary["candidates"][1]["directive_lines"], [2])
+        self.assertEqual(len(summary["candidates"][0]["id"]), 12)
+        self.assertNotIn(str(self.home), json.dumps(summary))
+
+    def test_passenger_report_contains_redacted_python_mapping(self):
+        text = (
+            "PassengerAppRoot " + str(self.docroot) + "\n"
+            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\n"
+            "PassengerPython /usr/bin/python3\n"
+            "PassengerStartupFile passenger_wsgi.py\n"
+        )
+        (self.docroot / ".htaccess").write_text(text, encoding="utf-8")
+        report = self._inspect()
+        rows = report["passenger"]["python_directives"]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["project_class"], "staging_repository")
+        self.assertEqual(rows[1]["path_class"], "system_interpreter")
+        self.assertNotIn(str(self.home), json.dumps(report))
+
     def test_app_root_candidate_symlink_is_rejected_without_path_disclosure(self):
         link = self.home / "linked-root"
         link.symlink_to(self.docroot, target_is_directory=True)
