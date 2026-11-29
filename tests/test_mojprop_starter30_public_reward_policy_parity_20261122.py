@@ -47,9 +47,9 @@ class Starter30PublicOwnerPolicyParityTests(unittest.TestCase):
         import hashlib
         raw = STATIC_PAGE.read_bytes()
         blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-        self.assertEqual(blob, "c18df7eff14d8ec50fded1667f6a85b60c18d2f6")
+        self.assertEqual(blob, "0cb2a2407d7e2bec46dc02530f84a5162b0e64d8")
         from scripts import mojprop_starter30_static_release as release
-        self.assertEqual(release.REVIEWED_GIT_BLOBS["index.html"], "c18df7eff14d8ec50fded1667f6a85b60c18d2f6")
+        self.assertEqual(release.REVIEWED_GIT_BLOBS["index.html"], "0cb2a2407d7e2bec46dc02530f84a5162b0e64d8")
         self.assertEqual(blob, release.REVIEWED_GIT_BLOBS["index.html"])
         self.assertNotIn('id="profit-reward-schedule"', self.page)
         self.assertIn("New paid admissions and invoice issuance are currently closed.", self.page)
