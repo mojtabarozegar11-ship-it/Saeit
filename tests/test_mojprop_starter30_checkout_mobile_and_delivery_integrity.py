@@ -20,7 +20,6 @@ OPEN = {
     "MPW_MOJPROP_REWARD_RESERVE_VERIFIED": True,
     "MPW_MOJPROP_REWARD_SETTLEMENT_RAIL_VERIFIED": True,
     "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED": True,
-    "MPW_MOJPROP_SHARED_RECEIVER_PAYER_BINDING_VERIFIED": True,
 }
 PORTAL_FLAGS = {
     "MPW_MOJPROP_BUYER_PORTAL_APPROVED": True,
@@ -40,15 +39,12 @@ class Starter30LiveMobileAndDeliveryIntegrityTests(SimpleTestCase):
         page = response.content.decode()
         self.assertIn("input:not([type=checkbox])", page)
         self.assertIn("input[type=checkbox]{width:auto;", page)
-        # Guest checkout requires the public sender address, not a wallet connection.
+        # Guest checkout is payable after syntax-valid email and terms only.
         self.assertNotIn("name='action' value='request_email_code'", page)
         self.assertNotIn("Email a one-time verification code", page)
         self.assertIn("name='terms' value='yes' required", page)
         self.assertIn("name='email' type='email' required", page)
-        self.assertIn("name='payer_address'", page)
-        self.assertIn("required minlength='34' maxlength='34'", page)
-        self.assertIn("No wallet connection is needed", page)
-        self.assertIn("Do not enter a private key or recovery phrase", page)
+        self.assertNotIn("name='payer_address'", page)
         self.assertIn("Create 30 TRX invoice", page)
         self.assertIn("href='/moj-prop/rules/'", page)
         self.assertIn("href='/moj-prop/payment/'", page)
