@@ -174,9 +174,9 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
         self.assertIn("commit", self.events)
         self.mock_accounts.assert_not_called()
 
-    def test_on_time_trx_is_credited_even_if_reconciled_after_expiry(self):
-        # The customer's transfer landed before the deadline; the proof may
-        # arrive after expiry. Do not confiscate or silently expire that payment.
+    def test_on_time_trx_without_wallet_ownership_proof_is_held_even_after_expiry(self):
+        # Expiry semantics are preserved, but no unpaid invoice is credited
+        # until invoice-bound cryptographic payer ownership proof exists.
         self.transfer.block_time = self.now - timedelta(minutes=5)
         self.payment.payer_hex41 = "41" + "0" * 40
         self.payment.payment_ref = "PAY-test"
@@ -198,22 +198,12 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
             "prop_firm.starter30_live._token",
             return_value="MOJPROP30-ACC-valid",
         ):
-            result = self._settle()
-        self.assertEqual(result["status"], "paid")
-        self.assertEqual(result["invoice_ref"], "invoice-1")
-        self.assertEqual(result["account_ref"], "MOJPROP30-ACC-valid")
-        self.assertEqual(result["txid"], self.txid)
-        self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.PAID)
-        self.assertEqual(self.payment.txid, self.txid)
-        self.assertEqual(self.payment.sender_hex41, "41" + "0" * 40)
-        self.assertTrue(owner.settlement_verified)
-        self.assertEqual(owner.settlement_reference, self.txid)
-        self.mock_accounts.assert_called_once()
-        self.mock_accounts.return_value.save.assert_called_once_with(
-            using=MOJPROP_DB_ALIAS
-        )
-        self.assertIn("commit", self.events)
-        self.assertNotIn("rollback", self.events)
+            with self.assertRaisesRegex(m.Starter30PaymentRejected, "wallet ownership proof"):
+                self._settle()
+        self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.AWAITING)
+        self.payment.save.assert_not_called()
+        self.mock_accounts.assert_not_called()
+        self.assertIn("rollback", self.events)
 
     def test_future_or_post_expiry_transfer_is_never_credited(self):
         self.transfer.block_time = self.now + timedelta(seconds=10)
@@ -223,7 +213,7 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
         self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.EXPIRED)
         self.mock_accounts.assert_not_called()
 
-    def test_on_time_transfer_without_prior_payer_wallet_binding_is_credited(self):
+    def test_on_time_transfer_without_prior_payer_wallet_binding_is_held(self):
         self.transfer.block_time = self.now - timedelta(minutes=5)
         self.payment.payer_hex41 = None
         self.payment.payment_ref = "PAY-walletless"
@@ -241,14 +231,14 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
             "prop_firm.starter30_live._token",
             return_value="MOJPROP30-ACC-walletless",
         ):
-            result = self._settle()
+            with self.assertRaisesRegex(m.Starter30PaymentRejected, "wallet ownership proof"):
+                self._settle()
         decoder.assert_not_called()
-        self.assertEqual(result["status"], "paid")
-        encoder.assert_called_once_with(self.transfer.sender)
-        self.assertEqual(self.payment.sender_hex41, "41" + "1" * 40)
-        self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.PAID)
-        self.assertIn("commit", self.events)
-        self.mock_accounts.return_value.save.assert_called_once()
+        encoder.assert_not_called()
+        self.assertIsNone(self.payment.payer_hex41)
+        self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.AWAITING)
+        self.payment.save.assert_not_called()
+        self.mock_accounts.assert_not_called()
 
     def test_real_base58_to_hex41_converter_round_trips_valid_network_address(self):
         from services.mpw_tron_independent_solidified_rpc import hex_to_tron_address
