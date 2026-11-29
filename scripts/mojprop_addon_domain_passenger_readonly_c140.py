@@ -20,86 +20,114 @@ import time
 
 HOME = Path("/home/zomorod2")
 DOMAIN = "mojprop.top"
-CPAPI2_DOMAIN_MODULE = "DomainLookup"
-CPAPI2_DOMAIN_FUNCTION = "getdocroots"
-MAX_API_BYTES = 2_000_000
+UAPI_DOMAIN_MODULE = "DomainInfo"
+UAPI_DOMAIN_FUNCTION = "domains_data"
 MAX_UAPI_BYTES = 2_000_000
 MAX_SOURCE_BYTES = 65_536
 MAX_STATUS_BYTES = 1_000_000
 
 
-def _cpapi2_docroots_payload():
-    """Read the domain/docroot inventory through the documented API 2 method.
+def _uapi_domain_info_payload():
+    """Read cPanel domain/document-root inventory through UAPI.
 
-    cPanel documents no UAPI equivalent for DomainLookup::getdocroots. This is
-    a deprecated but read-only compatibility call; do not invent a UAPI alias.
-    Passenger registry inspection remains on UAPI.
+    Runs as the already-verified cPanel account user and follows the
+    repository's existing read-only DomainInfo::domains_data pattern.
     """
-    executable = shutil.which("cpapi2") or (
-        "/usr/local/cpanel/bin/cpapi2"
-        if Path("/usr/local/cpanel/bin/cpapi2").is_file()
+    executable = shutil.which("uapi") or (
+        "/usr/local/cpanel/bin/uapi"
+        if Path("/usr/local/cpanel/bin/uapi").is_file()
         else None
     )
     if not executable:
-        return {"_c140_status": "cpapi2_binary_missing"}
+        return {"_c140_status": "uapi_binary_missing"}
     try:
         result = subprocess.run(
-            [executable, "--user=zomorod2",
-             CPAPI2_DOMAIN_MODULE, CPAPI2_DOMAIN_FUNCTION],
+            [executable, "--output=json", UAPI_DOMAIN_MODULE, UAPI_DOMAIN_FUNCTION],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            timeout=20,
+            timeout=25,
             check=False,
             env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
                  "LANG": "C", "LC_ALL": "C"},
         )
-        if len(result.stdout) > MAX_API_BYTES:
-            return {"_c140_status": "cpapi2_output_too_large"}
+        if len(result.stdout) > MAX_UAPI_BYTES:
+            return {"_c140_status": "uapi_output_too_large"}
         if result.returncode != 0:
-            return {"_c140_status": "cpapi2_command_failed"}
+            return {"_c140_status": "uapi_command_failed"}
         try:
             value = json.loads(result.stdout)
         except (ValueError, UnicodeDecodeError):
-            return {"_c140_status": "cpapi2_invalid_json"}
-        return value if isinstance(value, dict) else {"_c140_status": "cpapi2_invalid_response"}
+            return {"_c140_status": "uapi_invalid_json"}
+        return value if isinstance(value, dict) else {"_c140_status": "uapi_invalid_response"}
     except subprocess.TimeoutExpired:
-        return {"_c140_status": "cpapi2_timeout"}
+        return {"_c140_status": "uapi_timeout"}
     except OSError:
-        return {"_c140_status": "cpapi2_execution_error"}
+        return {"_c140_status": "uapi_execution_error"}
 
 
 def _target_docroot(payload):
-    """Return only the exact domain's docroot; never return other domain records."""
+    """Return only mojprop.top's exact docroot; never return other domain rows."""
     if not isinstance(payload, dict):
-        return "cpapi2_invalid_response", None
+        return "uapi_invalid_response", None
     probe_status = payload.get("_c140_status")
     if isinstance(probe_status, str):
         return probe_status, None
-    result = payload.get("cpanelresult")
-    if not isinstance(result, dict):
-        return "cpapi2_invalid_response", None
-    event = result.get("event")
-    if not isinstance(event, dict) or event.get("result") not in (1, "1", True):
-        return "cpapi2_invalid_response", None
-    rows = result.get("data")
-    if not isinstance(rows, list) or len(rows) > 256:
-        return "cpapi2_invalid_response", None
+    result = payload.get("result")
+    if not isinstance(result, dict) or result.get("status") not in (1, "1", True):
+        return "uapi_invalid_response", None
+    data = result.get("data")
+    if not isinstance(data, (list, dict)):
+        return "uapi_invalid_response", None
+
     matches = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        domain = row.get("domain")
-        if type(domain) is str and domain.strip().lower().rstrip(".") == DOMAIN:
-            matches.append(row)
+
+    def walk(item, depth=0):
+        if depth > 8 or len(matches) >= 256:
+            return
+        if isinstance(item, dict):
+            domain_values = [
+                value for key, value in item.items()
+                if isinstance(key, str) and key.lower() in ("domain", "servername")
+            ]
+            matching_record = any(
+                type(value) is str and value.strip().lower().rstrip(".") == DOMAIN
+                for value in domain_values
+            )
+            if matching_record:
+                matches.append(item)
+                return
+            for key, value in item.items():
+                if (isinstance(key, str)
+                        and key.strip().lower().rstrip(".") == DOMAIN
+                        and isinstance(value, (dict, list))):
+                    if isinstance(value, dict):
+                        matches.append(value)
+                    else:
+                        walk(value, depth + 1)
+                elif isinstance(value, (dict, list)):
+                    walk(value, depth + 1)
+        elif isinstance(item, list):
+            for value in item[:256]:
+                walk(value, depth + 1)
+
+    walk(data)
     if not matches:
         return "not_found", None
     if len(matches) != 1:
         return "ambiguous", None
     row = matches[0]
-    root = row.get("docroot")
-    if type(root) is not str or not root:
+    roots = [
+        value.strip() for key, value in row.items()
+        if isinstance(key, str)
+        and key.lower() in ("documentroot", "document_root", "docroot")
+        and type(value) is str and value.strip()
+    ]
+    if not roots:
         return "missing_docroot_field", None
-    return "found", root
+    unique_roots = list(dict.fromkeys(roots))
+    if len(unique_roots) != 1:
+        return "ambiguous", None
+    return "found", unique_roots[0]
 
 
 def _safe_owned_directory(path, home=HOME):
@@ -223,7 +251,7 @@ def _uapi_passenger_apps_payload():
         return None
     try:
         result = subprocess.run(
-            [executable, "--user=zomorod2", "--output=json", "PassengerApps", "list_applications"],
+            [executable, "--output=json", "PassengerApps", "list_applications"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=20, check=False,
             env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
@@ -407,7 +435,7 @@ def _passenger_status_summary(docroot, app_root):
                 "app_root_matches_docroot": False, "app_root_matches_declared": False}
 
 
-def inspect(*, api2_payload=None, uapi_passenger_apps_payload=None, home=HOME,
+def inspect(*, uapi_domain_info_payload=None, uapi_passenger_apps_payload=None, home=HOME,
             workers=None, passenger_status_text=None):
     if pwd.getpwuid(os.geteuid()).pw_name != "zomorod2":
         return {
@@ -419,7 +447,8 @@ def inspect(*, api2_payload=None, uapi_passenger_apps_payload=None, home=HOME,
             "financial_writes": False, "customer_data_accessed": False,
             "release_permitted": False,
         }
-    payload = _cpapi2_docroots_payload() if api2_payload is None else api2_payload
+    payload = (_uapi_domain_info_payload() if uapi_domain_info_payload is None
+               else uapi_domain_info_payload)
     mapping_state, root_value = _target_docroot(payload)
     docroot = None
     root_state = "unavailable"
