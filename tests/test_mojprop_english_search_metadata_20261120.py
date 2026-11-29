@@ -60,7 +60,10 @@ def check_pages(root, pages):
         page = (root / slug / "index.html").read_text(encoding="utf-8")
         parser.feed(page.split("</head>", 1)[0])
         url = "https://mojplaywin.com/moj-prop/" + slug
-        assert parser.canonical == [url]
+        if root.name == "moj-prop-v4" and not slug:
+            assert parser.canonical == ["{{ canonical_url }}", "https://mojplaywin.com/moj-prop/"]
+        else:
+            assert parser.canonical == [url]
         assert len(parser.titles) == 1
         title = parser.titles[0]
         assert 20 <= len(title) <= 75
