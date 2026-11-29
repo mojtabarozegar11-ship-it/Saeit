@@ -1,11 +1,24 @@
 """C141 keeps Signal Desk runtime and product inventory probes read-only."""
 from pathlib import Path
+import importlib.util
+import os
+import tempfile
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/mojprop-live-intake-source-readonly-c95.yml"
 PROJECT_ROOT_PROBE = ROOT / "scripts/mojprop_signal_project_root_readonly_c142.py"
+
+
+def _load_project_root_probe():
+    spec = importlib.util.spec_from_file_location("mojprop_signal_root_c142", PROJECT_ROOT_PROBE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+PROJECT_ROOT_MODULE = _load_project_root_probe()
 RUNTIME = ROOT / "scripts/mpw_signal_runtime_preflight_20261126.py"
 PRODUCTS = ROOT / "scripts/mpw_signal_product_runtime_preflight_20261126.py"
 
@@ -66,6 +79,74 @@ class MojPropSignalPreflightWorkflowC141Tests(unittest.TestCase):
         self.assertIn("resolved != candidate", source)
         self.assertIn("meta.st_uid != owner_uid", source)
         self.assertIn("meta.st_mode & 0o022", source)
+
+
+    def test_project_root_probe_selects_the_unique_exact_domain_record(self):
+        payload = {"result": {"status": 1, "data": [
+            {"domain": "other.example", "documentroot": "/home/zomorod2/other"},
+            {"domain": "mojprop.top", "documentroot": "/home/zomorod2/site"},
+        ]}}
+        self.assertEqual(
+            PROJECT_ROOT_MODULE.select_docroot(payload),
+            "/home/zomorod2/site",
+        )
+
+    def test_project_root_probe_rejects_duplicate_domain_records(self):
+        payload = {"result": {"status": 1, "data": [
+            {"domain": "mojprop.top", "documentroot": "/home/zomorod2/one"},
+            {"domain": "MOJPROP.TOP", "documentroot": "/home/zomorod2/two"},
+        ]}}
+        with self.assertRaises(ValueError):
+            PROJECT_ROOT_MODULE.select_docroot(payload)
+
+    def test_project_root_probe_requires_owner_owned_complete_project_tree(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            root = home / "app"
+            required = PROJECT_ROOT_MODULE.REQUIRED_PATHS
+            for relative, kind in required:
+                path = root / relative
+                if kind == "dir":
+                    path.mkdir(parents=True, exist_ok=True)
+                    path.chmod(0o755)
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("# read-only fixture\\n", encoding="utf-8")
+                    path.chmod(0o644)
+            root.mkdir(exist_ok=True)
+            root.chmod(0o755)
+            self.assertEqual(
+                PROJECT_ROOT_MODULE.validate_project_root(
+                    str(root), home=home, owner_uid=os.geteuid()
+                ),
+                str(root),
+            )
+
+    def test_project_root_probe_rejects_symlink_roots_and_wrong_owner(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            real = home / "real"
+            for relative, kind in PROJECT_ROOT_MODULE.REQUIRED_PATHS:
+                path = real / relative
+                if kind == "dir":
+                    path.mkdir(parents=True, exist_ok=True)
+                    path.chmod(0o755)
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("# fixture\\n", encoding="utf-8")
+                    path.chmod(0o644)
+            real.mkdir(exist_ok=True)
+            real.chmod(0o755)
+            alias = home / "alias"
+            alias.symlink_to(real, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                PROJECT_ROOT_MODULE.validate_project_root(
+                    str(alias), home=home, owner_uid=os.geteuid()
+                )
+            with self.assertRaises(ValueError):
+                PROJECT_ROOT_MODULE.validate_project_root(
+                    str(real), home=home, owner_uid=os.geteuid() + 1
+                )
 
     def test_secure_cpanel_workflow_runs_both_probes_from_verified_project_root(self):
         source = WORKFLOW.read_text(encoding="utf-8")
