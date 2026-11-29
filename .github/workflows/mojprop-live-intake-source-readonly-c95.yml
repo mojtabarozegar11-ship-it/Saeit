@@ -207,7 +207,7 @@ jobs:
           required=("runtime_source_ready","signal_subscription_table_exists",
                     "weekly_terms_migration_applied","terms_match_expected",
                     "catalog_plan_ids_match_terms","catalog_prices_usd","payment_flags")
-          ready=(valid and d.get("runtime_source_ready") is not False
+          ready=(valid and d.get("runtime_source_ready") is True
                  and all(key in d for key in required))
           if not ready:
               summary={"read_only":True,"available":False,
