@@ -41,12 +41,19 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
                 "data": [{"domain": "mojprop.top", "docroot": str(self.docroot)}],
             }
         }
+        self.passenger_apps_payload = {
+            "result": {
+                "status": 1,
+                "data": [{"domain": "mojprop.top", "app_root": str(self.docroot)}],
+            }
+        }
 
     def _inspect(self, **kwargs):
         owner = SimpleNamespace(pw_name="zomorod2")
         with patch.object(probe.pwd, "getpwuid", return_value=owner):
             return probe.inspect(
                 uapi_payload=self.payload,
+                uapi_passenger_apps_payload=self.passenger_apps_payload,
                 home=self.home,
                 workers={"candidate_count": 2, "cwd_docroot_count": 1,
                          "cwd_app_root_count": 1},
@@ -67,7 +74,19 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         report = self._inspect()
         passenger = report["passenger"]
         self.assertEqual(passenger["app_root_state"], "one_declared")
+        self.assertEqual(passenger["app_root_directive_count"], 1)
+        self.assertEqual(passenger["app_root_unique_value_count"], 1)
+        self.assertTrue(passenger["app_root_all_same"])
+        self.assertEqual(passenger["python_unique_value_count"], 1)
+        self.assertTrue(passenger["python_all_same"])
+        self.assertEqual(passenger["startup_file_unique_value_count"], 1)
+        self.assertTrue(passenger["startup_file_all_same"])
         self.assertEqual(passenger["app_root_class"], "same_as_docroot")
+        self.assertTrue(passenger["uapi_apps_available"])
+        self.assertTrue(passenger["uapi_apps_readable"])
+        self.assertEqual(passenger["uapi_mojprop_domain_record_count"], 1)
+        self.assertTrue(passenger["uapi_app_root_matches_docroot"])
+        self.assertTrue(passenger["uapi_app_root_matches_declared"])
         self.assertEqual(passenger["wsgi_state"], "present")
         self.assertTrue(passenger["wsgi_ast_parsed"])
         self.assertTrue(passenger["application_binding"])
@@ -90,6 +109,60 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
             "financial_writes", "release_permitted",
         ):
             self.assertIs(report[key], False)
+
+    def test_repeated_identical_directives_are_coalesced_without_path_disclosure(self):
+        text = (
+            "PassengerAppRoot " + str(self.docroot) + "\\n"
+            "PassengerAppRoot " + str(self.docroot) + "/\\n"
+            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\\n"
+            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\\n"
+            "PassengerStartupFile passenger_wsgi.py\\n"
+            "PassengerStartupFile passenger_wsgi.py\\n"
+        )
+        directives, root = probe._passenger_directives(text)
+        self.assertEqual(directives["app_root_directive_count"], 2)
+        self.assertEqual(directives["app_root_unique_value_count"], 1)
+        self.assertEqual(directives["app_root_state"], "one_declared")
+        self.assertTrue(directives["app_root_all_same"])
+        self.assertEqual(directives["python_unique_value_count"], 1)
+        self.assertTrue(directives["python_all_same"])
+        self.assertEqual(directives["startup_file_count"], 2)
+        self.assertEqual(directives["startup_file_unique_value_count"], 1)
+        self.assertTrue(directives["startup_file_all_same"])
+        self.assertTrue(directives["startup_file_is_wsgi"])
+        self.assertEqual(root, str(self.docroot))
+        self.assertNotIn(str(self.home), json.dumps(directives))
+
+    def test_distinct_app_roots_stay_ambiguous(self):
+        other = self.home / "alternate"
+        other.mkdir()
+        text = (
+            "PassengerAppRoot " + str(self.docroot) + "\\n"
+            "PassengerAppRoot " + str(other) + "\\n"
+        )
+        directives, root = probe._passenger_directives(text)
+        self.assertEqual(directives["app_root_directive_count"], 2)
+        self.assertEqual(directives["app_root_unique_value_count"], 2)
+        self.assertEqual(directives["app_root_state"], "ambiguous")
+        self.assertFalse(directives["app_root_all_same"])
+        self.assertIsNone(root)
+        self.assertNotIn(str(self.home), json.dumps(directives))
+
+    def test_passengerapps_ignores_other_domains_and_never_returns_paths(self):
+        other_payload = {
+            "result": {
+                "status": 1,
+                "data": [
+                    {"domain": "different.example", "app_root": str(self.docroot)},
+                    {"domain": "MOJPROP.TOP", "app_root": str(self.docroot)},
+                ],
+            }
+        }
+        summary = probe._passenger_apps_summary(other_payload, self.docroot, self.docroot)
+        self.assertEqual(summary["mojprop_domain_record_count"], 1)
+        self.assertTrue(summary["app_root_matches_docroot"])
+        self.assertTrue(summary["app_root_matches_declared"])
+        self.assertNotIn(str(self.home), json.dumps(summary))
 
     def test_unknown_domain_is_not_replaced_with_a_guessed_root(self):
         payload = {"result": {"status": 1, "data": [
