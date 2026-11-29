@@ -555,6 +555,8 @@ def inspect(*, uapi_domain_info_payload=None, uapi_passenger_apps_payload=None, 
             "uapi_mojprop_domain_record_count": 0, "uapi_app_root_value_count": 0,
             "uapi_app_root_matches_docroot": False,
             "uapi_app_root_matches_declared": False, "app_root_class": "unknown",
+            "app_root_candidate_count": 0, "app_root_candidates": [],
+            "app_root_candidates_truncated": False,
             "wsgi_state": "not_checked", "wsgi_sha256": None,
             "wsgi_ast_parsed": False, "application_binding": False,
             "django_wsgi_entrypoint": False, "staging_literal": False,
@@ -599,6 +601,10 @@ def inspect(*, uapi_domain_info_payload=None, uapi_passenger_apps_payload=None, 
     ht_state, ht_bytes = _safe_file(docroot / ".htaccess")
     directives, declared_text = _passenger_directives(
         ht_bytes.decode("utf-8", "replace") if ht_bytes is not None else None
+    )
+    candidate_summary = _app_root_candidate_summaries(
+        ht_bytes.decode("utf-8", "replace") if ht_bytes is not None else None,
+        docroot, home=home,
     )
     declared_root = None
     declared_state = directives["app_root_state"]
@@ -664,6 +670,9 @@ def inspect(*, uapi_domain_info_payload=None, uapi_passenger_apps_payload=None, 
         "uapi_app_root_matches_declared": passenger_apps["app_root_matches_declared"],
         "app_root_has_wsgi": app_root_wsgi == "present",
         "app_root_has_manage_py": app_root_manage,
+        "app_root_candidate_count": candidate_summary["candidate_count"],
+        "app_root_candidates": candidate_summary["candidates"],
+        "app_root_candidates_truncated": candidate_summary["truncated"],
         "wsgi_state": wsgi_state,
         "wsgi_sha256": wsgi["sha256"],
         "wsgi_ast_parsed": wsgi["ast_parsed"],
