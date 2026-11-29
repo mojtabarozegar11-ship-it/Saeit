@@ -21,20 +21,20 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
         self.docroot = self.home / "sites" / "mojprop"
         self.docroot.mkdir(parents=True)
         (self.docroot / ".htaccess").write_text(
-            "PassengerAppRoot " + str(self.docroot) + "\\n"
-            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\\n"
-            "PassengerStartupFile passenger_wsgi.py\\n"
-            "RewriteEngine On\\n",
+            "PassengerAppRoot " + str(self.docroot) + "\n"
+            "PassengerPython /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python\n"
+            "PassengerStartupFile passenger_wsgi.py\n"
+            "RewriteEngine On\n",
             encoding="utf-8",
         )
         (self.docroot / "passenger_wsgi.py").write_text(
-            "from config.wsgi import application\\n", encoding="utf-8"
+            "from config.wsgi import application\n", encoding="utf-8"
         )
-        (self.docroot / "manage.py").write_text("# django command entry\\n", encoding="utf-8")
-        (self.docroot / "index.html").write_text("Informational page\\n", encoding="utf-8")
+        (self.docroot / "manage.py").write_text("# django command entry\n", encoding="utf-8")
+        (self.docroot / "index.html").write_text("Informational page\n", encoding="utf-8")
         config = self.docroot / "config"
         config.mkdir()
-        (config / "wsgi.py").write_text("application = object()\\n", encoding="utf-8")
+        (config / "wsgi.py").write_text("application = object()\n", encoding="utf-8")
         self.payload = {
             "result": {
                 "status": 1,
@@ -50,7 +50,7 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
                 home=self.home,
                 workers={"candidate_count": 2, "cwd_docroot_count": 1,
                          "cwd_app_root_count": 1},
-                passenger_status_text="Application groups\\nApp root: " + str(self.docroot),
+                passenger_status_text="Application groups\nApp root: " + str(self.docroot),
                 **kwargs,
             )
 
@@ -150,7 +150,7 @@ class MojPropAddonDomainPassengerC140Tests(unittest.TestCase):
     def test_symlinked_config_directory_is_not_followed_for_wsgi(self):
         target = self.home / "outside-config"
         target.mkdir()
-        (target / "wsgi.py").write_text("application = object()\\n", encoding="utf-8")
+        (target / "wsgi.py").write_text("application = object()\n", encoding="utf-8")
         config = self.docroot / "config"
         config.rename(self.docroot / "config-real")
         config.symlink_to(target, target_is_directory=True)
