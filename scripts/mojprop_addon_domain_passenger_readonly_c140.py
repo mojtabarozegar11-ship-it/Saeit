@@ -162,9 +162,9 @@ def _passenger_directives(htaccess):
     }
     if not isinstance(htaccess, str) or len(htaccess) > MAX_SOURCE_BYTES:
         return empty, None
-    roots_raw = re.findall(r"(?im)^\\s*PassengerAppRoot\\s+([^\\r\\n#]+)", htaccess)
-    pythons_raw = re.findall(r"(?im)^\\s*PassengerPython\\s+([^\\r\\n#]+)", htaccess)
-    startup_raw = re.findall(r"(?im)^\\s*PassengerStartupFile\\s+([^\\r\\n#]+)", htaccess)
+    roots_raw = re.findall(r"(?im)^\s*PassengerAppRoot\s+([^\r\n#]+)", htaccess)
+    pythons_raw = re.findall(r"(?im)^\s*PassengerPython\s+([^\r\n#]+)", htaccess)
+    startup_raw = re.findall(r"(?im)^\s*PassengerStartupFile\s+([^\r\n#]+)", htaccess)
     roots = _directive_values(roots_raw)
     pythons = _directive_values(pythons_raw)
     startup = _directive_values(startup_raw)
