@@ -247,9 +247,9 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
         from services.mojprop_starter30_tron_settlement import _hex_recipient
         self.assertEqual(_hex_recipient(address), raw)
 
-    def test_expired_invoice_can_recover_valid_on_time_proof_after_wrong_late_txid(self):
+    def test_expired_invoice_on_time_recovery_stays_held_without_wallet_proof(self):
         # First proof is a valid unrelated 30 TRX transfer outside this invoice.
-        # It must not prevent a later proof of the buyer's actual on-time tx.
+        # It must not prevent later proof evaluation, but proof cannot credit without wallet ownership.
         with self.assertRaisesRegex(m.Starter30PaymentRejected, "invoice has expired"):
             self._settle()
         self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.EXPIRED)
@@ -272,14 +272,12 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
                    return_value="41" + "1" * 40), patch(
                 "prop_firm.starter30_live._token",
                 return_value="MOJPROP30-ACC-recovered"):
-            result = self._settle()
-        self.assertEqual(result["status"], "paid")
-        self.assertEqual(result["txid"], "b" * 64)
-        self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.PAID)
-        self.assertEqual(owner.settlement_reference, "b" * 64)
-        self.assertIn("commit", self.events)
-        self.assertNotIn("rollback", self.events)
-        self.mock_accounts.assert_called_once()
+            with self.assertRaisesRegex(m.Starter30PaymentRejected, "wallet ownership proof"):
+                self._settle()
+        self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.EXPIRED)
+        self.payment.save.assert_not_called()
+        self.assertIn("rollback", self.events)
+        self.mock_accounts.assert_not_called()
 
     def test_expired_invoice_repeated_late_proofs_do_not_write_or_create_account(self):
         self.payment.status = m.PropSimulationPayment.Status.EXPIRED
