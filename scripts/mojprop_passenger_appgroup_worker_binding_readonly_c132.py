@@ -269,6 +269,36 @@ def _worker_row(proc_dir: Path) -> dict | None:
     }
 
 
+def summarize_worker_rows(rows: list[dict]) -> dict:
+    counts = {}
+    for row in rows:
+        key = tuple(sorted(row.items()))
+        counts[key] = counts.get(key, 0) + 1
+    normalized = [
+        {"process_count": count, "worker": dict(row)}
+        for row, count in sorted(counts.items())
+    ]
+    return {
+        "owner_wsgi_workers": sum(counts.values()),
+        "mojprop_app_group_workers": sum(
+            item["process_count"] for item in normalized
+            if item["worker"]["passenger_app_group"] == "mojprop-domain"
+        ),
+        "docroot_bound_workers": sum(
+            item["process_count"] for item in normalized
+            if item["worker"]["passenger_app_root"] == "docroot"
+        ),
+        "complete_mojprop_docroot_worker_matches": sum(
+            item["process_count"] for item in normalized
+            if item["worker"]["passenger_app_group"] == "mojprop-domain"
+            and item["worker"]["passenger_app_root"] == "docroot"
+            and item["worker"]["worker_cwd"] == "docroot"
+            and item["worker"]["worker_argv_root"] in {"docroot", "docroot,owner-home"}
+        ),
+        "worker_rows": normalized[:16],
+    }
+
+
 def report() -> dict:
     out = {
         "schema": "mojprop.passenger.appgroup_worker_binding.readonly.c132.v1",
@@ -305,7 +335,7 @@ def report() -> dict:
                     pids.append(item.name)
                 if len(pids) >= MAX_PIDS:
                     break
-        rows = {}
+        rows = []
         current_pid = str(os.getpid())
         for pid in pids:
             if pid == current_pid:
@@ -316,39 +346,15 @@ def report() -> dict:
                     continue
                 out["owner_processes_scanned"] += 1
                 row = _worker_row(Path("/proc") / pid)
-                if row is None:
-                    continue
-                key = tuple(sorted(row.items()))
-                rows[key] = rows.get(key, 0) + 1
+                if row is not None:
+                    rows.append(row)
             except (OSError, ValueError, UnicodeError):
                 continue
-
-        normalized = [
-            {"process_count": count, "worker": dict(row)}
-            for row, count in sorted(rows.items())
-        ]
         out["proc_scan_completed"] = True
-        out["owner_wsgi_workers"] = sum(rows.values())
-        out["mojprop_app_group_workers"] = sum(
-            item["process_count"] for item in normalized
-            if item["worker"]["passenger_app_group"] == "mojprop-domain"
-        )
-        out["docroot_bound_workers"] = sum(
-            item["process_count"] for item in normalized
-            if item["worker"]["passenger_app_root"] == "docroot"
-        )
-        out["complete_mojprop_docroot_worker_matches"] = sum(
-            item["process_count"] for item in normalized
-            if item["worker"]["passenger_app_group"] == "mojprop-domain"
-            and item["worker"]["passenger_app_root"] == "docroot"
-            and item["worker"]["worker_cwd"] == "docroot"
-            and item["worker"]["worker_argv_root"] in {"docroot", "docroot,owner-home"}
-        )
-        out["worker_rows"] = normalized[:16]
+        out.update(summarize_worker_rows(rows))
     except (OSError, KeyError, ValueError):
         pass
     return out
-
 
 if __name__ == "__main__":
     print(
