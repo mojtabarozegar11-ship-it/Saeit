@@ -29,7 +29,7 @@ from prop_firm.starter30_wallet_proof_contract import (
 
 SENDER = synthetic_tron_address(1)
 RECIPIENT = synthetic_tron_address(2)
-INVOICE = "MOJPROP30-EXACTINV12345678"
+INVOICE = "12345678-1234-4234-8234-123456789abc"
 BUYER = "a" * 64
 TERMS = "b" * 64
 SIG = "0x" + "1" * 130
@@ -119,7 +119,7 @@ class Starter30WalletProofContractTests(SimpleTestCase):
     def test_cross_invoice_cross_buyer_cross_recipient_cross_contract_hold(self):
         ticket, message = self.issue()
         alterations = {
-            "expected_invoice": "MOJPROP30-OTHER12345678",
+            "expected_invoice": "87654321-4321-4321-8321-cba987654321",
             "expected_buyer_digest": "f" * 64,
             "expected_sender": "T" + "F" * 33,
             "expected_recipient": "T" + "G" * 33,
@@ -159,6 +159,7 @@ class Starter30WalletProofContractTests(SimpleTestCase):
             {"sender": "invalid"},
             {"recipient": SENDER},
             {"invoice_ref": "short"},
+            {"invoice_ref": "MOJPROP30-EXACTINV12345678"},
             {"buyer_digest": "not-a-digest"},
             {"terms_digest": "X" * 64},
         ):
