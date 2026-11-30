@@ -253,7 +253,8 @@ if MPW_MOJPROP_DB_ALIAS_ENABLED:
     DATABASES["mojprop"] = environ.Env.db_url_config(_mojprop_database_url)
     DATABASE_ROUTERS = ("config.mojprop_db_router.MojPropDatabaseRouter",)
 else:
-    DATABASE_ROUTERS = ()
+    # Keep MojProp models unroutable to default even before its dedicated DB is provisioned.
+    DATABASE_ROUTERS = ("config.mojprop_db_router.MojPropDatabaseRouter",)
 
 if MPW_MOJPROP_STAGING_IDENTITY_ROUTE_ENABLED:
     if not MPW_MOJPROP_DB_ALIAS_ENABLED or MPW_MOJPROP_DEPLOYMENT_ENV != "staging":
