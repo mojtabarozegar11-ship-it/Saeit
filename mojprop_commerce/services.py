@@ -1,6 +1,7 @@
 """Explicit-alias, fail-closed commerce services for the MojProp tenant."""
 from datetime import datetime
 import re
+import uuid
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -25,8 +26,12 @@ def claim_wallet_nonce_once(nonce_digest, invoice_ref, *, using="mojprop"):
         raise PaymentEvidenceRejected("Wallet nonce claims require the mojprop database alias")
     if not isinstance(nonce_digest, str) or re.fullmatch(r"[a-f0-9]{64}", nonce_digest) is None:
         raise PaymentEvidenceRejected("A lowercase SHA-256 nonce digest is required")
-    if not isinstance(invoice_ref, str) or not invoice_ref or len(invoice_ref) > 64:
+    if not isinstance(invoice_ref, str) or len(invoice_ref) > 64:
         raise PaymentEvidenceRejected("A valid invoice reference is required")
+    try:
+        invoice_ref = uuid.UUID(invoice_ref)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise PaymentEvidenceRejected("A canonical invoice UUID is required") from exc
 
     now = timezone.now()
     with transaction.atomic(using=using):
