@@ -218,15 +218,26 @@ def main() -> int:
             value = html_lib.unescape(re.sub(r"<[^>]+>", " ", match.group(1))).strip() if match else "NOT_FOUND"
             value = re.sub(r"\s+", " ", value)[:180]
             print(label + "=" + value)
-        cards = re.findall(r"<a\b(?=[^>]*\bclass=[\"'][^\"']*\bfield-card\b)[^>]*>(.*?)</a>", body, re.I | re.S)
-        for card in cards[:20]:
-            href = re.search(r"\bhref=[\"']([^\"']+)", card, re.I)
+        card_matches = re.finditer(r"(<a\b(?=[^>]*\bclass=[\"'][^\"']*\bfield-card\b)[^>]*>)(.*?)</a>", body, re.I | re.S)
+        card_count = 0
+        for card_match in card_matches:
+            attrs, card = card_match.group(1), card_match.group(2)
+            href = re.search(r"\bhref=[\"']([^\"']+)", attrs, re.I)
             title = re.search(r"<strong\b[^>]*>(.*?)</strong>", card, re.I | re.S)
             description = re.search(r"<small\b[^>]*>(.*?)</small>", card, re.I | re.S)
             clean = lambda value: re.sub(r"\s+", " ", html_lib.unescape(re.sub(r"<[^>]+>", " ", value or ""))).strip()
             print("ZOMOROD_LIVE_FIELD_CARD=" + clean(title.group(1) if title else "") + "|" +
                   clean(description.group(1) if description else "") + "|" +
                   (href.group(1) if href else "NO_HREF"))
+            card_count += 1
+        print("ZOMOROD_LIVE_FIELD_CARD_COUNT=" + str(card_count))
+        for heading in re.findall(r"<h[23]\b[^>]*>(.*?)</h[23]>", body, re.I | re.S):
+            print("ZOMOROD_LIVE_SECTION_HEADING=" +
+                  re.sub(r"\s+", " ", html_lib.unescape(re.sub(r"<[^>]+>", " ", heading))).strip()[:150])
+        for css in re.findall(r"<link\b[^>]*\bhref=[\"']([^\"']+\.css(?:\?[^\"']*)?)[\"']", body, re.I):
+            print("ZOMOROD_LIVE_CSS=" + css[:220])
+        for js in re.findall(r"<script\b[^>]*\bsrc=[\"']([^\"']+\.js(?:\?[^\"']*)?)[\"']", body, re.I):
+            print("ZOMOROD_LIVE_JS=" + js[:220])
         for term in ("آزمایشگاه", "کارخانه", "مجوز", "ظرفیت تولید", "دستاورد",
                      "خدمات آزمایشگاهی", "سوپرفود", "ژنومیک", "اصلاح نباتات",
                      "صنایع غذایی", "گیاهان دارویی", "زیست‌فناوری", "رباتیک"):
