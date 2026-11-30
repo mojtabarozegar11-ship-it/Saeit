@@ -172,9 +172,9 @@ The first source implementation is now present on the PR branch; this is not a p
 - Signal records: signal plan, paid-term subscription, versioned research issue and per-subscription delivery receipt.
 - No relational foreign keys to `core`, `mpw_commerce` or Django auth are defined in the new app.
 - New MojProp model labels are routed only to the `mojprop` alias. The router blocks their migration on `default`, even when the alias is not configured. Legacy simulation routing retains its prior opt-in behavior.
-- Payment service requires an explicit `using="mojprop"`, immutable invoice recipient/amount/network matching, a verified and unconsumed payer-wallet challenge, unique chain/network TXID and finalized evidence digest before setting invoice/order paid.
+- Payment evidence primitives include a pure invoice/payer binding validator, but the settlement entry point `record_finalized_native_receipt` deliberately rejects every caller-supplied receipt because no trusted TRON verifier exists. No invoice/order can be marked paid through this implementation.
 - Signal activation checks a paid order, paid invoice and stored chain receipt; delivery recording checks active subscription, published issue, plan match, term bounds and idempotency.
-- Ledger model blocks instance update/delete and queryset update/delete/bulk_create; corrections must be compensating entries.
+- Ledger model applies application-level guards against instance update/delete and queryset update/delete/bulk_create; corrections are intended to use compensating entries. Database-level immutability (triggers/privileges and bypass-path review) is not yet implemented or proven.
 - Initial migrations: `0001_initial.py` for commerce core and `0002_signal_commerce.py` for signal plans/subscriptions/research/delivery.
 - Tests cover cross-app relation boundaries, router behavior, ledger immutability, payer binding and fail-closed service aliases.
 
