@@ -102,9 +102,11 @@ class MojPropPaymentServiceTests(TestCase):
         invoice = SimpleNamespace(
             network="tron-mainnet", recipient="Treceiver", expected_sender="Tsender",
             amount_atomic="30000000", wallet_challenge_ref=challenge_ref,
+            expires_at=now + timedelta(minutes=5), status=Invoice.Status.AWAITING,
+            order=SimpleNamespace(buyer_id=1),
         )
         challenge = SimpleNamespace(
-            challenge_ref=challenge_ref, network="tron-mainnet", address="Tsender",
+            challenge_ref=challenge_ref, buyer_id=1, network="tron-mainnet", address="Tsender",
             verified_at=now, consumed_at=None, expires_at=now + timedelta(minutes=5),
         )
         validate_invoice_receipt_match(
@@ -122,9 +124,11 @@ class MojPropPaymentServiceTests(TestCase):
         invoice = SimpleNamespace(
             network="tron-mainnet", recipient="Treceiver", expected_sender="Tsender",
             amount_atomic="30000000", wallet_challenge_ref=uuid.uuid4(),
+            expires_at=now + timedelta(minutes=5), status=Invoice.Status.AWAITING,
+            order=SimpleNamespace(buyer_id=1),
         )
         challenge = SimpleNamespace(
-            challenge_ref=uuid.uuid4(), network="tron-mainnet", address="Tsender",
+            challenge_ref=uuid.uuid4(), buyer_id=1, network="tron-mainnet", address="Tsender",
             verified_at=now, consumed_at=None, expires_at=now + timezone.timedelta(minutes=5),
         )
         with self.assertRaises(PaymentEvidenceRejected):
@@ -139,9 +143,11 @@ class MojPropPaymentServiceTests(TestCase):
         invoice = SimpleNamespace(
             network="tron-mainnet", recipient="Treceiver", expected_sender="Tsender",
             amount_atomic="30000000", wallet_challenge_ref=challenge_ref,
+            expires_at=now + timedelta(minutes=5), status=Invoice.Status.AWAITING,
+            order=SimpleNamespace(buyer_id=1),
         )
         challenge = SimpleNamespace(
-            challenge_ref=challenge_ref, network="tron-mainnet", address="Tsender",
+            challenge_ref=challenge_ref, buyer_id=1, network="tron-mainnet", address="Tsender",
             verified_at=now - timezone.timedelta(minutes=10), consumed_at=None,
             expires_at=now - timezone.timedelta(minutes=1),
         )
@@ -152,14 +158,17 @@ class MojPropPaymentServiceTests(TestCase):
             )
 
     def test_unverified_wallet_challenge_is_rejected(self):
+        now = timezone.now()
         challenge_ref = uuid.uuid4()
         invoice = SimpleNamespace(
             network="tron-mainnet", recipient="Treceiver", expected_sender="Tsender",
             amount_atomic="30000000", wallet_challenge_ref=challenge_ref,
+            expires_at=now + timedelta(minutes=5), status=Invoice.Status.AWAITING,
+            order=SimpleNamespace(buyer_id=1),
         )
         challenge = SimpleNamespace(
-            challenge_ref=challenge_ref, network="tron-mainnet", address="Tsender",
-            verified_at=None, consumed_at=None, expires_at=timezone.now() + timezone.timedelta(minutes=5),
+            challenge_ref=challenge_ref, buyer_id=1, network="tron-mainnet", address="Tsender",
+            verified_at=None, consumed_at=None, expires_at=now + timezone.timedelta(minutes=5),
         )
         with self.assertRaises(PaymentEvidenceRejected):
             validate_invoice_receipt_match(
