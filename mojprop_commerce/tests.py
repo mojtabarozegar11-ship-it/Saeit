@@ -8,6 +8,8 @@ from django.apps import apps
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
+from django.utils.connection import ConnectionDoesNotExist
+from unittest.mock import patch
 
 from .models import Buyer, CatalogProduct, Invoice, LedgerEntry, Order, WalletChallenge, WalletNonceClaim
 from .services import (PaymentEvidenceRejected, _delivery_receipt_payload_matches, claim_wallet_nonce_once, record_finalized_native_receipt, validate_invoice_receipt_match)
@@ -396,10 +398,15 @@ class MojPropPublicCatalogTests(TestCase):
 
     def test_public_catalog_never_falls_back_to_default_database(self):
         from django.urls import reverse
-        with override_settings(DATABASES={
-            "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}
-        }):
+        # Simulate the dedicated alias disappearing at query time. The view
+        # must fail closed and must never retry against the default database.
+        with patch.object(
+            CatalogProduct.objects,
+            "using",
+            side_effect=ConnectionDoesNotExist("mojprop"),
+        ) as routed_manager:
             response = self.client.get(reverse("mojprop_commerce:catalog"))
+        routed_manager.assert_called_once_with("mojprop")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["code"], "catalog_unavailable")
         self.assertEqual(response["Cache-Control"], "no-store")
