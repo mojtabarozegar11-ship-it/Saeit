@@ -283,7 +283,6 @@ class MojPropDeliveryIdempotencyTests(SimpleTestCase):
         self.assertFalse(_delivery_receipt_payload_matches(self.receipt, **changed))
 
 
-@override_settings(DATABASE_ROUTERS=())
 class MojPropWalletNonceClaimTests(TestCase):
     databases = {"default", "mojprop"}
 
