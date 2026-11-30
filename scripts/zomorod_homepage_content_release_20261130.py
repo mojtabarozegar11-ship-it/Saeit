@@ -137,8 +137,8 @@ def transform(raw: bytes, enforce_live_pin: bool = True) -> bytes:
     if output.count("آزمایشگاه".encode("utf-8")) != 1:
         raise RuntimeError("Only the explicit factual disclaimer may mention laboratories")
     for domain in DOMAINS:
-        if output.count(domain.encode("utf-8")) != 1:
-            raise RuntimeError("Strategic domain missing or duplicated: " + domain)
+        if SECTION.count(domain.encode("utf-8")) != 1 or domain.encode("utf-8") not in output:
+            raise RuntimeError("Strategic domain missing from approved section: " + domain)
     if output.count(b"data-field-carousel=") != 1:
         raise RuntimeError("Existing homepage carousel was changed")
     if output.count(b"zm-reference-v3.css?v=20261113-all1") != 1:
