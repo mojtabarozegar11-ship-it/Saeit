@@ -127,6 +127,7 @@ For MojProp and MojPlayWin, verify all of the following:
 - Do not enable MojProp paid checkout, issue invoices, change receiver addresses, migrate production, deploy, restart Passenger, or send customer communications as part of this ADR.
 - Do not weaken wallet-ownership signature verification or nonce/replay controls to make invoice issuance appear functional.
 - Do not market the Starter30 training product as a funded account or cash-payout entitlement unless a separately approved, implemented and evidenced product contract supports that claim.
+- Do not interpret the existing source-level `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` or root landing-page host dispatch as authorization to expose paid commerce routes; these entries already exist in source but do not prove the live vhost/Passenger binding or payment readiness.
 - Do not claim payment readiness from source tests, a registered domain, or an unverified Passenger registration alone.
 
 ## 8. Current known blockers and evidence
