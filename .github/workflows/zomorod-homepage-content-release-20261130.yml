@@ -54,7 +54,6 @@ jobs:
           test -n "$HOST_KEY"
           d="$RUNNER_TEMP/zomorod-homepage-release"
           install -d -m 700 "$d"
-          trap 'rm -rf -- "$d"' EXIT
           printf '%s' "$HOST_KEY" | python3 -c 'import sys;s=sys.stdin.read();sys.stdout.write(s.replace("\r\n","\n").replace("\r","").replace("\\n","\n").rstrip()+"\n")' > "$d/key"
           chmod 600 "$d/key"
           ssh-keygen -y -P '' -f "$d/key" >/dev/null
