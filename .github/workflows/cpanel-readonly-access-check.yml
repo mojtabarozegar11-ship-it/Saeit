@@ -89,7 +89,7 @@ jobs:
           }
           trap cleanup_temp_file EXIT HUP INT TERM
           temp_file="$(mktemp "$HOME/public_html/.cpanel-write-check.XXXXXX")"
-          marker="cpanel-write-check-$GITHUB_RUN_ID"
+          marker="cpanel-write-check-$(basename "$temp_file")"
           printf '%s\n' "$marker" > "$temp_file"
           test "$(cat "$temp_file")" = "$marker"
           echo "CPANEL_PUBLIC_HTML_TEMP_WRITE=verified"
