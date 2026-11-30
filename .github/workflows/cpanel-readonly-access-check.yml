@@ -31,7 +31,7 @@ jobs:
           d="$RUNNER_TEMP/cpanel-access-check-$GITHUB_RUN_ID"
           install -d -m 700 "$d"
           trap 'rm -rf -- "$d"' EXIT
-          printf '%s' "$HOST_KEY" | python3 -c 'import sys;s=sys.stdin.read();print(s.replace("\\r\\n","\\n").replace("\\r","").replace("\\\\n","\\n").rstrip()+"\\n",end="")' > "$d/key"
+          printf '%s' "$HOST_KEY" | python3 -c 'import sys;s=sys.stdin.read();print(s.replace(chr(13)+chr(10),chr(10)).replace(chr(13),"").replace(chr(92)+"n",chr(10)).rstrip()+chr(10),end="")' > "$d/key"
           chmod 600 "$d/key"
           ssh-keygen -y -P '' -f "$d/key" >/dev/null
           echo "VPS_RUNNER_COMMAND_EXECUTION=verified"
