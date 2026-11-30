@@ -188,6 +188,29 @@ class WalletChallenge(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class WalletNonceClaim(models.Model):
+    """One-time, invoice-bound wallet proof claim; separate from payment consumption."""
+    challenge = models.OneToOneField(
+        WalletChallenge, on_delete=models.PROTECT, related_name="nonce_claim"
+    )
+    invoice = models.OneToOneField(
+        Invoice, on_delete=models.PROTECT, related_name="wallet_nonce_claim"
+    )
+    buyer = models.ForeignKey(
+        Buyer, on_delete=models.PROTECT, related_name="wallet_nonce_claims"
+    )
+    nonce_digest = models.CharField(max_length=64, unique=True)
+    claimed_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(nonce_digest__regex=r"^[a-f0-9]{64}$"),
+                name="mpc_nonce_digest_sha256",
+            ),
+        ]
+
+
 class Entitlement(TimestampedModel):
     order_line = models.OneToOneField(OrderLine, on_delete=models.PROTECT, related_name="entitlement")
     buyer = models.ForeignKey(Buyer, on_delete=models.PROTECT, related_name="entitlements")
