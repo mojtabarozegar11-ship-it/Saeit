@@ -202,15 +202,6 @@ class WalletNonceClaim(models.Model):
     nonce_digest = models.CharField(max_length=64, unique=True)
     claimed_at = models.DateTimeField()
 
-    class Meta:
-        constraints = [
-            models.CheckConstraint(
-                condition=Q(nonce_digest__regex=r"^[a-f0-9]{64}$"),
-                name="mpc_nonce_digest_sha256",
-            ),
-        ]
-
-
 class Entitlement(TimestampedModel):
     order_line = models.OneToOneField(OrderLine, on_delete=models.PROTECT, related_name="entitlement")
     buyer = models.ForeignKey(Buyer, on_delete=models.PROTECT, related_name="entitlements")
