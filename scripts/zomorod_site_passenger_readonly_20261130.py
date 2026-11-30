@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Owner-triggered, strictly read-only Zomorodmelal cPanel/Passenger identity audit.
+
+This program runs on the authenticated cPanel account. It reads only UAPI
+metadata, Passenger directives, file-presence metadata and public HTTP GET
+responses. It never reads secrets, environment-file values, database contents,
+logs, customer records, or writes/restarts/deploys anything.
+"""
+from __future__ import annotations
+
+import json
+import os
+import pwd
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+DOMAIN = "zomorodmelal.ir"
+DOMAINS = {DOMAIN, "www." + DOMAIN}
+EXPECTED_USER = "zomorod2"
+CANDIDATES = ("Saeit", "zomorodmelal-app", "zomorodmelal-codex",
+              "repositories/Saeit", "repositories/zomorodmelal-codex")
+
+
+def uapi(*args: str) -> Any | None:
+    command = shutil.which("uapi")
+    if not command:
+        return None
+    try:
+        result = subprocess.run(
+            [command, "--output=json", *args],
+            capture_output=True, timeout=18, check=False,
+        )
+        if result.returncode != 0 or len(result.stdout) > 2_000_000:
+            return None
+        document = json.loads(result.stdout)
+        if not isinstance(document, dict):
+            return None
+        status = document.get("result", {}).get("status") if isinstance(document.get("result"), dict) else document.get("status")
+        if status not in (1, True, "1", None):
+            return None
+        return document
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def walk(node: Any):
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from walk(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from walk(value)
+
+
+def domain_records(document: Any, root_fields: tuple[str, ...]) -> list[dict[str, str]]:
+    found: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in walk(document):
+        domain = next((item.get(k) for k in ("domain", "domain_name", "domainname", "name")
+                       if isinstance(item.get(k), str)), None)
+        root = next((item.get(k) for k in root_fields if isinstance(item.get(k), str)), None)
+        if isinstance(domain, str) and domain.lower().strip() in DOMAINS and isinstance(root, str) and root.strip():
+            key = (domain.lower().strip(), root.strip())
+            if key not in seen:
+                seen.add(key)
+                found.append({"domain": key[0], "root": key[1]})
+    return found
+
+
+def safe_path(home: Path, value: str) -> Path | None:
+    candidate = Path(value).expanduser()
+    if not candidate.is_absolute():
+        candidate = home / candidate
+    try:
+        resolved = candidate.resolve(strict=False)
+        if resolved != home and home not in resolved.parents:
+            return None
+        return resolved
+    except (OSError, RuntimeError):
+        return None
+
+
+def file_flags(root: Path) -> dict[str, bool]:
+    names = ("manage.py", "passenger_wsgi.py", "requirements-host.txt",
+             "requirements.txt", "config/settings.py", "tmp/restart.txt")
+    return {name: (root / name).is_file() and not (root / name).is_symlink()
+            for name in names}
+
+
+def main() -> int:
+    if pwd.getpwuid(os.geteuid()).pw_name != EXPECTED_USER:
+        print("ZOMOROD_CPanel_IDENTITY=REJECTED")
+        return 2
+
+    home = Path.home().resolve()
+    print("ZOMOROD_CPanel_IDENTITY=VERIFIED")
+    print("ZOMOROD_READ_ONLY=TRUE")
+    print("ZOMOROD_EXPECTED_DOMAIN=" + DOMAIN)
+
+    domains = uapi("DomainInfo", "domains_data", "format=hash")
+    if domains is None:
+        domains = uapi("DomainInfo", "list_domains")
+    domain_roots = domain_records(
+        domains, ("documentroot", "document_root", "docroot",
+                  "document_root_directory", "root")
+    ) if domains is not None else []
+    print("ZOMOROD_DOMAININFO=" + ("OK" if domains is not None else "UNAVAILABLE"))
+    if domain_roots:
+        for record in domain_roots:
+            path = safe_path(home, record["root"])
+            print("ZOMOROD_DOMAIN_DOCROOT=" + record["domain"] + "|" +
+                  (str(path) if path else "OUTSIDE_ACCOUNT_HOME"))
+    else:
+        print("ZOMOROD_DOMAIN_DOCROOT=NO_MATCH")
+
+    passenger = uapi("PassengerApps", "list_applications")
+    passenger_roots = domain_records(
+        passenger, ("app_root", "application_root", "app_path", "path")
+    ) if passenger is not None else []
+    print("ZOMOROD_PASSENGER_UAPI=" + ("OK" if passenger is not None else "UNAVAILABLE"))
+    if passenger_roots:
+        for record in passenger_roots:
+            path = safe_path(home, record["root"])
+            if path is None:
+                print("ZOMOROD_PASSENGER_ROOT=" + record["domain"] + "|OUTSIDE_ACCOUNT_HOME")
+                continue
+            print("ZOMOROD_PASSENGER_ROOT=" + record["domain"] + "|" + str(path))
+            print("ZOMOROD_PASSENGER_FILES=" + json.dumps(file_flags(path), sort_keys=True))
+    else:
+        print("ZOMOROD_PASSENGER_ROOT=NO_MATCH")
+
+    webroot = home / "public_html"
+    htaccess = webroot / ".htaccess"
+    directives: dict[str, str] = {}
+    if htaccess.is_file() and not htaccess.is_symlink():
+        try:
+            for raw in htaccess.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parts = line.split(None, 1)
+                if len(parts) == 2 and parts[0].lower() in {
+                    "passengerapproot", "passengerbaseuri", "passengerpython",
+                    "passengerstartupfile", "passengerenabled",
+                }:
+                    directives[parts[0].lower()] = parts[1].strip().strip('"').strip("'")
+        except OSError:
+            directives = {}
+    print("ZOMOROD_PUBLIC_HTML_PRESENT=" + str(webroot.is_dir()).lower())
+    print("ZOMOROD_HTACCESS_PRESENT=" + str(htaccess.is_file() and not htaccess.is_symlink()).lower())
+    for key in ("passengerapproot", "passengerbaseuri", "passengerpython",
+                "passengerstartupfile", "passengerenabled"):
+        value = directives.get(key)
+        if value is None:
+            state = "ABSENT"
+        elif key == "passengerpython":
+            state = ("CLOUDLINUX_SELECTOR" if "lswsgi" in value.lower()
+                     else "VIRTUALENV" if "/virtualenv/" in value
+                     else "OTHER")
+        elif key == "passengerapproot":
+            path = safe_path(home, value)
+            state = str(path) if path else "OUTSIDE_ACCOUNT_HOME"
+        else:
+            state = value[:180]
+        print("ZOMOROD_HTACCESS_" + key.upper() + "=" + state)
+
+    for relative in CANDIDATES:
+        path = home / relative
+        if path.is_dir() and not path.is_symlink():
+            print("ZOMOROD_CANDIDATE_ROOT=" + str(path) + "|" +
+                  json.dumps(file_flags(path), sort_keys=True))
+
+    for route in ("/", "/api/health/", "/admin/login/"):
+        try:
+            result = subprocess.run(
+                ["curl", "--silent", "--show-error", "--location",
+                 "--connect-timeout", "5", "--max-time", "15",
+                 "--output", "/dev/null", "--write-out", "%{http_code}",
+                 "https://" + DOMAIN + route],
+                capture_output=True, text=True, timeout=18, check=False,
+            )
+            code = result.stdout.strip() if result.returncode == 0 else "000"
+            if len(code) != 3 or not code.isdigit():
+                code = "000"
+        except (OSError, subprocess.TimeoutExpired):
+            code = "000"
+        print("ZOMOROD_PUBLIC_GET=" + route + "|" + code)
+
+    print("ZOMOROD_MUTATIONS=NONE")
+    print("ZOMOROD_RESTARTS=NONE")
+    print("ZOMOROD_DATABASE_CONTENT_READ=NONE")
+    print("ZOMOROD_SECRETS_READ=NONE")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
