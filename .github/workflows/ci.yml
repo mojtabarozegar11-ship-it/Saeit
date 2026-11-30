@@ -35,7 +35,6 @@ jobs:
           if [ "$(lsb_release -rs)" != "24.04" ]; then
             echo "::error::AVA isolation requires pinned Ubuntu 24.04"; exit 1
           fi
-          # Read existing host policy; never lower any kernel or AppArmor setting.
           policy=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
           if [ ! -r "$policy" ]; then
             echo "::error::AppArmor namespace policy unavailable"; exit 1
@@ -59,8 +58,6 @@ jobs:
           fi
           sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
           echo "Running actual rootless network and filesystem isolation assertions"
-          # Execute real assertions INSIDE the rootless, networkless sandbox.
-          # A missing namespace, readable host /etc, or network path fails CI.
           /usr/bin/bwrap --unshare-user --unshare-net --unshare-pid --unshare-ipc --unshare-uts \
             --die-with-parent --new-session \
             --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
@@ -84,5 +81,6 @@ jobs:
         run: python manage.py collectstatic --noinput
       - name: Run tests
         env:
+          DJANGO_SETTINGS_MODULE: config.test_settings
           PYTHONPATH: ${{ runner.temp }}/mpw-pdf-parser
         run: pytest -q
