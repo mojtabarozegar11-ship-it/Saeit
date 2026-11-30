@@ -310,7 +310,7 @@ def selftest() -> None:
     result = transform(sample, enforce_live_pin=False)
     assert MARKER in result and result.count(MARKER) == 1
     assert result.count("آزمایشگاه".encode("utf-8")) == 1
-    assert b"پژوهش و خدمات آزمایشگاهی" not in result
+    assert "پژوهش و خدمات آزمایشگاهی".encode("utf-8") not in result
     assert all(domain.encode("utf-8") in result for domain in DOMAINS)
     assert b"zm-reference-v3.css?v=20261113-all1" in result
     assert b"zm-reference-v3.js?v=20261113-all1" in result
