@@ -23,6 +23,8 @@ CAPACITY = "b" * 64
 
 class SimulationStageLedgerTests(TestCase):
     databases = {DB}
+
+    def setUp(self):
         identity = PropSimulationIdentity.objects.using(DB).create(
             subject_key="stage-ledger-test",
             email_digest="c" * 64,
