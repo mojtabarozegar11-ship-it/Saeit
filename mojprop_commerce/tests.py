@@ -36,6 +36,7 @@ class MojPropRouterTests(SimpleTestCase):
         self.assertTrue(router.allow_migrate("mojprop", "mojprop_commerce", "buyer"))
 
 
+@override_settings(DATABASE_ROUTERS=())
 class MojPropLedgerTests(TestCase):
     def test_ledger_is_append_only(self):
         buyer = Buyer.objects.create()
@@ -50,6 +51,7 @@ class MojPropLedgerTests(TestCase):
             entry.delete()
 
 
+@override_settings(DATABASE_ROUTERS=())
 class MojPropPaymentServiceTests(TestCase):
     def test_wrong_database_alias_is_rejected(self):
         with self.assertRaises(PaymentEvidenceRejected):
