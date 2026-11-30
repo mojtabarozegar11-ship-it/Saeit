@@ -84,5 +84,6 @@ jobs:
         run: python manage.py collectstatic --noinput
       - name: Run tests
         env:
+          DJANGO_SETTINGS_MODULE: config.test_settings
           PYTHONPATH: ${{ runner.temp }}/mpw-pdf-parser
         run: pytest -q
