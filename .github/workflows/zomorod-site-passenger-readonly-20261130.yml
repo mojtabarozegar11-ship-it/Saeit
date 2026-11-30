@@ -93,6 +93,7 @@ jobs:
           if not safe:
               raise SystemExit("NO_SANITIZED_EVIDENCE")
           print("\n".join(safe))
+          import hashlib
           git_candidates = (
               "6b4e460f65b556dcdb95fda8f9beaeaab996b3a8",
               "6ec3e6ee768ba018c6bda6a052b8bb6a56b085ca",
@@ -111,7 +112,6 @@ jobs:
                      if line.startswith("ZOMOROD_PUBLIC_INDEX_SHA256=")), "") else "NO"))
           live = next((line.split("=", 1)[1] for line in lines
                        if line.startswith("ZOMOROD_PUBLIC_INDEX_SHA256=")), "UNAVAILABLE")
-          import hashlib
           for candidate in (
               "content/zomorod-vision-v3/index.html",
               "content/zomorod-nexus-20261112/index.html",
