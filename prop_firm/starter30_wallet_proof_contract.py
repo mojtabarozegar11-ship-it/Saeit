@@ -28,7 +28,7 @@ _AMOUNT_SUN = 30_000_000
 _MAX_AGE_SECONDS = 600
 _TRON = re.compile(r"T[1-9A-HJ-NP-Za-km-z]{33}\Z")
 _DIGEST = re.compile(r"[a-f0-9]{64}\Z")
-_REFERENCE = re.compile(r"[A-Za-z0-9_-]{8,100}\Z")
+_REFERENCE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\Z")
 _SIGNATURE = re.compile(r"0x[a-fA-F0-9]{130}\Z")
 
 
