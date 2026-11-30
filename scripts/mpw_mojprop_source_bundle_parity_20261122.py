@@ -39,7 +39,8 @@ REQUIRED = {
     "prop_firm/simulation_identity_adapter.py": "0b4e6bf2050634816314b0ced5b8e424f5a5d2ad",
     "prop_firm/starter30_checkout_email.py": "dc6cdf6daae0b3649a1db4811f4aa3834e37df38",
     "prop_firm/starter30_receiver_pool.py": "505a78b499d1f2f41f77de1c3396f80c826261bd",
-    "config/mojprop_db_router.py": "90b08b8b3d9b07a8b7d0d854b39a675735db276b",
+    # Updated 2026-11-30 for the reviewed tenant-router extension adding the WalletNonceClaim model label. This pins source identity only; it does not authorize a live cPanel copy or production release.
+    "config/mojprop_db_router.py": "f19703ca56e988102190d9115aa0bd391542ba06",
 }
 EXPECTED_COUNT = 12
 
