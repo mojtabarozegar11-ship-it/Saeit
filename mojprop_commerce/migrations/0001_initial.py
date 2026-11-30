@@ -60,7 +60,7 @@ class Migration(migrations.Migration):
             ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
             ("created_at", models.DateTimeField(auto_now_add=True)), ("updated_at", models.DateTimeField(auto_now=True)),
             ("invoice_ref", models.UUIDField(default=uuid.uuid4, editable=False, unique=True)), ("network", models.CharField(max_length=32)),
-            ("asset", models.CharField(max_length=12)), ("recipient", models.CharField(max_length=100)), ("amount_atomic", models.CharField(max_length=80)),
+            ("asset", models.CharField(max_length=12)), ("recipient", models.CharField(max_length=100)), ("expected_sender", models.CharField(max_length=100)), ("wallet_challenge_ref", models.UUIDField()), ("amount_atomic", models.CharField(max_length=80)),
             ("expires_at", models.DateTimeField()), ("status", models.CharField(choices=[("awaiting", "Awaiting finality"), ("paid", "Finalized payment"), ("expired", "Expired"), ("review", "Manual review")], default="awaiting", max_length=16)),
             ("order", models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name="invoice", to="mojprop_commerce.order")),
         ]),
