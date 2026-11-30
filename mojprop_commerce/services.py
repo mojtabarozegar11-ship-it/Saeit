@@ -3,11 +3,23 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from .models import ChainReceipt, Invoice, LedgerEntry, Order
+from .models import ChainReceipt, Invoice, LedgerEntry, Order, WalletChallenge
 
 
 class PaymentEvidenceRejected(ValidationError):
     pass
+
+
+def validate_invoice_receipt_match(*, invoice, challenge, network, sender, recipient, amount_atomic):
+    """Pure invariant check shared by the verifier service and unit tests."""
+    if challenge is None or challenge.verified_at is None or challenge.consumed_at is not None:
+        raise PaymentEvidenceRejected("A fresh verified wallet-ownership challenge is required")
+    if challenge.address != sender or challenge.network != network:
+        raise PaymentEvidenceRejected("Transaction sender does not match the verified wallet")
+    expected = (invoice.network, invoice.recipient, invoice.expected_sender, invoice.amount_atomic)
+    observed = (network, recipient, sender, str(amount_atomic))
+    if expected != observed:
+        raise PaymentEvidenceRejected("Chain receipt does not match immutable invoice and payer binding")
 
 
 def record_finalized_native_receipt(*, invoice_ref, network, txid, sender, recipient,
@@ -37,10 +49,16 @@ def record_finalized_native_receipt(*, invoice_ref, network, txid, sender, recip
             raise PaymentEvidenceRejected("Invoice already settled with different evidence")
         if invoice.status != Invoice.Status.AWAITING or invoice.expires_at <= timezone.now():
             raise PaymentEvidenceRejected("Invoice is not payable")
-        expected = (invoice.network, invoice.recipient, invoice.amount_atomic)
-        observed = (network, recipient, str(amount_atomic))
-        if expected != observed:
-            raise PaymentEvidenceRejected("Chain receipt does not match immutable invoice")
+        try:
+            challenge = WalletChallenge.objects.using(using).select_for_update().get(
+                challenge_ref=invoice.wallet_challenge_ref, buyer_id=invoice.order.buyer_id
+            )
+        except WalletChallenge.DoesNotExist as exc:
+            raise PaymentEvidenceRejected("Invoice wallet challenge is missing") from exc
+        validate_invoice_receipt_match(
+            invoice=invoice, challenge=challenge, network=network, sender=sender,
+            recipient=recipient, amount_atomic=amount_atomic,
+        )
         try:
             receipt = ChainReceipt.objects.using(using).create(
                 invoice=invoice, network=network, txid=txid, sender=sender,
@@ -55,6 +73,8 @@ def record_finalized_native_receipt(*, invoice_ref, network, txid, sender, recip
         order = Order.objects.using(using).select_for_update().get(pk=invoice.order_id)
         order.status = Order.Status.PAID
         order.save(using=using, update_fields=["status", "updated_at"])
+        challenge.consumed_at = timezone.now()
+        challenge.save(using=using, update_fields=["consumed_at"])
         return receipt, True
 
 
