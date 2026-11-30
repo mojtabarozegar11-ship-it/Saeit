@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           test ! -L scripts/zomorod_site_passenger_readonly_20261130.py
-          test "$(git hash-object -- scripts/zomorod_site_passenger_readonly_20261130.py)" = "ceff2a41b20aa399c30a77c5a1ff355cbd34f539"
+          test "$(git hash-object -- scripts/zomorod_site_passenger_readonly_20261130.py)" = "7670e9346461a45d71b66dc5f9d758fb3bb785c1"
           python3 -B -m py_compile scripts/zomorod_site_passenger_readonly_20261130.py
           echo "ZOMOROD_READONLY_AUDITOR_PIN=verified"
 
@@ -93,5 +93,18 @@ jobs:
           if not safe:
               raise SystemExit("NO_SANITIZED_EVIDENCE")
           print("\n".join(safe))
+          live = next((line.split("=", 1)[1] for line in lines
+                       if line.startswith("ZOMOROD_PUBLIC_INDEX_SHA256=")), "UNAVAILABLE")
+          import hashlib
+          for candidate in (
+              "content/zomorod-vision-v3/index.html",
+              "content/zomorod-nexus-20261112/index.html",
+              "content/zomorod-new-home/index.html",
+              "public/index.html",
+          ):
+              path = Path(candidate)
+              digest = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "MISSING"
+              print("ZOMOROD_SOURCE_MATCH=" + candidate + "|" +
+                    ("YES" if digest == live and live not in ("UNAVAILABLE", "NOT_FOUND") else "NO"))
           PY
           echo "ZOMOROD_SITE_PASSENGER_READONLY=PASS"
