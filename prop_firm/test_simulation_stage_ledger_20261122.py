@@ -1,9 +1,7 @@
 """Focused isolated tests for the 14-level simulation transition ledger."""
 
 from decimal import Decimal as D
-from unittest.mock import patch
-
-from django.test import TestCase, override_settings
+from django.test import TestCase
 
 from prop_firm.models import (
     PropSimulationAccount,
@@ -18,22 +16,13 @@ from prop_firm.simulation_stage_ledger import (
 from prop_firm.rules import LEVELS
 
 
-DB = "default"
+DB = "mojprop"
 PERFORMANCE = "a" * 64
 CAPACITY = "b" * 64
 
 
-@override_settings(MPW_MOJPROP_DB_ALIAS_ENABLED=False)
 class SimulationStageLedgerTests(TestCase):
     databases = {DB}
-
-    def setUp(self):
-        self.alias_patch = patch(
-            "prop_firm.simulation_stage_ledger.MOJPROP_DB_ALIAS",
-            DB,
-        )
-        self.alias_patch.start()
-        self.addCleanup(self.alias_patch.stop)
         identity = PropSimulationIdentity.objects.using(DB).create(
             subject_key="stage-ledger-test",
             email_digest="c" * 64,
