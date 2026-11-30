@@ -21,6 +21,33 @@ class MojPropPaymentLiveTruthTests(unittest.TestCase):
         self.assertIn('href="/mojprop-starter30-checkout/"', text)
         self.assertIn("never transfer TRX before a server-issued invoice", text)
 
+    def test_public_homepage_does_not_advertise_unavailable_weekly_brief_checkout(self):
+        homepage = (
+            Path(__file__).resolve().parents[1]
+            / "templates/moj-prop-v4/index.html"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("Buy Weekly Brief", homepage)
+        self.assertNotIn("/commerce/book/1467/", homepage)
+        self.assertIn("Request Signal Desk terms — no payment", homepage)
+
+    def test_public_homepage_does_not_claim_starter30_invoice_issuance_is_open(self):
+        homepage = (
+            Path(__file__).resolve().parents[1]
+            / "templates/moj-prop-v4/index.html"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn(
+            "secure 30 TRX invoice issuance is open after email and payer-wallet verification",
+            homepage,
+        )
+        self.assertIn(
+            "invoice issuance requires independent customer, receiving-wallet and reward-funding validation",
+            homepage,
+        )
+        self.assertIn(
+            "do not send TRX unless a valid server-issued invoice is explicitly provided",
+            homepage,
+        )
+
     def test_visible_payment_status_never_claims_unconditional_collectability(self):
         text = PAYMENT.read_text(encoding="utf-8")
         self.assertIn(
