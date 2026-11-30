@@ -84,3 +84,19 @@ class MojPropPaymentServiceTests(TestCase):
                 invoice=invoice, challenge=challenge, network="tron-mainnet", sender="Tsender",
                 recipient="Treceiver", amount_atomic="30000000",
             )
+
+
+class MojPropSignalGateTests(SimpleTestCase):
+    def test_signal_activation_requires_tenant_database(self):
+        from .services import activate_signal_subscription
+        with self.assertRaises(ValidationError):
+            activate_signal_subscription(order_line_id=1, plan_code="weekly", starts_at=timezone.now(), using="default")
+
+    def test_delivery_requires_tenant_database(self):
+        from .services import record_signal_delivery
+        with self.assertRaises(ValidationError):
+            record_signal_delivery(
+                subscription_id=1, issue_id=1, channel="portal",
+                evidence_digest="a" * 64, idempotency_key="test",
+                delivered_at=timezone.now(), using="default",
+            )
