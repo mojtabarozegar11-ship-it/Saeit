@@ -3,7 +3,8 @@ import uuid
 from decimal import Decimal
 from types import SimpleNamespace
 
-from django.core.exceptions import ValidationError
+from django.apps import apps
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
@@ -14,7 +15,7 @@ from .services import PaymentEvidenceRejected, record_finalized_native_receipt, 
 class MojPropModelBoundaryTests(SimpleTestCase):
     def test_models_have_no_cross_tenant_or_auth_relations(self):
         forbidden = {"core", "mpw_commerce", "auth"}
-        for model in (Buyer, CatalogProduct, Order, Invoice, LedgerEntry):
+        for model in apps.get_app_config("mojprop_commerce").get_models():
             for field in model._meta.get_fields():
                 remote = getattr(field, "remote_field", None)
                 target = getattr(remote, "model", None)
@@ -34,6 +35,28 @@ class MojPropRouterTests(SimpleTestCase):
         self.assertFalse(router.allow_relation(Buyer(), Product()))
         self.assertFalse(router.allow_migrate("default", "mojprop_commerce", "buyer"))
         self.assertTrue(router.allow_migrate("mojprop", "mojprop_commerce", "buyer"))
+
+    def test_commerce_models_fail_closed_when_tenant_alias_is_missing(self):
+        from config.mojprop_db_router import MojPropDatabaseRouter
+        router = MojPropDatabaseRouter()
+        with override_settings(DATABASES={
+            "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}
+        }):
+            with self.assertRaises(ImproperlyConfigured):
+                router.db_for_read(Buyer)
+            with self.assertRaises(ImproperlyConfigured):
+                router.db_for_write(Buyer)
+
+    def test_every_registered_commerce_model_is_routed_to_tenant_alias(self):
+        from config.mojprop_db_router import MOJPROP_COMMERCE_MODEL_LABELS, MojPropDatabaseRouter
+        models = tuple(apps.get_app_config("mojprop_commerce").get_models())
+        self.assertEqual({m._meta.label_lower for m in models}, set(MOJPROP_COMMERCE_MODEL_LABELS))
+        router = MojPropDatabaseRouter()
+        for model in models:
+            self.assertEqual(router.db_for_read(model), "mojprop")
+            self.assertEqual(router.db_for_write(model), "mojprop")
+            self.assertFalse(router.allow_migrate("default", model._meta.app_label, model._meta.model_name))
+            self.assertTrue(router.allow_migrate("mojprop", model._meta.app_label, model._meta.model_name))
 
 
 class MojPropLedgerTests(TestCase):
