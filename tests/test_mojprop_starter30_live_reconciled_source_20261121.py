@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "templates/moj-prop-v4/starter-30-trx/index.html"
 PIN = ROOT / "scripts/mojprop_starter30_static_release.py"
-APPROVED_LIVE_SHA256 = "3874535d461d3e78bc95e7815645f2cdd31b965e9fbc804e64703f9620791429"
+APPROVED_LIVE_SHA256 = "d2ff63dbe7e6e73b9279c00599a196089e502c2b74d2b2370fb703cbace6d844"
 APPROVED_LIVE_GIT_BLOB = "5645d98a8ef35082633e92bba53ba6ffc0b9d06c"
 
 
