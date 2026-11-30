@@ -120,16 +120,39 @@ def activate_signal_subscription(*, order_line_id, plan_code, starts_at, using="
         ), True
 
 
+def _delivery_receipt_payload_matches(existing, *, subscription_id, issue_id,
+                                        recipient_subject, channel, delivered_at,
+                                        evidence_digest):
+    """Compare every immutable delivery field before treating a retry as idempotent."""
+    return (
+        existing.subscription_id == subscription_id
+        and existing.issue_id == issue_id
+        and existing.recipient_subject == recipient_subject
+        and existing.channel == channel
+        and existing.delivered_at == delivered_at
+        and existing.evidence_digest == evidence_digest
+    )
+
+
 def record_signal_delivery(*, subscription_id, issue_id, channel, evidence_digest,
                            idempotency_key, delivered_at, using="mojprop"):
     """Record a delivery receipt only for an active paid subscription and published issue."""
     if using != "mojprop":
         raise ValidationError("MojProp signal delivery requires the mojprop database alias")
     from .models import ResearchIssue, SignalDeliveryReceipt, SignalSubscription
-    if len(evidence_digest) != 64 or any(c not in "0123456789abcdef" for c in evidence_digest):
+    if (not isinstance(evidence_digest, str) or len(evidence_digest) != 64
+            or any(c not in "0123456789abcdef" for c in evidence_digest)):
         raise ValidationError("Delivery evidence must be lowercase SHA-256")
+    if (not isinstance(idempotency_key, str) or not idempotency_key
+            or len(idempotency_key) > 128):
+        raise ValidationError("A bounded delivery idempotency key is required")
+    if (not isinstance(channel, str) or not channel.strip() or len(channel) > 32):
+        raise ValidationError("A bounded delivery channel is required")
+    if (not isinstance(delivered_at, timezone.datetime)
+            or timezone.is_naive(delivered_at)):
+        raise ValidationError("Delivery timestamp must be timezone-aware")
     with transaction.atomic(using=using):
-        subscription = SignalSubscription.objects.using(using).select_for_update().get(pk=subscription_id)
+        subscription = SignalSubscription.objects.using(using).select_for_update().select_related("buyer").get(pk=subscription_id)
         issue = ResearchIssue.objects.using(using).get(pk=issue_id, status=ResearchIssue.Status.PUBLISHED)
         if subscription.status != "active" or not subscription.starts_at or not subscription.ends_at:
             raise ValidationError("An active bounded subscription is required")
@@ -137,14 +160,27 @@ def record_signal_delivery(*, subscription_id, issue_id, channel, evidence_diges
             raise ValidationError("Delivery timestamp is outside the paid subscription term")
         if subscription.plan_id != issue.plan_id:
             raise ValidationError("Research issue is outside the subscribed plan")
-        existing = SignalDeliveryReceipt.objects.using(using).filter(idempotency_key=idempotency_key).first()
+        recipient_subject = subscription.buyer.subject_id
+        existing = SignalDeliveryReceipt.objects.using(using).filter(
+            idempotency_key=idempotency_key
+        ).first()
+        if existing is None:
+            # A subscription/issue pair is also unique. Treat a repeated delivery
+            # as idempotent only when the complete original payload is identical.
+            existing = SignalDeliveryReceipt.objects.using(using).filter(
+                subscription=subscription, issue=issue
+            ).first()
         if existing:
-            if existing.subscription_id == subscription.pk and existing.issue_id == issue.pk:
+            if _delivery_receipt_payload_matches(
+                existing, subscription_id=subscription.pk, issue_id=issue.pk,
+                recipient_subject=recipient_subject, channel=channel,
+                delivered_at=delivered_at, evidence_digest=evidence_digest,
+            ):
                 return existing, False
-            raise ValidationError("Delivery idempotency key was reused for another issue")
+            raise ValidationError("Delivery retry conflicts with the original immutable receipt")
         return SignalDeliveryReceipt.objects.using(using).create(
             subscription=subscription, issue=issue, channel=channel,
-            recipient_subject=subscription.buyer.subject_id,
+            recipient_subject=recipient_subject,
             delivered_at=delivered_at, evidence_digest=evidence_digest,
             idempotency_key=idempotency_key,
         ), True
