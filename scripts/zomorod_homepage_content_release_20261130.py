@@ -231,8 +231,8 @@ def verify(run: str) -> None:
     transform_reverse_check = (
         MARKER in content and
         all(domain.encode("utf-8") in content for domain in DOMAINS) and
-        b"پژوهش و خدمات آزمایشگاهی" not in content and
-        b"پژوهش‌های آزمایشگاهی" not in content
+        "پژوهش و خدمات آزمایشگاهی".encode("utf-8") not in content and
+        "پژوهش‌های آزمایشگاهی".encode("utf-8") not in content
     )
     if not transform_reverse_check:
         raise RuntimeError("Published factual content contract failed")
