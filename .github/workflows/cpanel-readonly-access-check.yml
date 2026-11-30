@@ -30,7 +30,6 @@ jobs:
           test -n "$VPS_KEY" && test -n "$HOST_KEY"
           d="$RUNNER_TEMP/cpanel-access-check"
           install -d -m 700 "$d"
-          trap 'rm -rf -- "$d"' EXIT
           printf '%s' "$VPS_KEY" | python3 -c 'import sys; s=sys.stdin.read(); print(s.replace(chr(13)+chr(10),chr(10)).replace(chr(13),"").replace(chr(92)+"n",chr(10)).rstrip()+chr(10),end="")' > "$d/vps.key"
           printf '%s' "$HOST_KEY" | python3 -c 'import sys; s=sys.stdin.read(); print(s.replace(chr(13)+chr(10),chr(10)).replace(chr(13),"").replace(chr(92)+"n",chr(10)).rstrip()+chr(10),end="")' > "$d/cpanel.key"
           chmod 600 "$d/"*.key
