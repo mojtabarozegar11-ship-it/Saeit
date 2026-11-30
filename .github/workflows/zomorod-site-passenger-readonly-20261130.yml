@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           test ! -L scripts/zomorod_site_passenger_readonly_20261130.py
-          test "$(git hash-object -- scripts/zomorod_site_passenger_readonly_20261130.py)" = "07bad09730658e3efe6a6199b9378b8e165fb14a"
+          test "$(git hash-object -- scripts/zomorod_site_passenger_readonly_20261130.py)" = "1ae9e1851c49efcbff07a19880f92dc106306359"
           python3 -B -m py_compile scripts/zomorod_site_passenger_readonly_20261130.py
           echo "ZOMOROD_READONLY_AUDITOR_PIN=verified"
 
