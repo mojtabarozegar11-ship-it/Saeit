@@ -37,6 +37,7 @@ else:
                         "TEST": {"DEPENDENCIES": []}},
         },
         DATABASE_ROUTERS=["config.mojprop_db_router.MojPropDatabaseRouter"],
+        MPW_MOJPROP_DB_ALIAS_ENABLED=True,
         USE_TZ=True,
         DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
     )
