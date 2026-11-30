@@ -1,15 +1,84 @@
 """Explicit-alias, fail-closed commerce services for the MojProp tenant."""
 from datetime import datetime
+import re
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from .models import ChainReceipt, Invoice, LedgerEntry, Order, WalletChallenge
+from .models import ChainReceipt, Invoice, LedgerEntry, Order, WalletChallenge, WalletNonceClaim
 
 
 class PaymentEvidenceRejected(ValidationError):
     pass
+
+
+def claim_wallet_nonce_once(nonce_digest, invoice_ref, *, using="mojprop"):
+    """Atomically claim a verified wallet challenge for exactly one invoice.
+
+    This is called only after server-side signature recovery. The separate
+    WalletNonceClaim row makes proof replay prevention independent from
+    Invoice/WalletChallenge.consumed_at, which remains reserved for payment
+    settlement. All reads and writes stay on the explicit tenant alias.
+    """
+    if using != "mojprop":
+        raise PaymentEvidenceRejected("Wallet nonce claims require the mojprop database alias")
+    if not isinstance(nonce_digest, str) or re.fullmatch(r"[a-f0-9]{64}", nonce_digest) is None:
+        raise PaymentEvidenceRejected("A lowercase SHA-256 nonce digest is required")
+    if not isinstance(invoice_ref, str) or not invoice_ref or len(invoice_ref) > 64:
+        raise PaymentEvidenceRejected("A valid invoice reference is required")
+
+    now = timezone.now()
+    with transaction.atomic(using=using):
+        invoice = (
+            Invoice.objects.using(using)
+            .select_for_update()
+            .select_related("order")
+            .filter(invoice_ref=invoice_ref)
+            .first()
+        )
+        if (
+            invoice is None
+            or invoice.status != Invoice.Status.AWAITING
+            or invoice.expires_at <= now
+        ):
+            return False
+
+        challenge = (
+            WalletChallenge.objects.using(using)
+            .select_for_update()
+            .filter(challenge_ref=invoice.wallet_challenge_ref)
+            .first()
+        )
+        if (
+            challenge is None
+            or challenge.nonce_digest != nonce_digest
+            or challenge.buyer_id != invoice.order.buyer_id
+            or challenge.network != invoice.network
+            or challenge.address != invoice.expected_sender
+            or challenge.expires_at <= now
+            or challenge.verified_at is not None
+            or challenge.consumed_at is not None
+        ):
+            return False
+
+        try:
+            # Nested savepoint lets a duplicate unique claim fail closed without
+            # leaving the outer transaction unusable.
+            with transaction.atomic(using=using):
+                WalletNonceClaim.objects.using(using).create(
+                    challenge=challenge,
+                    invoice=invoice,
+                    buyer_id=invoice.order.buyer_id,
+                    nonce_digest=nonce_digest,
+                    claimed_at=now,
+                )
+        except IntegrityError:
+            return False
+
+        challenge.verified_at = now
+        challenge.save(using=using, update_fields=["verified_at"])
+        return True
 
 
 def validate_invoice_receipt_match(*, invoice, challenge, network, sender, recipient, amount_atomic):
