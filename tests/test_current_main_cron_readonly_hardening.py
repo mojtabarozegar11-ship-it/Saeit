@@ -55,6 +55,11 @@ def test_numeric_classifier_counts_active_tags_only_and_leaks_no_commands():
         "HEALTH_FACTORY_TAG_COUNTS=master:1,minute:1,lifecycle:0,"
         "products:1,warehouse:1,other:1"
     )
+    source = _source()
+    assert 'HEALTH_FACTORY_UNKNOWN_TAG_IDS=${unknown_tags:-none}' in source
+    assert 'if (token !~ /^(SAEIT_MASTER_AGENT_V1|SAEIT_FACTORY_EVERY_MINUTE_V1|SAEIT_FACTORY_LIFECYCLE_12_V1|SAEIT_AUTONOMOUS_PRODUCTS_V2|SAEIT_PRODUCTION_WAREHOUSE_V1)$/) print token' in source
+    assert 'SAEIT_[A-Z0-9_]+' in source
+    assert 'print line' not in source
     assert "/private/" not in output
     assert "NEVER_PRINT" not in output
 
