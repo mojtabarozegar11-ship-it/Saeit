@@ -10,7 +10,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from .models import Buyer, CatalogProduct, Invoice, LedgerEntry, Order
-from .services import PaymentEvidenceRejected, record_finalized_native_receipt, validate_invoice_receipt_match
+from .services import (PaymentEvidenceRejected, _delivery_receipt_payload_matches, record_finalized_native_receipt, validate_invoice_receipt_match)
 
 
 class MojPropModelBoundaryTests(SimpleTestCase):
@@ -248,3 +248,36 @@ class MojPropSignalGateTests(SimpleTestCase):
                 evidence_digest="a" * 64, idempotency_key="test",
                 delivered_at=timezone.now(), using="default",
             )
+
+
+class MojPropDeliveryIdempotencyTests(SimpleTestCase):
+    def setUp(self):
+        self.now = timezone.now()
+        self.subject = uuid.uuid4()
+        self.receipt = SimpleNamespace(
+            subscription_id=7, issue_id=11, recipient_subject=self.subject,
+            channel="portal", delivered_at=self.now, evidence_digest="a" * 64,
+        )
+        self.expected = dict(
+            subscription_id=7, issue_id=11, recipient_subject=self.subject,
+            channel="portal", delivered_at=self.now, evidence_digest="a" * 64,
+        )
+
+    def test_exact_delivery_retry_is_idempotent(self):
+        self.assertTrue(_delivery_receipt_payload_matches(self.receipt, **self.expected))
+
+    def test_changed_channel_is_not_idempotent(self):
+        changed = dict(self.expected, channel="email")
+        self.assertFalse(_delivery_receipt_payload_matches(self.receipt, **changed))
+
+    def test_changed_delivery_evidence_is_not_idempotent(self):
+        changed = dict(self.expected, evidence_digest="b" * 64)
+        self.assertFalse(_delivery_receipt_payload_matches(self.receipt, **changed))
+
+    def test_changed_recipient_is_not_idempotent(self):
+        changed = dict(self.expected, recipient_subject=uuid.uuid4())
+        self.assertFalse(_delivery_receipt_payload_matches(self.receipt, **changed))
+
+    def test_changed_delivery_time_is_not_idempotent(self):
+        changed = dict(self.expected, delivered_at=self.now + timedelta(seconds=1))
+        self.assertFalse(_delivery_receipt_payload_matches(self.receipt, **changed))
