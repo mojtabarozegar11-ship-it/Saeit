@@ -213,7 +213,7 @@ jobs:
               rows = []
               for child in children:
                   try:
-                      row = {"name":child.name[:120],"bytes":sizes.get(str(child),
+                      row = {"bytes":sizes.get(str(child),
                               child.stat().st_size if child.is_file() else None),
                              "age_days":round((time.time()-child.stat().st_mtime)/86400,1),
                              "kind":"dir" if child.is_dir() else "file",
@@ -251,14 +251,13 @@ jobs:
                       total_bytes+=info.st_size
                       suffix_counts[path.suffix.lower() or "(none)"]+=1
                       if info.st_size>=8*1024*1024:
-                          all_files.append({"path":path.relative_to(candidate).as_posix()[:180],
-                                            "bytes":info.st_size})
+                          all_files.append({"bytes":info.st_size})
                       if total_files>=50000:
                           truncated=True
                           break
                   if truncated:
                       break
-              sibling_dirs=sorted(p.name for p in ops.glob("toolchain-source-*")
+              sibling_dir_count=sum(1 for p in ops.glob("toolchain-source-*")
                                   if p.is_dir() and not p.is_symlink())
               source_extensions={".py",".sh",".yml",".yaml",".json",".toml",".ini",".conf",".service",".txt"}
               reference_files=[]
@@ -275,16 +274,16 @@ jobs:
                               if path.stat().st_size>2*1024*1024:
                                   continue
                               if candidate.name in path.read_text(errors="ignore"):
-                                  reference_files.append(path.relative_to(root).as_posix()[:200])
+                                  reference_files.append(True)
                           except OSError:
                               continue
               candidate_info={"present":True,"age_days":round((time.time()-candidate.stat().st_mtime)/86400,1),
                               "bytes":usage(candidate),"files":total_files,"file_bytes":total_bytes,
                               "file_inventory_truncated":truncated,"types":suffix_counts.most_common(25),
                               "largest_files":sorted(all_files,key=lambda row:-row["bytes"])[:30],
-                              "siblings":sibling_dirs,"cron_reference":str(candidate) in crontab_text or candidate.name in crontab_text,
+                              "sibling_directory_count":sibling_dir_count,"cron_reference":str(candidate) in crontab_text or candidate.name in crontab_text,
                               "process_reference":str(candidate) in process_text or candidate.name in process_text,
-                              "source_code_reference_files":sorted(set(reference_files))[:100],"deleted":0}
+                              "source_code_reference_file_count":len(reference_files),"deleted":0}
           print("FACTORY_OLD_SOURCE_GENERATION_READ_ONLY="+json.dumps(candidate_info,sort_keys=True))
           # Deep read-only candidate content audit; no deletion or mutation.
           deep_candidates = [
@@ -296,7 +295,7 @@ jobs:
           ]
           deep_rows = []
           for candidate in deep_candidates:
-              row = {"path": str(candidate.relative_to(root)), "present": candidate.exists(), "deleted": 0}
+              row = {"candidate_id": "candidate_" + str(len(deep_rows)+1), "present": candidate.exists(), "deleted": 0}
               if not candidate.exists():
                   deep_rows.append(row)
                   continue
@@ -321,10 +320,9 @@ jobs:
                       total_bytes += info.st_size
                       suffixes[path.suffix.lower() or "(none)"] += 1
                       if info.st_size >= 8 * 1024 * 1024:
-                          largest.append({"name": path.relative_to(candidate).as_posix()[:180],
-                                          "bytes": info.st_size})
+                          largest.append({"bytes": info.st_size})
               deep_rows.append({
-                  "path": str(candidate.relative_to(root)),
+                  "candidate_id": "candidate_" + str(len(deep_rows)+1),
                   "present": True,
                   "bytes": usage(candidate),
                   "age_days": round((time.time() - candidate.stat().st_mtime) / 86400, 1),
