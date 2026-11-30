@@ -64,7 +64,7 @@ class Starter30PublicOwnerPolicyParityTests(unittest.TestCase):
         self.assertNotIn("100% of every profit earned", view)
         self.assertNotIn("Every profit I earn after a successful pass is paid in full", view)
         self.assertIn("funded company settlement", view)
-        self.assertIn("no operating payout service is guaranteed", view)
+        self.assertIn("no profit, pass result or operating payout service is guaranteed", view)
 
     def test_04_guide_discloses_policy_not_actual_paid_reward(self):
         t = self.guide.lower()
