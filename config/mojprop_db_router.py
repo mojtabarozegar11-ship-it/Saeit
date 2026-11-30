@@ -15,6 +15,7 @@ MOJPROP_COMMERCE_MODEL_LABELS = frozenset({
     "mojprop_commerce.chainreceipt",
     "mojprop_commerce.ledgerentry",
     "mojprop_commerce.walletchallenge",
+    "mojprop_commerce.walletnonceclaim",
     "mojprop_commerce.entitlement",
     "mojprop_commerce.outboxevent",
     "mojprop_commerce.inboxevent",
