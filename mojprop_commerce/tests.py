@@ -9,8 +9,8 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from .models import Buyer, CatalogProduct, Invoice, LedgerEntry, Order
-from .services import (PaymentEvidenceRejected, _delivery_receipt_payload_matches, record_finalized_native_receipt, validate_invoice_receipt_match)
+from .models import Buyer, CatalogProduct, Invoice, LedgerEntry, Order, WalletChallenge, WalletNonceClaim
+from .services import (PaymentEvidenceRejected, _delivery_receipt_payload_matches, claim_wallet_nonce_once, record_finalized_native_receipt, validate_invoice_receipt_match)
 
 
 class MojPropModelBoundaryTests(SimpleTestCase):
@@ -281,3 +281,80 @@ class MojPropDeliveryIdempotencyTests(SimpleTestCase):
     def test_changed_delivery_time_is_not_idempotent(self):
         changed = dict(self.expected, delivered_at=self.now + timedelta(seconds=1))
         self.assertFalse(_delivery_receipt_payload_matches(self.receipt, **changed))
+
+
+@override_settings(DATABASE_ROUTERS=())
+class MojPropWalletNonceClaimTests(TestCase):
+    databases = {"default", "mojprop"}
+
+    def setUp(self):
+        self.now = timezone.now()
+        self.buyer = Buyer.objects.using("mojprop").create()
+        self.order = Order.objects.using("mojprop").create(
+            buyer=self.buyer,
+            idempotency_key=uuid.uuid4(),
+            currency="TRX",
+            total=Decimal("30"),
+            terms_snapshot={"version": "starter30-v1"},
+            status=Order.Status.AWAITING,
+        )
+        self.challenge_ref = uuid.uuid4()
+        self.nonce_digest = "a" * 64
+        self.invoice = Invoice.objects.using("mojprop").create(
+            order=self.order,
+            network="tron-mainnet",
+            asset="TRX",
+            recipient="TMerchantAddress",
+            expected_sender="TBuyerAddress",
+            wallet_challenge_ref=self.challenge_ref,
+            amount_atomic="30000000",
+            expires_at=self.now + timedelta(minutes=5),
+        )
+        self.challenge = WalletChallenge.objects.using("mojprop").create(
+            buyer=self.buyer,
+            challenge_ref=self.challenge_ref,
+            network="tron-mainnet",
+            address="TBuyerAddress",
+            nonce_digest=self.nonce_digest,
+            message_digest="b" * 64,
+            expires_at=self.now + timedelta(minutes=5),
+        )
+
+    def test_claim_is_invoice_bound_and_one_time(self):
+        self.assertTrue(claim_wallet_nonce_once(self.nonce_digest, str(self.invoice.invoice_ref)))
+        self.assertFalse(claim_wallet_nonce_once(self.nonce_digest, str(self.invoice.invoice_ref)))
+        self.assertEqual(WalletNonceClaim.objects.using("mojprop").count(), 1)
+        self.challenge.refresh_from_db(using="mojprop")
+        self.assertIsNotNone(self.challenge.verified_at)
+        # Payment settlement still needs the challenge; proof replay is tracked separately.
+        self.assertIsNone(self.challenge.consumed_at)
+
+    def test_claim_rejects_wrong_invoice_reference(self):
+        self.assertFalse(claim_wallet_nonce_once(self.nonce_digest, str(uuid.uuid4())))
+        self.assertEqual(WalletNonceClaim.objects.using("mojprop").count(), 0)
+
+    def test_claim_rejects_expired_invoice(self):
+        Invoice.objects.using("mojprop").filter(pk=self.invoice.pk).update(
+            expires_at=self.now - timedelta(seconds=1)
+        )
+        self.assertFalse(claim_wallet_nonce_once(self.nonce_digest, str(self.invoice.invoice_ref)))
+        self.assertEqual(WalletNonceClaim.objects.using("mojprop").count(), 0)
+
+    def test_claim_rejects_wrong_buyer_binding(self):
+        other_buyer = Buyer.objects.using("mojprop").create()
+        WalletChallenge.objects.using("mojprop").filter(pk=self.challenge.pk).update(
+            buyer=other_buyer
+        )
+        self.assertFalse(claim_wallet_nonce_once(self.nonce_digest, str(self.invoice.invoice_ref)))
+        self.assertEqual(WalletNonceClaim.objects.using("mojprop").count(), 0)
+
+    def test_claim_rejects_wrong_sender_binding(self):
+        WalletChallenge.objects.using("mojprop").filter(pk=self.challenge.pk).update(
+            address="TAttackerAddress"
+        )
+        self.assertFalse(claim_wallet_nonce_once(self.nonce_digest, str(self.invoice.invoice_ref)))
+        self.assertEqual(WalletNonceClaim.objects.using("mojprop").count(), 0)
+
+    def test_claim_rejects_wrong_database_alias(self):
+        with self.assertRaises(PaymentEvidenceRejected):
+            claim_wallet_nonce_once(self.nonce_digest, str(self.invoice.invoice_ref), using="default")
