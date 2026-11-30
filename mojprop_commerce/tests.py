@@ -7,7 +7,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from types import SimpleNamespace
 
-from .models import Buyer, CatalogProduct, LedgerEntry
+from .models import Buyer, CatalogProduct, Invoice, LedgerEntry, Order
 from .services import PaymentEvidenceRejected, record_finalized_native_receipt, validate_invoice_receipt_match
 
 
