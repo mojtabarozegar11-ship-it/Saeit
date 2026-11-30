@@ -1,0 +1,79 @@
+"""Architecture and fail-closed service tests for MojProp commerce."""
+import uuid
+from datetime import timedelta
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+
+from .models import Buyer, CatalogProduct, Invoice, LedgerEntry, Order
+from .services import PaymentEvidenceRejected, record_finalized_native_receipt
+
+
+class MojPropModelBoundaryTests(SimpleTestCase):
+    def test_models_have_no_cross_tenant_or_auth_relations(self):
+        forbidden = {"core", "mpw_commerce", "auth"}
+        for model in (Buyer, CatalogProduct, Order, Invoice, LedgerEntry):
+            for field in model._meta.get_fields():
+                remote = getattr(field, "remote_field", None)
+                target = getattr(remote, "model", None)
+                if target is not None and not isinstance(target, str):
+                    self.assertNotIn(target._meta.app_label, forbidden)
+
+
+class MojPropRouterTests(SimpleTestCase):
+    @override_settings(DATABASE_ROUTERS=("config.mojprop_db_router.MojPropDatabaseRouter",))
+    def test_router_routes_only_mojprop_commerce_models(self):
+        from config.mojprop_db_router import MojPropDatabaseRouter
+        from core.models import Product
+        router = MojPropDatabaseRouter()
+        self.assertEqual(router.db_for_read(Buyer), "mojprop")
+        self.assertIsNone(router.db_for_read(Product))
+        self.assertTrue(router.allow_relation(Buyer(), CatalogProduct()))
+        self.assertFalse(router.allow_relation(Buyer(), Product()))
+        self.assertFalse(router.allow_migrate("default", "mojprop_commerce", "buyer"))
+        self.assertTrue(router.allow_migrate("mojprop", "mojprop_commerce", "buyer"))
+
+
+class MojPropLedgerTests(TestCase):
+    def test_ledger_is_append_only(self):
+        buyer = Buyer.objects.create()
+        entry = LedgerEntry.objects.create(
+            buyer=buyer, idempotency_key="unit-test-1", entry_type="credit",
+            amount=Decimal("1"), currency="TRX", source_ref="test",
+        )
+        entry.amount = Decimal("2")
+        with self.assertRaises(ValidationError):
+            entry.save()
+        with self.assertRaises(ValidationError):
+            entry.delete()
+
+
+class MojPropPaymentServiceTests(TestCase):
+    def test_wrong_database_alias_is_rejected(self):
+        with self.assertRaises(PaymentEvidenceRejected):
+            record_finalized_native_receipt(
+                invoice_ref=uuid.uuid4(), network="tron-mainnet", txid="x",
+                sender="Tsender", recipient="Treceiver", amount_atomic="30000000",
+                block_number=1, evidence_digest="a" * 64, verifier="test",
+                finalized_at=timezone.now(), using="default",
+            )
+
+    def test_receipt_must_match_invoice_exactly(self):
+        buyer = Buyer.objects.create()
+        order = Order.objects.create(
+            buyer=buyer, idempotency_key=uuid.uuid4(), currency="TRX",
+            total=Decimal("30"), status=Order.Status.AWAITING,
+        )
+        invoice = Invoice.objects.create(
+            order=order, network="tron-mainnet", asset="TRX", recipient="Treceiver",
+            amount_atomic="30000000", expires_at=timezone.now() + timedelta(minutes=20),
+        )
+        with self.assertRaises(PaymentEvidenceRejected):
+            record_finalized_native_receipt(
+                invoice_ref=invoice.invoice_ref, network="tron-mainnet", txid="tx1",
+                sender="Tsender", recipient="Tattacker", amount_atomic="30000000",
+                block_number=1, evidence_digest="a" * 64, verifier="test",
+                finalized_at=timezone.now(), using="default",
+            )
