@@ -8,8 +8,10 @@ logs, customer records, or writes/restarts/deploys anything.
 """
 from __future__ import annotations
 
+import html as html_lib
 import json
 import os
+import re
 import pwd
 import shutil
 import subprocess
@@ -196,9 +198,15 @@ def main() -> int:
              "--max-filesize", "2000000", "https://" + DOMAIN + "/"],
             capture_output=True, timeout=18, check=False,
         )
+        body = homepage.stdout.decode("utf-8", "replace") if homepage.returncode == 0 else ""
         marker = "زمرد ملل؛ هوش زنده زمین"
-        present = homepage.returncode == 0 and marker.encode("utf-8") in homepage.stdout
+        present = marker in body
         print("ZOMOROD_HOME_MARKER=" + ("FOUND" if present else "MISSING"))
+        for tag, label in (("title", "ZOMOROD_HOME_TITLE"), ("h1", "ZOMOROD_HOME_H1")):
+            match = re.search(r"<" + tag + r"\\b[^>]*>(.*?)</" + tag + r">", body, re.I | re.S)
+            value = html_lib.unescape(re.sub(r"<[^>]+>", " ", match.group(1))).strip() if match else "NOT_FOUND"
+            value = re.sub(r"\\s+", " ", value)[:180]
+            print(label + "=" + value)
     except (OSError, subprocess.TimeoutExpired):
         print("ZOMOROD_HOME_MARKER=UNAVAILABLE")
 
