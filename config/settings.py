@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     # Accounting ledger is part of the production management desk.
     "accounting.apps.AccountingConfig",
     "prop_firm.apps.MojPropConfig",
+    "mojprop_commerce.apps.MojPropCommerceConfig",
 ]
 
 MIDDLEWARE = [
