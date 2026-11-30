@@ -160,7 +160,7 @@ def source_root(run_id: str) -> Path:
             "./journal-template.csv", "./journal-guide.txt",
             "30 TRX", "No real funded account",
             "server-issued invoice",
-            "100% of every profit earned",
+            "100% of independently verified eligible trader-earned profit",
             "connecting a wallet or declaring a sending address is optional."))
             or "Payment is currently unavailable" in starter):
         raise RuntimeError("Starter30 page is missing its live checkout and ethical delivery boundary")
