@@ -230,7 +230,14 @@ def main() -> int:
                   clean(description.group(1) if description else "") + "|" +
                   (href.group(1) if href else "NO_HREF"))
             card_count += 1
+            raw_card = re.sub(r"\s+", " ", card_match.group(1) + card_match.group(2) + "</a>").strip()
+            print("ZOMOROD_LIVE_CARD_HTML=" + raw_card[:3500])
+
         print("ZOMOROD_LIVE_FIELD_CARD_COUNT=" + str(card_count))
+        fields_pos = body.find('<section class="fields-row"')
+        if fields_pos >= 0:
+            print("ZOMOROD_LIVE_FIELDS_PRE_CONTEXT=" + re.sub(r"\s+", " ", body[max(0, fields_pos-450):fields_pos]))
+            print("ZOMOROD_LIVE_FIELDS_OPEN_TAG=" + re.sub(r"\s+", " ", body[fields_pos:fields_pos+450]))
         for heading in re.findall(r"<h[23]\b[^>]*>(.*?)</h[23]>", body, re.I | re.S):
             print("ZOMOROD_LIVE_SECTION_HEADING=" +
                   re.sub(r"\s+", " ", html_lib.unescape(re.sub(r"<[^>]+>", " ", heading))).strip()[:150])
