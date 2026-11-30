@@ -124,6 +124,7 @@ urlpatterns = [
     path("staff/", staff_dashboard, name="staff_management"),
     path("farnaz/", include("farnaz.urls")),
     path("admin/", admin.site.urls),
+    path("api/mojprop/", include("mojprop_commerce.urls")),
     path("api/", include("core.urls")),
 ]
 
