@@ -1,4 +1,4 @@
-name: VPS and cPanel read-only access verification
+name: VPS and cPanel controlled temporary write verification
 
 on:
   workflow_dispatch:
@@ -67,7 +67,8 @@ jobs:
               elif isinstance(x,list):
                   for v in x: walk(v)
           walk(obj)
-          print("CPANEL_DOMAIN_ZOMORODMELAL_ASSIGNED=" + ("yes" if {"zomorodmelal.ir","www.zomorodmelal.ir"} & domains else "no"))
+          print("CPANEL_DOMAIN_ZOMORODMELAL_ASSIGNED=" + ("yes" if "zomorodmelal.ir" in domains else "no"))
+          print("CPANEL_DOMAIN_WWW_ZOMORODMELAL_ASSIGNED=" + ("yes" if "www.zomorodmelal.ir" in domains else "no"))
           print("CPANEL_DOMAIN_RECORDS=" + str(len(domains)))
           '
           else
@@ -77,7 +78,26 @@ jobs:
           test -d "$HOME/public_html"
           test -r "$HOME/public_html"
           echo "CPANEL_PUBLIC_HTML_READABLE=yes"
-          if test -w "$HOME/public_html"; then echo "CPANEL_PUBLIC_HTML_WRITABLE=yes"; else echo "CPANEL_PUBLIC_HTML_WRITABLE=no"; fi
+          if ! test -w "$HOME/public_html"; then
+            echo "CPANEL_PUBLIC_HTML_WRITABLE=no"
+            exit 1
+          fi
+          echo "CPANEL_PUBLIC_HTML_WRITABLE=yes"
+          temp_file=""
+          cleanup_temp_file() {
+            if test -n "$temp_file" && test -f "$temp_file"; then rm -f -- "$temp_file"; fi
+          }
+          trap cleanup_temp_file EXIT HUP INT TERM
+          temp_file="$(mktemp "$HOME/public_html/.cpanel-write-check.XXXXXX")"
+          marker="cpanel-write-check-$GITHUB_RUN_ID"
+          printf '%s\n' "$marker" > "$temp_file"
+          test "$(cat "$temp_file")" = "$marker"
+          echo "CPANEL_PUBLIC_HTML_TEMP_WRITE=verified"
+          rm -f -- "$temp_file"
+          test ! -e "$temp_file"
+          temp_file=""
+          trap - EXIT HUP INT TERM
+          echo "CPANEL_PUBLIC_HTML_TEMP_DELETE=verified"
           df -P "$HOME" | awk 'NR==2 {print "CPANEL_HOME_DISK_USED=" $5}'
           REMOTE
-          echo "CPANEL_READ_ONLY_ACCESS_CHECK=passed"
+          echo "CPANEL_TEMP_WRITE_ACCESS_CHECK=passed"
