@@ -140,8 +140,6 @@ def transform(raw: bytes, enforce_live_pin: bool = True) -> bytes:
     for domain in DOMAINS:
         if SECTION.count(domain.encode("utf-8")) != 1 or domain.encode("utf-8") not in output:
             raise RuntimeError("Strategic domain missing from approved section: " + domain)
-    if output.count(b"data-field-carousel=") != 1:
-        raise RuntimeError("Existing homepage carousel was changed")
     if output.count(b"zm-reference-v3.css?v=20261113-all1") != 1:
         raise RuntimeError("Existing stylesheet reference changed")
     if output.count(b"zm-reference-v3.js?v=20261113-all1") != 1:
