@@ -96,7 +96,7 @@ jobs:
             }
           '
           # Expose only safe tag identifiers for owner classification; never print Cron commands or arguments.
-          unknown_tags="$(printf '%s\\n' "$cron" | awk '
+          unknown_tags="$(printf '%s\n' "$cron" | awk '
             /^[[:space:]]*(#|$)/ {next}
             /SAEIT_(MASTER_AGENT|FACTORY|AUTONOMOUS_PRODUCTS|PRODUCTION_WAREHOUSE)/ {
               line=$0
@@ -109,9 +109,9 @@ jobs:
           ' | sort -u | paste -sd, -)"
           echo "HEALTH_FACTORY_UNKNOWN_TAG_IDS=${unknown_tags:-none}"
           # Compare the private scanner schedule in memory only; never print its command or path.
-          self_edit_count="$(printf '%s\\n' "$cron" | awk '!/^[[:space:]]*(#|$)/ && /SAEIT_FACTORY_CODE_SELF_EDIT_HOURLY_V1/ {n++} END {print n+0}')"
+          self_edit_count="$(printf '%s\n' "$cron" | awk '!/^[[:space:]]*(#|$)/ && /SAEIT_FACTORY_CODE_SELF_EDIT_HOURLY_V1/ {n++} END {print n+0}')"
           expected_self_edit="17 * * * * /bin/bash $HOME/factory-runtime/operations/factory-code-self-upgrade/run-scan-and-edit.sh # SAEIT_FACTORY_CODE_SELF_EDIT_HOURLY_V1"
-          self_edit_exact_count="$(printf '%s\\n' "$cron" | awk -v expected="$expected_self_edit" '$0 == expected {n++} END {print n+0}')"
+          self_edit_exact_count="$(printf '%s\n' "$cron" | awk -v expected="$expected_self_edit" '$0 == expected {n++} END {print n+0}')"
           if test "$self_edit_count" -eq 1 && test "$self_edit_exact_count" -eq 1; then
             echo HEALTH_FACTORY_SELF_EDIT_CRON_EXACT_MATCH=true
           else
