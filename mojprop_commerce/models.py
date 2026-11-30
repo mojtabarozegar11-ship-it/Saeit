@@ -231,3 +231,79 @@ class InboxEvent(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["provider", "external_event_id"], name="mpc_inbox_provider_event")]
+
+
+
+class SignalPlan(TimestampedModel):
+    code = models.CharField(max_length=48, unique=True)
+    title = models.CharField(max_length=160)
+    duration_days = models.PositiveSmallIntegerField()
+    price = models.DecimalField(max_digits=18, decimal_places=6)
+    currency = models.CharField(max_length=12)
+    terms_version = models.CharField(max_length=32)
+    active = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(duration_days__gt=0), name="mpc_signal_days_pos"),
+            models.CheckConstraint(condition=Q(price__gt=0), name="mpc_signal_price_pos"),
+        ]
+
+
+class SignalSubscription(TimestampedModel):
+    buyer = models.ForeignKey(Buyer, on_delete=models.PROTECT, related_name="signal_subscriptions")
+    order_line = models.OneToOneField(OrderLine, on_delete=models.PROTECT, related_name="signal_subscription")
+    plan = models.ForeignKey(SignalPlan, on_delete=models.PROTECT, related_name="subscriptions")
+    status = models.CharField(max_length=16, default="pending", choices=[("pending", "Pending"), ("active", "Active"), ("suspended", "Suspended"), ("expired", "Expired"), ("revoked", "Revoked")])
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+
+    def clean(self):
+        super().clean()
+        if self.order_line_id and self.buyer_id and self.order_line.order.buyer_id != self.buyer_id:
+            raise ValidationError("Signal subscription buyer must match the paid order buyer.")
+        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
+            raise ValidationError("Signal subscription end must follow its start.")
+
+
+class ResearchIssue(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        REVIEW = "review", "Under review"
+        PUBLISHED = "published", "Published"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    plan = models.ForeignKey(SignalPlan, on_delete=models.PROTECT, related_name="issues")
+    issue_ref = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    version = models.PositiveIntegerField()
+    headline = models.CharField(max_length=240)
+    payload = models.JSONField(default=dict)
+    source_digest = models.CharField(max_length=64)
+    source_rights_reference = models.CharField(max_length=240)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+    published_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["plan", "version"], name="mpc_issue_plan_version")]
+
+    def clean(self):
+        super().clean()
+        if len(self.source_digest) != 64 or any(c not in "0123456789abcdef" for c in self.source_digest):
+            raise ValidationError({"source_digest": "Expected lowercase SHA-256."})
+        if self.status == self.Status.PUBLISHED and (not self.published_at or not self.source_rights_reference.strip()):
+            raise ValidationError("Published research requires a publication time and source-rights evidence.")
+
+
+class SignalDeliveryReceipt(models.Model):
+    subscription = models.ForeignKey(SignalSubscription, on_delete=models.PROTECT, related_name="delivery_receipts")
+    issue = models.ForeignKey(ResearchIssue, on_delete=models.PROTECT, related_name="delivery_receipts")
+    delivery_ref = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    idempotency_key = models.CharField(max_length=128, unique=True)
+    channel = models.CharField(max_length=32)
+    recipient_subject = models.UUIDField()
+    delivered_at = models.DateTimeField()
+    evidence_digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["subscription", "issue"], name="mpc_delivery_once")]
