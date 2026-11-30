@@ -12,11 +12,27 @@ import sys
 
 
 def _database_identity(config):
-    """Return non-secret identity fields only; never expose passwords/options."""
-    return tuple(
-        str(config.get(key) or "")
-        for key in ("ENGINE", "NAME", "HOST", "PORT", "USER")
-    )
+    """Return non-secret configured database identity fields."""
+    engine = str(config.get("ENGINE") or "")
+    name = str(config.get("NAME") or "")
+    host = str(config.get("HOST") or "").strip().lower().rstrip(".")
+    port = str(config.get("PORT") or "")
+    # Database identity is not a login identity: USER/PASSWORD/OPTIONS are excluded.
+    return engine, name, host, port
+
+
+def _read_applied_migrations(connection, app_label):
+    """Read migration rows without MigrationRecorder's ensure_schema side effect."""
+    with connection.cursor() as cursor:
+        tables = set(connection.introspection.table_names(cursor))
+        if "django_migrations" not in tables:
+            return None
+        table = connection.ops.quote_name("django_migrations")
+        cursor.execute(
+            f"SELECT app, name FROM {table} WHERE app = %s",
+            [app_label],
+        )
+        return set(cursor.fetchall())
 
 
 def collect_report():
@@ -27,7 +43,7 @@ def collect_report():
         from django.apps import apps
         from django.conf import settings
         from django.db import connections
-        from django.db.migrations.recorder import MigrationRecorder
+        from django.db.migrations.loader import MigrationLoader
     except Exception as exc:
         return {
             "read_only": True,
@@ -44,6 +60,14 @@ def collect_report():
             "blocking_reason": "Dedicated 'mojprop' database alias is absent; default DB was not queried.",
         }
 
+    if "default" not in settings.DATABASES:
+        return {
+            "read_only": True,
+            "runtime_ready": False,
+            "mojprop_alias_configured": True,
+            "blocking_reason": "Default database configuration is absent; identity comparison is impossible.",
+        }
+
     alias = connections["mojprop"]
     default_identity = _database_identity(settings.DATABASES["default"])
     mojprop_identity = _database_identity(settings.DATABASES["mojprop"])
@@ -55,42 +79,81 @@ def collect_report():
             "runtime_ready": False,
             "mojprop_alias_configured": True,
             "mojprop_app_installed": False,
-            "database_identity_matches_default": same_as_default,
+            "configured_database_identity_matches_default": same_as_default,
+            "physical_database_identity_verified": False,
             "blocking_reason": "mojprop_commerce is not installed in this runtime.",
         }
 
-    from django.apps import apps as django_apps
-    models = list(django_apps.get_app_config("mojprop_commerce").get_models())
-    with alias.cursor() as cursor:
-        tables = set(alias.introspection.table_names(cursor))
-    required_tables = {model._meta.db_table for model in models}
-    existing_tables = required_tables & tables
-    applied = MigrationRecorder(alias).applied_migrations()
-    app_migrations = sorted(name for app, name in applied if app == "mojprop_commerce")
+    try:
+        models = list(apps.get_app_config("mojprop_commerce").get_models())
+        with alias.cursor() as cursor:
+            tables = set(alias.introspection.table_names(cursor))
+        required_tables = {model._meta.db_table for model in models}
+        existing_tables = required_tables & tables
+        # MigrationLoader(None) reads migration files only; it does not connect to a DB.
+        loader = MigrationLoader(None, ignore_no_migrations=True)
+        expected_migrations = {
+            key for key in loader.disk_migrations if key[0] == "mojprop_commerce"
+        }
+        applied_migrations = _read_applied_migrations(alias, "mojprop_commerce")
+    except Exception as exc:
+        return {
+            "read_only": True,
+            "runtime_ready": False,
+            "mojprop_alias_configured": True,
+            "mojprop_app_installed": True,
+            "configured_database_identity_matches_default": same_as_default,
+            "physical_database_identity_verified": False,
+            "blocking_reason": "Read-only MojProp inspection failed: " + type(exc).__name__,
+        }
+
+    if applied_migrations is None:
+        applied_migrations = set()
+        migration_table_present = False
+    else:
+        migration_table_present = True
     missing_tables = sorted(required_tables - tables)
+    missing_migrations = sorted(name for app, name in expected_migrations - applied_migrations)
+    applied_names = sorted(name for app, name in applied_migrations)
+    runtime_ready = bool(
+        not same_as_default
+        and models
+        and not missing_tables
+        and migration_table_present
+        and not missing_migrations
+        and expected_migrations
+    )
+    blockers = []
+    if same_as_default:
+        blockers.append("MojProp configured database identity matches default.")
+    if missing_tables:
+        blockers.append("Required MojProp tables are missing.")
+    if not migration_table_present:
+        blockers.append("django_migrations table is absent; it was not created.")
+    if missing_migrations:
+        blockers.append("Expected MojProp migrations are unapplied.")
+    if not expected_migrations:
+        blockers.append("No MojProp migration files were discovered.")
     return {
         "read_only": True,
-        "runtime_ready": bool(
-            not same_as_default and models and not missing_tables and app_migrations
-        ),
+        "runtime_ready": runtime_ready,
         "mojprop_alias_configured": True,
         "mojprop_app_installed": True,
         "database_alias": "mojprop",
         "database_vendor": alias.vendor,
-        "database_identity_matches_default": same_as_default,
+        "configured_database_identity_matches_default": same_as_default,
+        "physical_database_identity_verified": False,
         "model_count": len(models),
         "required_table_count": len(required_tables),
         "existing_table_count": len(existing_tables),
         "missing_tables": missing_tables,
-        "applied_migration_count": len(app_migrations),
-        "applied_migrations": app_migrations,
+        "migration_table_present": migration_table_present,
+        "expected_migration_count": len(expected_migrations),
+        "applied_migration_count": len(applied_names),
+        "missing_migrations": missing_migrations,
+        "applied_migrations": applied_names,
         "default_database_inspected": False,
-        "blocking_reason": (
-            "MojProp alias points to the same configured database identity as default."
-            if same_as_default else
-            "Required MojProp tables or migrations are missing."
-            if missing_tables or not app_migrations else None
-        ),
+        "blocking_reasons": blockers,
     }
 
 
