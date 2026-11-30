@@ -144,6 +144,14 @@ jobs:
           echo "MASTER_SCHEDULE_ENTRIES=$count"
           self_edit_count="$(printf '%s\n' "$current" | grep -c 'SAEIT_FACTORY_CODE_SELF_EDIT_HOURLY_V1' || true)"
           echo "FACTORY_SELF_EDIT_CRON_ENTRIES=$self_edit_count"
+          # Compare the live entry in memory only; never emit its command, path, or arguments.
+          expected_self_edit="17 * * * * /bin/bash $base/operations/factory-code-self-upgrade/run-scan-and-edit.sh # SAEIT_FACTORY_CODE_SELF_EDIT_HOURLY_V1"
+          self_edit_exact_count="$(printf '%s\n' "$current" | awk -v expected="$expected_self_edit" '$0 == expected {n++} END {print n+0}')"
+          if test "$self_edit_count" -eq 1 && test "$self_edit_exact_count" -eq 1; then
+            echo FACTORY_SELF_EDIT_CRON_EXACT_MATCH=true
+          else
+            echo FACTORY_SELF_EDIT_CRON_EXACT_MATCH=false
+          fi
           if test -x "$base/operations/factory-code-self-upgrade/run-scan-and-edit.sh"; then echo FACTORY_SELF_EDIT_RUNNER_PRESENT=True; else echo FACTORY_SELF_EDIT_RUNNER_PRESENT=False; fi
           backup_count="$(find "$base/operations/backups" -maxdepth 1 -type d -name 'master-source-before-*' 2>/dev/null | wc -l | tr -d ' ')"
           echo "MASTER_SOURCE_BACKUP_SETS=$backup_count"
