@@ -161,3 +161,28 @@ Every MojProp change must include regression tests proving MojPlayWin commerce r
 ## 9. Non-actions and safety
 
 This blueprint does not create or migrate models, alter settings, change credentials, connect to production databases, run migrations, deploy code, restart Passenger, open checkout, issue invoices, contact customers or transfer TRX. All such operations remain separately gated and require explicit owner authorization.
+
+
+## 8. Source implementation status — 2026-11-30
+
+The first source implementation is now present on the PR branch; this is not a production release.
+
+- New app: `mojprop_commerce`; registered independently in Django settings.
+- Tenant-owned records: buyer, catalog product, lead, quote, order, order line, invoice, chain receipt, append-only ledger entry, wallet challenge, entitlement, transactional outbox and inbound inbox.
+- Signal records: signal plan, paid-term subscription, versioned research issue and per-subscription delivery receipt.
+- No relational foreign keys to `core`, `mpw_commerce` or Django auth are defined in the new app.
+- New MojProp model labels are routed only to the `mojprop` alias. The router blocks their migration on `default`, even when the alias is not configured. Legacy simulation routing retains its prior opt-in behavior.
+- Payment service requires an explicit `using="mojprop"`, immutable invoice recipient/amount/network matching, a verified and unconsumed payer-wallet challenge, unique chain/network TXID and finalized evidence digest before setting invoice/order paid.
+- Signal activation checks a paid order, paid invoice and stored chain receipt; delivery recording checks active subscription, published issue, plan match, term bounds and idempotency.
+- Ledger model blocks instance update/delete and queryset update/delete/bulk_create; corrections must be compensating entries.
+- Initial migrations: `0001_initial.py` for commerce core and `0002_signal_commerce.py` for signal plans/subscriptions/research/delivery.
+- Tests cover cross-app relation boundaries, router behavior, ledger immutability, payer binding and fail-closed service aliases.
+
+### Not implemented / not proven
+
+- No cryptographic TRON message-signature verifier adapter, invoice issuance endpoint, chain RPC finality adapter, webhook authentication, worker/cron, public API, signal publisher or customer delivery channel exists yet.
+- No independent MojProp database has been provisioned or migrated. The alias is intentionally absent unless explicit environment configuration is supplied.
+- CI for the latest branch head is pending at the time of this update; earlier validation success does not certify later commits.
+- No deployment, restart, customer checkout, invoice, payment, TRX transfer or revenue event occurred.
+
+Release remains closed until adapter security review, tenant DB provisioning/restore proof, end-to-end tests, host/worker proof and separately authorized deployment/payment activation.
