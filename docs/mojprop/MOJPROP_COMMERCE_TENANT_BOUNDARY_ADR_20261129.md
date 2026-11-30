@@ -42,7 +42,10 @@ The minimum MojProp-owned aggregate to be stored and transacted in the MojProp d
 - Commerce order requests, invoices, receipts and fulfillment records.
 - Buyer wallet challenges, signature-verification records, nonce/replay ledger and payment confirmations.
 - MojProp signal subscriptions, signal entitlements, research issue/publication state and delivery receipts.
+- MojProp lead and manual-service workflow records: `core.MojPropRequest`, `core.MojPropOffer` and `core.MojPropDeliveryEvidence`; these are lead/offer/handoff records, not paid orders, and their current no-payment semantics must be preserved until a separate commercial contract is approved.
 - Any additional MojProp-owned entitlement, support, audit or private-file metadata that can affect payment, ownership, access or fulfillment.
+
+The source models also expose concrete relationship edges that must be resolved in the inventory: `core.Product.owner` references the shared Django user model and `core.Product.knowledge_article` references `core.KnowledgeArticle`; `mpw_commerce.BuyerWalletChallenge` references both `core.Order` and the shared user model; `CommerceOrderRequest` references the shared user model and `core.Order` while its `requested_product_id` is a raw numeric reference; `SignalResearchIssue` references `core.Agent` and the shared user model. These cannot remain cross-database Django foreign keys. Use opaque identity references and immutable content/product snapshots or explicit service projections, with access checks at the owning service boundary.
 
 The current eight `prop_firm` models are only a subset. The final inventory must include every model and every read/write path, not just the names listed above.
 
@@ -129,6 +132,7 @@ For MojProp and MojPlayWin, verify all of the following:
 ## 8. Current known blockers and evidence
 
 - The existing `mojprop` database alias is disabled by default and requires deployment configuration.
+- The source defaults already allow the MojProp hostnames and route the root landing page by host; this does not establish live Passenger binding or a payable commercial route.
 - The current router sends only eight `prop_firm` model labels to `mojprop`; it does not move the complete `core` / `mpw_commerce` commerce graph.
 - Some existing commerce services require `connection.alias == "default"`.
 - Starter30 invoice issuance is intentionally fail-closed because wallet ownership proof is unavailable; this must be solved with a real signature-verification adapter and durable atomic nonce ledger, not bypassed.
