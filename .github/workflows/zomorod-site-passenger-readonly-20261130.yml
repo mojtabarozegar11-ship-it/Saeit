@@ -1,0 +1,97 @@
+name: Zomorod site Passenger root preflight — owner read only
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zomorod-site-passenger-readonly
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    if: >-
+      github.repository == 'mojtabarozegar11-ship-it/Saeit' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 1600 &&
+      !github.event.issue.pull_request &&
+      github.actor == 'mojtabarozegar11-ship-it' &&
+      github.event.comment.user.login == 'mojtabarozegar11-ship-it' &&
+      github.event.comment.author_association == 'OWNER' &&
+      github.event.comment.body == 'ZMR-SITE-PASSENGER-READONLY-20261130'
+    runs-on: [self-hosted, factory-vps]
+    timeout-minutes: 5
+    steps:
+      - name: Checkout trusted read-only auditor
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify pinned auditor source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -L scripts/zomorod_site_passenger_readonly_20261130.py
+          test "$(git hash-object -- scripts/zomorod_site_passenger_readonly_20261130.py)" = "de203f17d454baf20557b6cf8461d8d099cdc474"
+          python3 -B -m py_compile scripts/zomorod_site_passenger_readonly_20261130.py
+          echo "ZOMOROD_READONLY_AUDITOR_PIN=verified"
+
+      - name: Inspect exact Zomorod domain and Passenger root over pinned cPanel SSH
+        shell: bash
+        env:
+          HOST_KEY: \${{ secrets.SAEIT_HOST_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$HOST_KEY"
+          d="$RUNNER_TEMP/zomorod-site-passenger-readonly"
+          install -d -m 700 "$d"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s' "$HOST_KEY" | python3 -c 'import sys;s=sys.stdin.read();sys.stdout.write(s.replace("\r\n","\n").replace("\r","").replace("\\n","\n").rstrip()+"\n")' > "$d/key"
+          chmod 600 "$d/key"
+          ssh-keygen -y -P '' -f "$d/key" >/dev/null
+          printf '%s\n' '[178.239.147.125]:1396 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE9vaKJLZ+5IhpcoTWOpsR9jauZVBqxOUpBHXS7Rh/Ia' > "$d/known"
+          test "$(ssh-keygen -lf "$d/known" -E sha256 | awk '{print $2}' | sort -u)" = 'SHA256:7gQbDdrCVLFQRVdY6DAw8lF70jvlPfbJQslYn787E04'
+          cat > "$d/config" <<EOF
+          Host cpanel
+            HostName 178.239.147.125
+            User zomorod2
+            Port 1396
+            IdentityFile $d/key
+            UserKnownHostsFile $d/known
+          Host *
+            StrictHostKeyChecking yes
+            IdentitiesOnly yes
+            BatchMode yes
+            ConnectTimeout 12
+            ConnectionAttempts 1
+            ForwardAgent no
+            RequestTTY no
+          EOF
+          chmod 600 "$d/config"
+          timeout 90s ssh -T -F "$d/config" cpanel \
+            'test "$(id -un)" = "zomorod2" && exec python3 -B -' \
+            < scripts/zomorod_site_passenger_readonly_20261130.py \
+            > "$d/report"
+          python3 - "$d/report" <<'PY'
+          import sys
+          from pathlib import Path
+          lines = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+          assert "ZOMOROD_CPanel_IDENTITY=VERIFIED" in lines, "cPanel identity not verified"
+          assert "ZOMOROD_READ_ONLY=TRUE" in lines, "read-only contract missing"
+          assert "ZOMOROD_MUTATIONS=NONE" in lines, "mutation guard missing"
+          assert "ZOMOROD_RESTARTS=NONE" in lines, "restart guard missing"
+          assert "ZOMOROD_DATABASE_CONTENT_READ=NONE" in lines, "database-read guard missing"
+          assert "ZOMOROD_SECRETS_READ=NONE" in lines, "secret-read guard missing"
+          safe = [line for line in lines if line.startswith("ZOMOROD_")]
+          if not safe:
+              raise SystemExit("NO_SANITIZED_EVIDENCE")
+          print("\n".join(safe))
+          PY
+          echo "ZOMOROD_SITE_PASSENGER_READONLY=PASS"
