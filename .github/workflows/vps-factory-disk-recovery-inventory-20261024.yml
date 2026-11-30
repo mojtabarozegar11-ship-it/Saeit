@@ -260,7 +260,7 @@ jobs:
               sibling_dir_count=sum(1 for p in ops.glob("toolchain-source-*")
                                   if p.is_dir() and not p.is_symlink())
               source_extensions={".py",".sh",".yml",".yaml",".json",".toml",".ini",".conf",".service",".txt"}
-              reference_files=[]
+              reference_files=set()
               for scanroot in (ops,app):
                   for walk,dirs,names in os.walk(scanroot,followlinks=False):
                       base=Path(walk)
@@ -274,7 +274,7 @@ jobs:
                               if path.stat().st_size>2*1024*1024:
                                   continue
                               if candidate.name in path.read_text(errors="ignore"):
-                                  reference_files.append(True)
+                                  reference_files.add(path.relative_to(root).as_posix())
                           except OSError:
                               continue
               candidate_info={"present":True,"age_days":round((time.time()-candidate.stat().st_mtime)/86400,1),
