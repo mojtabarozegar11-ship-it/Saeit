@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           test ! -L scripts/zomorod_homepage_content_release_20261130.py
-          test "$(git hash-object -- scripts/zomorod_homepage_content_release_20261130.py)" = "5b465834d9c75fc835c94357bcc83c7d1066d9c1"
+          test "$(git hash-object -- scripts/zomorod_homepage_content_release_20261130.py)" = "bf6b97bf153dcd86d275ca3afe9a132a5e4ef274"
           python3 -B -m py_compile scripts/zomorod_homepage_content_release_20261130.py
           python3 -B scripts/zomorod_homepage_content_release_20261130.py selftest
           echo "ZOMOROD_CONTENT_RELEASE_SOURCE=PINNED_AND_TESTED"
