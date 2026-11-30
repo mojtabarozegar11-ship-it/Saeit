@@ -1,0 +1,112 @@
+"""Architecture and fail-closed service tests for MojProp commerce."""
+import uuid
+from decimal import Decimal
+from types import SimpleNamespace
+
+from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+
+from .models import Buyer, CatalogProduct, Invoice, LedgerEntry, Order
+from .services import PaymentEvidenceRejected, record_finalized_native_receipt, validate_invoice_receipt_match
+
+
+class MojPropModelBoundaryTests(SimpleTestCase):
+    def test_models_have_no_cross_tenant_or_auth_relations(self):
+        forbidden = {"core", "mpw_commerce", "auth"}
+        for model in (Buyer, CatalogProduct, Order, Invoice, LedgerEntry):
+            for field in model._meta.get_fields():
+                remote = getattr(field, "remote_field", None)
+                target = getattr(remote, "model", None)
+                if target is not None and not isinstance(target, str):
+                    self.assertNotIn(target._meta.app_label, forbidden)
+
+
+class MojPropRouterTests(SimpleTestCase):
+    @override_settings(DATABASE_ROUTERS=("config.mojprop_db_router.MojPropDatabaseRouter",))
+    def test_router_routes_only_mojprop_commerce_models(self):
+        from config.mojprop_db_router import MojPropDatabaseRouter
+        from core.models import Product
+        router = MojPropDatabaseRouter()
+        self.assertEqual(router.db_for_read(Buyer), "mojprop")
+        self.assertIsNone(router.db_for_read(Product))
+        self.assertTrue(router.allow_relation(Buyer(), CatalogProduct()))
+        self.assertFalse(router.allow_relation(Buyer(), Product()))
+        self.assertFalse(router.allow_migrate("default", "mojprop_commerce", "buyer"))
+        self.assertTrue(router.allow_migrate("mojprop", "mojprop_commerce", "buyer"))
+
+
+class MojPropLedgerTests(TestCase):
+    databases = {"default", "mojprop"}
+
+    def test_ledger_is_append_only(self):
+        buyer = Buyer.objects.create()
+        entry = LedgerEntry.objects.create(
+            buyer=buyer, idempotency_key="unit-test-1", entry_type="credit",
+            amount=Decimal("1"), currency="TRX", source_ref="test",
+        )
+        entry.amount = Decimal("2")
+        with self.assertRaises(ValidationError):
+            entry.save()
+        with self.assertRaises(ValidationError):
+            entry.delete()
+
+
+@override_settings(DATABASE_ROUTERS=())
+class MojPropPaymentServiceTests(TestCase):
+    def test_wrong_database_alias_is_rejected(self):
+        with self.assertRaises(PaymentEvidenceRejected):
+            record_finalized_native_receipt(
+                invoice_ref=uuid.uuid4(), network="tron-mainnet", txid="x",
+                sender="Tsender", recipient="Treceiver", amount_atomic="30000000",
+                block_number=1, evidence_digest="a" * 64, verifier="test",
+                finalized_at=timezone.now(), using="default",
+            )
+
+    def test_caller_supplied_chain_fields_cannot_settle_invoice(self):
+        with self.assertRaises(PaymentEvidenceRejected):
+            record_finalized_native_receipt(
+                invoice_ref=uuid.uuid4(), network="tron-mainnet", txid="fake-tx",
+                sender="Tsender", recipient="Treceiver", amount_atomic="30000000",
+                block_number=123, evidence_digest="a" * 64, verifier="claimed-verifier",
+                finalized_at=timezone.now(), using="mojprop",
+            )
+
+    def test_receipt_requires_exact_invoice_and_verified_payer_binding(self):
+        now = timezone.now()
+        invoice = SimpleNamespace(network="tron-mainnet", recipient="Treceiver", expected_sender="Tsender", amount_atomic="30000000")
+        challenge = SimpleNamespace(network="tron-mainnet", address="Tsender", verified_at=now, consumed_at=None)
+        validate_invoice_receipt_match(
+            invoice=invoice, challenge=challenge, network="tron-mainnet", sender="Tsender",
+            recipient="Treceiver", amount_atomic="30000000",
+        )
+        with self.assertRaises(PaymentEvidenceRejected):
+            validate_invoice_receipt_match(
+                invoice=invoice, challenge=challenge, network="tron-mainnet", sender="Tattacker",
+                recipient="Treceiver", amount_atomic="30000000",
+            )
+
+    def test_unverified_wallet_challenge_is_rejected(self):
+        invoice = SimpleNamespace(network="tron-mainnet", recipient="Treceiver", expected_sender="Tsender", amount_atomic="30000000")
+        challenge = SimpleNamespace(network="tron-mainnet", address="Tsender", verified_at=None, consumed_at=None)
+        with self.assertRaises(PaymentEvidenceRejected):
+            validate_invoice_receipt_match(
+                invoice=invoice, challenge=challenge, network="tron-mainnet", sender="Tsender",
+                recipient="Treceiver", amount_atomic="30000000",
+            )
+
+
+class MojPropSignalGateTests(SimpleTestCase):
+    def test_signal_activation_requires_tenant_database(self):
+        from .services import activate_signal_subscription
+        with self.assertRaises(ValidationError):
+            activate_signal_subscription(order_line_id=1, plan_code="weekly", starts_at=timezone.now(), using="default")
+
+    def test_delivery_requires_tenant_database(self):
+        from .services import record_signal_delivery
+        with self.assertRaises(ValidationError):
+            record_signal_delivery(
+                subscription_id=1, issue_id=1, channel="portal",
+                evidence_digest="a" * 64, idempotency_key="test",
+                delivered_at=timezone.now(), using="default",
+            )

@@ -34,6 +34,11 @@ _TEST_SQLITE = os.environ.get(
     "MOJPROP_TEST_SQLITE_PATH",
     os.path.join(tempfile.gettempdir(), f"mojprop-test-{os.getpid()}.sqlite3"),
 )
+# Legacy prop_firm simulation tests intentionally exercise the historical
+# isolated alias. This is explicit test-only opt-in; production settings keep
+# the legacy alias disabled unless separately approved and configured.
+MPW_MOJPROP_DB_ALIAS_ENABLED = True
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
