@@ -1,0 +1,126 @@
+name: VPS and cPanel read-only access verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cpanel-readonly-access-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpanel-readonly-access-check
+  cancel-in-progress: false
+
+jobs:
+  verify-access:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Establish pinned VPS and cPanel relay
+        shell: bash
+        env:
+          VPS_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          HOST_KEY: ${{ secrets.SAEIT_HOST_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$VPS_KEY" && test -n "$HOST_KEY"
+          d="$RUNNER_TEMP/cpanel-access-check"
+          install -d -m 700 "$d"
+          printf '%s' "$VPS_KEY" | python3 -c 'import sys; s=sys.stdin.read(); print(s.replace(chr(13)+chr(10),chr(10)).replace(chr(13),"").replace(chr(92)+"n",chr(10)).rstrip()+chr(10),end="")' > "$d/vps.key"
+          printf '%s' "$HOST_KEY" | python3 -c 'import sys; s=sys.stdin.read(); print(s.replace(chr(13)+chr(10),chr(10)).replace(chr(13),"").replace(chr(92)+"n",chr(10)).rstrip()+chr(10),end="")' > "$d/cpanel.key"
+          chmod 600 "$d/"*.key
+          ssh-keygen -y -P "" -f "$d/vps.key" >/dev/null
+          ssh-keygen -y -P "" -f "$d/cpanel.key" >/dev/null
+          ssh-keyscan -T 10 -t rsa 178.239.147.150 > "$d/vps.known" 2>/dev/null
+          test "$(ssh-keygen -lf "$d/vps.known" -E sha256 | awk '{print $2}' | sort -u)" = "SHA256:AYdzF3K5uSwAXElE1w/dKo04iT2BbMGwHbRA2Cu4rrs"
+          cat > "$d/config" <<EOF
+          Host saeit-vps
+            HostName 178.239.147.150
+            User githubops
+            Port 22
+            IdentityFile $d/vps.key
+            UserKnownHostsFile $d/vps.known
+          Host saeit-cpanel
+            HostName zohal.pws-dns.net
+            User zomorod2
+            Port 1396
+            IdentityFile $d/cpanel.key
+            UserKnownHostsFile $d/cpanel.known
+            ProxyJump saeit-vps
+          Host *
+            StrictHostKeyChecking yes
+            IdentitiesOnly yes
+            BatchMode yes
+            ConnectTimeout 12
+            ConnectionAttempts 1
+            ForwardAgent no
+            RequestTTY no
+          EOF
+          chmod 600 "$d/config"
+          scan="$(ssh -T -F "$d/config" saeit-vps 'timeout 15s ssh-keyscan -T 8 -p 1396 -t ed25519 zohal.pws-dns.net' 2>/dev/null)"
+          test -n "$scan"
+          printf '%s\n' "$scan" > "$d/cpanel.candidate"
+          test "$(ssh-keygen -lf "$d/cpanel.candidate" -E sha256 | awk '{print $2}' | sort -u)" = "SHA256:7gQbDdrCVLFQRVdY6DAw8lF70jvlPfbJQslYn787E04"
+          cp "$d/cpanel.candidate" "$d/cpanel.known"
+          echo "VPS_HOST_FINGERPRINT=verified"
+          echo "CPANEL_HOST_FINGERPRINT=verified"
+
+      - name: Verify VPS command execution without changing state
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh -F "$RUNNER_TEMP/cpanel-access-check/config" saeit-vps 'bash -se' <<'REMOTE'
+          set -euo pipefail
+          echo VPS_SSH_AUTHENTICATED=yes
+          echo VPS_ACCOUNT="$(id -un)"
+          echo VPS_HOST_IDENTITY="$(hostname -s)"
+          echo VPS_SSH_CLIENT_AVAILABLE="$(command -v ssh >/dev/null 2>&1 && echo yes || echo no)"
+          df -P / | awk 'NR==2 {print "VPS_ROOT_DISK_USED=" $5}'
+          REMOTE
+
+      - name: Verify cPanel account and read-only capabilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh -F "$RUNNER_TEMP/cpanel-access-check/config" saeit-cpanel 'bash -se' <<'REMOTE'
+          set -euo pipefail
+          test "$(id -un)" = "zomorod2"
+          echo CPANEL_SSH_AUTHENTICATED=yes
+          echo CPANEL_ACCOUNT_IDENTITY=verified
+          echo CPANEL_HOST_IDENTITY="$(hostname -s)"
+          if command -v uapi >/dev/null 2>&1; then
+            echo CPANEL_UAPI_AVAILABLE=yes
+            uapi --output=json DomainInfo domains_data | python3 -c '
+          import json,sys
+          obj=json.load(sys.stdin)
+          domains=set()
+          def walk(x):
+              if isinstance(x,dict):
+                  d=x.get("domain") or x.get("servername")
+                  if isinstance(d,str): domains.add(d.rstrip(".").lower())
+                  for v in x.values(): walk(v)
+              elif isinstance(x,list):
+                  for v in x: walk(v)
+          walk(obj)
+          print("CPANEL_DOMAIN_ZOMORODMELAL_ASSIGNED=" + ("yes" if {"zomorodmelal.ir","www.zomorodmelal.ir"} & domains else "no"))
+          print("CPANEL_DOMAIN_RECORDS=" + str(len(domains)))
+          '
+          else
+            echo CPANEL_UAPI_AVAILABLE=no
+            exit 1
+          fi
+          test -d "$HOME/public_html"
+          test -r "$HOME/public_html"
+          echo CPANEL_PUBLIC_HTML_READABLE=yes
+          if test -w "$HOME/public_html"; then echo CPANEL_PUBLIC_HTML_WRITABLE=yes; else echo CPANEL_PUBLIC_HTML_WRITABLE=no; fi
+          df -P "$HOME" | awk 'NR==2 {print "CPANEL_HOME_DISK_USED=" $5}'
+          REMOTE
+          echo "CPANEL_READ_ONLY_ACCESS_CHECK=passed"
+
+      - name: Remove temporary SSH material
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/cpanel-access-check"
