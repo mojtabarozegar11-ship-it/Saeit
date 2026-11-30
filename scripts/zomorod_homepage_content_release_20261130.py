@@ -79,7 +79,7 @@ PROTECTED = (
     ".htaccess", "sitemap.xml", "agriculture/index.html", "research/index.html",
     "industry/index.html", "services/index.html", "company/index.html",
     "contact/index.html", "store/index.php", "games/index.html",
-    "apps/index.html", "site-heritage/home-before-nexus-20261112/index.html",
+    "apps/index.html", "assets/zm-v3-genetics.webp", "site-heritage/home-before-nexus-20261112/index.html",
 )
 
 
