@@ -66,11 +66,12 @@ def test_legacy_simulation_models_remain_opt_in_on_mojprop():
 
 def test_test_tenant_alias_does_not_move_legacy_models_without_opt_in():
     router = MojPropDatabaseRouter()
-    for model in ISOLATED_MODELS:
-        assert router.db_for_read(model) is None
-        assert router.db_for_write(model) is None
-        assert router.allow_migrate("default", "prop_firm", model._meta.model_name) is None
-        assert router.allow_migrate(MOJPROP_DB_ALIAS, "prop_firm", model._meta.model_name) is False
+    with override_settings(MPW_MOJPROP_DB_ALIAS_ENABLED=False):
+        for model in ISOLATED_MODELS:
+            assert router.db_for_read(model) is None
+            assert router.db_for_write(model) is None
+            assert router.allow_migrate("default", "prop_firm", model._meta.model_name) is None
+            assert router.allow_migrate(MOJPROP_DB_ALIAS, "prop_firm", model._meta.model_name) is False
 
 
 def test_isolated_relations_cannot_cross_into_auth_database():
