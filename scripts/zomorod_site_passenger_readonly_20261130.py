@@ -8,6 +8,7 @@ logs, customer records, or writes/restarts/deploys anything.
 """
 from __future__ import annotations
 
+import hashlib
 import html as html_lib
 import json
 import os
@@ -151,6 +152,16 @@ def main() -> int:
                     directives[parts[0].lower()] = parts[1].strip().strip('"').strip("'")
         except OSError:
             directives = {}
+    live_index = webroot / "index.html"
+    if live_index.is_file() and not live_index.is_symlink():
+        try:
+            digest = hashlib.sha256(live_index.read_bytes()).hexdigest()
+            print("ZOMOROD_PUBLIC_INDEX_SHA256=" + digest)
+            print("ZOMOROD_PUBLIC_INDEX_BYTES=" + str(live_index.stat().st_size))
+        except OSError:
+            print("ZOMOROD_PUBLIC_INDEX_SHA256=UNAVAILABLE")
+    else:
+        print("ZOMOROD_PUBLIC_INDEX_SHA256=NOT_FOUND")
     print("ZOMOROD_PUBLIC_HTML_PRESENT=" + str(webroot.is_dir()).lower())
     print("ZOMOROD_HTACCESS_PRESENT=" + str(htaccess.is_file() and not htaccess.is_symlink()).lower())
     for key in ("passengerapproot", "passengerbaseuri", "passengerpython",
