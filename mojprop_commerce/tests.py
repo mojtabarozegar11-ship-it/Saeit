@@ -1,14 +1,14 @@
 """Architecture and fail-closed service tests for MojProp commerce."""
 import uuid
-from datetime import timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
+from types import SimpleNamespace
 
-from .models import Buyer, CatalogProduct, Invoice, LedgerEntry, Order
-from .services import PaymentEvidenceRejected, record_finalized_native_receipt
+from .models import Buyer, CatalogProduct, LedgerEntry
+from .services import PaymentEvidenceRejected, record_finalized_native_receipt, validate_invoice_receipt_match
 
 
 class MojPropModelBoundaryTests(SimpleTestCase):
@@ -62,20 +62,25 @@ class MojPropPaymentServiceTests(TestCase):
                 finalized_at=timezone.now(), using="default",
             )
 
-    def test_receipt_must_match_invoice_exactly(self):
-        buyer = Buyer.objects.create()
-        order = Order.objects.create(
-            buyer=buyer, idempotency_key=uuid.uuid4(), currency="TRX",
-            total=Decimal("30"), status=Order.Status.AWAITING,
-        )
-        invoice = Invoice.objects.create(
-            order=order, network="tron-mainnet", asset="TRX", recipient="Treceiver",
-            amount_atomic="30000000", expires_at=timezone.now() + timedelta(minutes=20),
+    def test_receipt_requires_exact_invoice_and_verified_payer_binding(self):
+        now = timezone.now()
+        invoice = SimpleNamespace(network="tron-mainnet", recipient="Treceiver", expected_sender="Tsender", amount_atomic="30000000")
+        challenge = SimpleNamespace(network="tron-mainnet", address="Tsender", verified_at=now, consumed_at=None)
+        validate_invoice_receipt_match(
+            invoice=invoice, challenge=challenge, network="tron-mainnet", sender="Tsender",
+            recipient="Treceiver", amount_atomic="30000000",
         )
         with self.assertRaises(PaymentEvidenceRejected):
-            record_finalized_native_receipt(
-                invoice_ref=invoice.invoice_ref, network="tron-mainnet", txid="tx1",
-                sender="Tsender", recipient="Tattacker", amount_atomic="30000000",
-                block_number=1, evidence_digest="a" * 64, verifier="test",
-                finalized_at=timezone.now(), using="default",
+            validate_invoice_receipt_match(
+                invoice=invoice, challenge=challenge, network="tron-mainnet", sender="Tattacker",
+                recipient="Treceiver", amount_atomic="30000000",
+            )
+
+    def test_unverified_wallet_challenge_is_rejected(self):
+        invoice = SimpleNamespace(network="tron-mainnet", recipient="Treceiver", expected_sender="Tsender", amount_atomic="30000000")
+        challenge = SimpleNamespace(network="tron-mainnet", address="Tsender", verified_at=None, consumed_at=None)
+        with self.assertRaises(PaymentEvidenceRejected):
+            validate_invoice_receipt_match(
+                invoice=invoice, challenge=challenge, network="tron-mainnet", sender="Tsender",
+                recipient="Treceiver", amount_atomic="30000000",
             )
