@@ -245,6 +245,9 @@ def main() -> int:
             print("ZOMOROD_LIVE_CSS=" + css[:220])
         for js in re.findall(r"<script\b[^>]*\bsrc=[\"']([^\"']+\.js(?:\?[^\"']*)?)[\"']", body, re.I):
             print("ZOMOROD_LIVE_JS=" + js[:220])
+        for match in re.finditer("آزمایشگاه", body):
+            context = re.sub(r"\s+", " ", body[max(0, match.start()-180):min(len(body), match.end()+180)])
+            print("ZOMOROD_LIVE_LAB_CONTEXT=" + context[:500])
         for term in ("آزمایشگاه", "کارخانه", "مجوز", "ظرفیت تولید", "دستاورد",
                      "خدمات آزمایشگاهی", "سوپرفود", "ژنومیک", "اصلاح نباتات",
                      "صنایع غذایی", "گیاهان دارویی", "زیست‌فناوری", "رباتیک"):
