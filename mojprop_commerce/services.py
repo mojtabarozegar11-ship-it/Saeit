@@ -12,19 +12,27 @@ class PaymentEvidenceRejected(ValidationError):
 
 def validate_invoice_receipt_match(*, invoice, challenge, network, sender, recipient, amount_atomic):
     """Pure invariant check shared by the verifier service and unit tests."""
+    now = timezone.now()
     if (
         challenge is None
         or challenge.verified_at is None
         or challenge.consumed_at is not None
-        or challenge.expires_at <= timezone.now()
+        or challenge.expires_at <= now
     ):
         raise PaymentEvidenceRejected("A fresh, unexpired verified wallet-ownership challenge is required")
+    if invoice.expires_at <= now or invoice.status != Invoice.Status.AWAITING:
+        raise PaymentEvidenceRejected("Invoice is expired or is not awaiting payment")
     if challenge.challenge_ref != invoice.wallet_challenge_ref:
         raise PaymentEvidenceRejected("Wallet challenge is not bound to this invoice")
+    if challenge.buyer_id != invoice.order.buyer_id:
+        raise PaymentEvidenceRejected("Wallet challenge belongs to a different buyer")
     if challenge.address != sender or challenge.network != network:
         raise PaymentEvidenceRejected("Transaction sender does not match the verified wallet")
+    atomic_amount = str(amount_atomic)
+    if not atomic_amount.isascii() or not atomic_amount.isdigit() or int(atomic_amount) <= 0:
+        raise PaymentEvidenceRejected("Receipt amount must be a positive canonical atomic-unit integer")
     expected = (invoice.network, invoice.recipient, invoice.expected_sender, invoice.amount_atomic)
-    observed = (network, recipient, sender, str(amount_atomic))
+    observed = (network, recipient, sender, atomic_amount)
     if expected != observed:
         raise PaymentEvidenceRejected("Chain receipt does not match immutable invoice and payer binding")
 
