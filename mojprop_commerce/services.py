@@ -12,8 +12,15 @@ class PaymentEvidenceRejected(ValidationError):
 
 def validate_invoice_receipt_match(*, invoice, challenge, network, sender, recipient, amount_atomic):
     """Pure invariant check shared by the verifier service and unit tests."""
-    if challenge is None or challenge.verified_at is None or challenge.consumed_at is not None:
-        raise PaymentEvidenceRejected("A fresh verified wallet-ownership challenge is required")
+    if (
+        challenge is None
+        or challenge.verified_at is None
+        or challenge.consumed_at is not None
+        or challenge.expires_at <= timezone.now()
+    ):
+        raise PaymentEvidenceRejected("A fresh, unexpired verified wallet-ownership challenge is required")
+    if challenge.challenge_ref != invoice.wallet_challenge_ref:
+        raise PaymentEvidenceRejected("Wallet challenge is not bound to this invoice")
     if challenge.address != sender or challenge.network != network:
         raise PaymentEvidenceRejected("Transaction sender does not match the verified wallet")
     expected = (invoice.network, invoice.recipient, invoice.expected_sender, invoice.amount_atomic)
