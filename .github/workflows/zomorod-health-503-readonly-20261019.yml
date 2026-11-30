@@ -1,5 +1,7 @@
 name: Zomorod 503 read-only root health diagnosis
 on:
+  issue_comment:
+    types: [created]
   push:
     branches: [main]
     paths: [".github/workflows/zomorod-health-503-readonly-20261019.yml"]
@@ -11,6 +13,16 @@ concurrency:
   cancel-in-progress: false
 jobs:
   root-health:
+    if: >-
+      github.repository == 'mojtabarozegar11-ship-it/Saeit' &&
+      github.event_name == 'issue_comment' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.issue.number == 1600 &&
+      !github.event.issue.pull_request &&
+      github.actor == 'mojtabarozegar11-ship-it' &&
+      github.event.comment.user.login == 'mojtabarozegar11-ship-it' &&
+      github.event.comment.author_association == 'OWNER' &&
+      github.event.comment.body == 'ZMR-ZOMOROD-DB-LOG-READONLY-20261130'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
