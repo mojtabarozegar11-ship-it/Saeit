@@ -361,3 +361,45 @@ class MojPropWalletNonceClaimTests(TestCase):
     def test_claim_rejects_malformed_invoice_reference(self):
         with self.assertRaises(PaymentEvidenceRejected):
             claim_wallet_nonce_once(self.nonce_digest, "not-a-uuid")
+
+
+class MojPropPublicCatalogTests(TestCase):
+    databases = {"default", "mojprop"}
+
+    def test_public_catalog_returns_only_active_tenant_products(self):
+        from django.urls import reverse
+        CatalogProduct.objects.using("mojprop").create(
+            sku="PUBLIC-SIGNAL-01", title="Research Signals",
+            product_type="signal", price=Decimal("30"),
+            currency="TRX", terms_version="signals-v1", active=True,
+        )
+        CatalogProduct.objects.using("mojprop").create(
+            sku="HIDDEN-PROP-01", title="Unreleased Challenge",
+            product_type="prop", price=Decimal("30"),
+            currency="TRX", terms_version="prop-v1", active=False,
+        )
+
+        response = self.client.get(reverse("mojprop_commerce:catalog"))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertFalse(payload["purchasing_enabled"])
+        self.assertEqual([item["sku"] for item in payload["catalog"]], ["PUBLIC-SIGNAL-01"])
+        self.assertEqual(payload["catalog"][0]["price"], "30.000000")
+        self.assertEqual(response["Cache-Control"], "no-store")
+
+    def test_public_catalog_is_get_only(self):
+        from django.urls import reverse
+        response = self.client.post(reverse("mojprop_commerce:catalog"), data={})
+        self.assertEqual(response.status_code, 405)
+
+    def test_public_catalog_never_falls_back_to_default_database(self):
+        from django.urls import reverse
+        with override_settings(DATABASES={
+            "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}
+        }):
+            response = self.client.get(reverse("mojprop_commerce:catalog"))
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["code"], "catalog_unavailable")
+        self.assertEqual(response["Cache-Control"], "no-store")
