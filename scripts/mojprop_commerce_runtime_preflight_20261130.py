@@ -21,6 +21,31 @@ def _database_identity(config):
     return engine, name, host, port
 
 
+def _physical_database_identity(connection):
+    """Return a read-only backend identity; unknown or ephemeral DBs fail closed."""
+    with connection.cursor() as cursor:
+        if connection.vendor == "sqlite":
+            cursor.execute("PRAGMA database_list")
+            rows = cursor.fetchall()
+            main = next((row for row in rows if row[1] == "main"), None)
+            if not main or not main[2]:
+                return None
+            return ("sqlite", os.path.realpath(main[2]))
+        if connection.vendor == "postgresql":
+            cursor.execute(
+                "SELECT current_database(), "
+                "COALESCE(inet_server_addr()::text, ''), "
+                "COALESCE(inet_server_port()::text, '')"
+            )
+            row = cursor.fetchone()
+            return ("postgresql",) + tuple(str(value or "") for value in row) if row else None
+        if connection.vendor == "mysql":
+            cursor.execute("SELECT DATABASE(), @@hostname, @@port")
+            row = cursor.fetchone()
+            return ("mysql",) + tuple(str(value or "") for value in row) if row else None
+    return None
+
+
 def _read_applied_migrations(connection, app_label):
     """Read migration rows without MigrationRecorder's ensure_schema side effect."""
     with connection.cursor() as cursor:
@@ -56,7 +81,7 @@ def collect_report():
             "read_only": True,
             "runtime_ready": False,
             "mojprop_alias_configured": False,
-            "default_database_inspected": False,
+            "default_database_identity_checked_read_only": True,
             "blocking_reason": "Dedicated 'mojprop' database alias is absent; default DB was not queried.",
         }
 
@@ -72,6 +97,23 @@ def collect_report():
     default_identity = _database_identity(settings.DATABASES["default"])
     mojprop_identity = _database_identity(settings.DATABASES["mojprop"])
     same_as_default = default_identity == mojprop_identity
+    try:
+        # Read-only identity probes against both aliases; neither is used as a fallback.
+        default_physical_identity = _physical_database_identity(connections["default"])
+        mojprop_physical_identity = _physical_database_identity(alias)
+        physical_identity_verified = bool(
+            default_physical_identity is not None
+            and mojprop_physical_identity is not None
+            and default_physical_identity != mojprop_physical_identity
+        )
+        same_physical_database = bool(
+            default_physical_identity is not None
+            and mojprop_physical_identity is not None
+            and default_physical_identity == mojprop_physical_identity
+        )
+    except Exception:
+        physical_identity_verified = False
+        same_physical_database = False
     app_installed = apps.is_installed("mojprop_commerce")
     if not app_installed:
         return {
@@ -80,7 +122,7 @@ def collect_report():
             "mojprop_alias_configured": True,
             "mojprop_app_installed": False,
             "configured_database_identity_matches_default": same_as_default,
-            "physical_database_identity_verified": False,
+            "physical_database_identity_verified": physical_identity_verified,
             "blocking_reason": "mojprop_commerce is not installed in this runtime.",
         }
 
@@ -103,7 +145,7 @@ def collect_report():
             "mojprop_alias_configured": True,
             "mojprop_app_installed": True,
             "configured_database_identity_matches_default": same_as_default,
-            "physical_database_identity_verified": False,
+            "physical_database_identity_verified": physical_identity_verified,
             "blocking_reason": "Read-only MojProp inspection failed: " + type(exc).__name__,
         }
 
@@ -117,6 +159,8 @@ def collect_report():
     applied_names = sorted(name for app, name in applied_migrations)
     runtime_ready = bool(
         not same_as_default
+        and physical_identity_verified
+        and not same_physical_database
         and models
         and not missing_tables
         and migration_table_present
@@ -126,6 +170,10 @@ def collect_report():
     blockers = []
     if same_as_default:
         blockers.append("MojProp configured database identity matches default.")
+    if same_physical_database:
+        blockers.append("MojProp and default resolve to the same physical database.")
+    elif not physical_identity_verified:
+        blockers.append("Physical database identity could not be verified read-only for both aliases.")
     if missing_tables:
         blockers.append("Required MojProp tables are missing.")
     if not migration_table_present:
@@ -142,7 +190,7 @@ def collect_report():
         "database_alias": "mojprop",
         "database_vendor": alias.vendor,
         "configured_database_identity_matches_default": same_as_default,
-        "physical_database_identity_verified": False,
+        "physical_database_identity_verified": physical_identity_verified,
         "model_count": len(models),
         "required_table_count": len(required_tables),
         "existing_table_count": len(existing_tables),
