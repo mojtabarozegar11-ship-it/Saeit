@@ -189,6 +189,19 @@ def main() -> int:
             code = "000"
         print("ZOMOROD_PUBLIC_GET=" + route + "|" + code)
 
+    try:
+        homepage = subprocess.run(
+            ["curl", "--silent", "--show-error", "--location",
+             "--connect-timeout", "5", "--max-time", "15",
+             "--max-filesize", "2000000", "https://" + DOMAIN + "/"],
+            capture_output=True, timeout=18, check=False,
+        )
+        marker = "زمرد ملل؛ هوش زنده زمین"
+        present = homepage.returncode == 0 and marker.encode("utf-8") in homepage.stdout
+        print("ZOMOROD_HOME_MARKER=" + ("FOUND" if present else "MISSING"))
+    except (OSError, subprocess.TimeoutExpired):
+        print("ZOMOROD_HOME_MARKER=UNAVAILABLE")
+
     print("ZOMOROD_MUTATIONS=NONE")
     print("ZOMOROD_RESTARTS=NONE")
     print("ZOMOROD_DATABASE_CONTENT_READ=NONE")
