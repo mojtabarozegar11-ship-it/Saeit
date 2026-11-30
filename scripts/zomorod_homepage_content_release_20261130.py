@@ -209,6 +209,8 @@ def preflight() -> dict:
 
 def load(run: str):
     folder = release_dir(run)
+    if folder.is_symlink() or not folder.is_dir():
+        raise RuntimeError("Private release backup folder missing or unsafe")
     manifest = json.loads(read_regular(folder / "manifest.json").decode("utf-8"))
     before = read_regular(folder / "index.before.html")
     if digest(before) != manifest["before_sha256"]:
@@ -296,6 +298,7 @@ def rollback(run: str) -> None:
 def selftest() -> None:
     old_card = OLD_LAB_CARD
     sample = (
+        b'<link href="zm-reference-v3.css?v=20261113-all1"><script src="zm-reference-v3.js?v=20261113-all1"></script><div data-field-carousel="fields-carousel"></div>' +
         b'<title>\xd8\xb2\xd9\x85\xd8\xb1\xd8\xaf \xd9\x85\xd9\x84\xd9\x84</title>' +
         old_card +
         b'<strong>\xd9\x85\xd8\xaf\xdb\x8c\xd8\xb1\xdb\x8c\xd8\xaa \xd9\x85\xd8\xb2\xd8\xb1\xd8\xb9\xd9\x87\xd8\x8c \xd8\xaa\xd9\x88\xd9\x84\xdb\x8c\xd8\xaf \xd9\x88 \xd9\x85\xd9\x86\xd8\xa7\xd8\xa8\xd8\xb9</strong>' +
