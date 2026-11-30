@@ -81,7 +81,7 @@ def collect_report():
             "read_only": True,
             "runtime_ready": False,
             "mojprop_alias_configured": False,
-            "default_database_identity_checked_read_only": True,
+            "default_database_identity_checked_read_only": False,
             "blocking_reason": "Dedicated 'mojprop' database alias is absent; default DB was not queried.",
         }
 
@@ -200,7 +200,7 @@ def collect_report():
         "applied_migration_count": len(applied_names),
         "missing_migrations": missing_migrations,
         "applied_migrations": applied_names,
-        "default_database_inspected": False,
+        "default_database_identity_checked_read_only": True,
         "blocking_reasons": blockers,
     }
 
