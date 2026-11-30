@@ -45,7 +45,7 @@ jobs:
       - name: Inspect exact Zomorod domain and Passenger root over pinned cPanel SSH
         shell: bash
         env:
-          HOST_KEY: \${{ secrets.SAEIT_HOST_SSH_PRIVATE_KEY }}
+          HOST_KEY: ${{ secrets.SAEIT_HOST_SSH_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           umask 077
