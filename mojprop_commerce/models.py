@@ -107,6 +107,8 @@ class Invoice(TimestampedModel):
     network = models.CharField(max_length=32)
     asset = models.CharField(max_length=12)
     recipient = models.CharField(max_length=100)
+    expected_sender = models.CharField(max_length=100)
+    wallet_challenge_ref = models.UUIDField()
     amount_atomic = models.CharField(max_length=80)
     expires_at = models.DateTimeField()
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.AWAITING)
@@ -128,7 +130,20 @@ class ChainReceipt(models.Model):
         constraints = [models.UniqueConstraint(fields=["network", "txid"], name="mpc_receipt_network_tx")]
 
 
+class ImmutableLedgerQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Ledger entries are append-only; post a compensating entry.")
+
+    def delete(self):
+        raise ValidationError("Ledger entries cannot be deleted.")
+
+    def bulk_create(self, *args, **kwargs):
+        raise ValidationError("Use the validated append-only ledger service.")
+
+
 class LedgerEntry(models.Model):
+    objects = models.Manager.from_queryset(ImmutableLedgerQuerySet)()
+
     class EntryType(models.TextChoices):
         CREDIT = "credit", "Credit"
         DEBIT = "debit", "Debit"
