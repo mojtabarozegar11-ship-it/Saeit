@@ -1,6 +1,10 @@
+import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 
 from scripts.mojprop_commerce_runtime_preflight_20261130 import (
+    _configure_read_only_sqlite_alias,
     _database_identity,
     _physical_database_identity,
     _read_applied_migrations,
@@ -54,6 +58,59 @@ class FakeConnection:
 
 
 class MojPropRuntimePreflightTests(unittest.TestCase):
+
+    def test_missing_sqlite_file_is_rejected_without_creating_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing.sqlite3"
+            config = {
+                "ENGINE": "django.db.backends.sqlite3",
+                "NAME": str(missing),
+            }
+            with self.assertRaises(RuntimeError):
+                _configure_read_only_sqlite_alias(config)
+            self.assertFalse(missing.exists())
+
+    def test_existing_sqlite_file_is_opened_with_mode_ro_and_rejects_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "existing.sqlite3"
+            with sqlite3.connect(database) as connection:
+                connection.execute("CREATE TABLE probe (value TEXT)")
+            config = {
+                "ENGINE": "django.db.backends.sqlite3",
+                "NAME": str(database),
+            }
+            _configure_read_only_sqlite_alias(config)
+            self.assertTrue(config["NAME"].startswith("file:"))
+            self.assertIn("mode=ro", config["NAME"])
+            self.assertIs(config["OPTIONS"]["uri"], True)
+            with sqlite3.connect(config["NAME"], uri=True) as connection:
+                with self.assertRaises(sqlite3.OperationalError):
+                    connection.execute("CREATE TABLE forbidden (value TEXT)")
+
+    def test_sqlite_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "real.sqlite3"
+            with sqlite3.connect(database):
+                pass
+            link = Path(directory) / "linked.sqlite3"
+            link.symlink_to(database)
+            config = {
+                "ENGINE": "django.db.backends.sqlite3",
+                "NAME": str(link),
+            }
+            with self.assertRaises(RuntimeError):
+                _configure_read_only_sqlite_alias(config)
+
+    def test_server_database_backend_fails_closed_before_connection(self):
+        config = {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": "mojprop",
+            "HOST": "db.internal",
+        }
+        with self.assertRaises(RuntimeError):
+            _configure_read_only_sqlite_alias(config)
+        self.assertEqual(config["NAME"], "mojprop")
+
     def test_database_identity_ignores_credentials(self):
         default = {
             "ENGINE": "django.db.backends.postgresql",
