@@ -93,3 +93,61 @@ def append_ledger_entry(*, buyer, idempotency_key, entry_type, amount, currency,
     )
     row.save(using=using, force_insert=True)
     return row, True
+
+
+def activate_signal_subscription(*, order_line_id, plan_code, starts_at, using="mojprop"):
+    """Grant a signal term only after the same tenant DB proves finalized payment."""
+    if using != "mojprop":
+        raise ValidationError("MojProp signal activation requires the mojprop database alias")
+    from .models import SignalPlan, SignalSubscription, OrderLine
+    with transaction.atomic(using=using):
+        line = OrderLine.objects.using(using).select_for_update().select_related("order", "product").get(pk=order_line_id)
+        if line.order.status != Order.Status.PAID:
+            raise ValidationError("A paid order is required before signal activation")
+        invoice = Invoice.objects.using(using).filter(order_id=line.order_id, status=Invoice.Status.PAID).first()
+        if not invoice or not ChainReceipt.objects.using(using).filter(invoice=invoice).exists():
+            raise ValidationError("Finalized chain receipt is required before signal activation")
+        if line.product.product_type != "signal":
+            raise ValidationError("Order line is not a signal product")
+        plan = SignalPlan.objects.using(using).get(code=plan_code, active=True)
+        if line.unit_price != plan.price or line.order.currency != plan.currency:
+            raise ValidationError("Paid order line does not match the active signal plan price")
+        existing = SignalSubscription.objects.using(using).filter(order_line=line).first()
+        if existing:
+            return existing, False
+        from datetime import timedelta
+        return SignalSubscription.objects.using(using).create(
+            buyer_id=line.order.buyer_id, order_line=line, plan=plan,
+            status="active", starts_at=starts_at,
+            ends_at=starts_at + timedelta(days=plan.duration_days),
+        ), True
+
+
+def record_signal_delivery(*, subscription_id, issue_id, channel, evidence_digest,
+                           idempotency_key, delivered_at, using="mojprop"):
+    """Record a delivery receipt only for an active paid subscription and published issue."""
+    if using != "mojprop":
+        raise ValidationError("MojProp signal delivery requires the mojprop database alias")
+    from .models import ResearchIssue, SignalDeliveryReceipt, SignalSubscription
+    if len(evidence_digest) != 64 or any(c not in "0123456789abcdef" for c in evidence_digest):
+        raise ValidationError("Delivery evidence must be lowercase SHA-256")
+    with transaction.atomic(using=using):
+        subscription = SignalSubscription.objects.using(using).select_for_update().get(pk=subscription_id)
+        issue = ResearchIssue.objects.using(using).get(pk=issue_id, status=ResearchIssue.Status.PUBLISHED)
+        if subscription.status != "active" or not subscription.starts_at or not subscription.ends_at:
+            raise ValidationError("An active bounded subscription is required")
+        if not (subscription.starts_at <= delivered_at <= subscription.ends_at):
+            raise ValidationError("Delivery timestamp is outside the paid subscription term")
+        if subscription.plan_id != issue.plan_id:
+            raise ValidationError("Research issue is outside the subscribed plan")
+        existing = SignalDeliveryReceipt.objects.using(using).filter(idempotency_key=idempotency_key).first()
+        if existing:
+            if existing.subscription_id == subscription.pk and existing.issue_id == issue.pk:
+                return existing, False
+            raise ValidationError("Delivery idempotency key was reused for another issue")
+        return SignalDeliveryReceipt.objects.using(using).create(
+            subscription=subscription, issue=issue, channel=channel,
+            recipient_subject=subscription.buyer.subject_id,
+            delivered_at=delivered_at, evidence_digest=evidence_digest,
+            idempotency_key=idempotency_key,
+        ), True
