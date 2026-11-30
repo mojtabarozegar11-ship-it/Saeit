@@ -3,7 +3,7 @@
 from decimal import Decimal as D
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from prop_firm.models import (
     PropSimulationAccount,
@@ -23,6 +23,7 @@ PERFORMANCE = "a" * 64
 CAPACITY = "b" * 64
 
 
+@override_settings(MPW_MOJPROP_DB_ALIAS_ENABLED=False)
 class SimulationStageLedgerTests(TestCase):
     databases = {DB}
 
