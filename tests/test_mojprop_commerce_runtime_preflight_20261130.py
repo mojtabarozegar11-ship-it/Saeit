@@ -2,6 +2,7 @@ import unittest
 
 from scripts.mojprop_commerce_runtime_preflight_20261130 import (
     _database_identity,
+    _physical_database_identity,
     _read_applied_migrations,
 )
 
@@ -23,6 +24,9 @@ class FakeCursor:
     def fetchall(self):
         return list(self.rows)
 
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
 
 class FakeIntrospection:
     def __init__(self, tables):
@@ -39,10 +43,11 @@ class FakeOperations:
 
 
 class FakeConnection:
-    def __init__(self, tables, rows=()):
+    def __init__(self, tables=(), rows=(), vendor="sqlite"):
         self.fake_cursor = FakeCursor(rows)
         self.introspection = FakeIntrospection(tables)
         self.ops = FakeOperations()
+        self.vendor = vendor
 
     def cursor(self):
         return self.fake_cursor
@@ -76,6 +81,21 @@ class MojPropRuntimePreflightTests(unittest.TestCase):
         }
         tenant = dict(default, NAME="mojprop")
         self.assertNotEqual(_database_identity(default), _database_identity(tenant))
+
+    def test_sqlite_physical_identity_uses_read_only_pragma(self):
+        connection = FakeConnection(rows=[(0, "main", "/srv/db/mojprop.sqlite3")])
+        identity = _physical_database_identity(connection)
+        self.assertEqual(identity[0], "sqlite")
+        self.assertTrue(identity[1].endswith("/srv/db/mojprop.sqlite3"))
+        self.assertEqual(
+            connection.fake_cursor.executed,
+            [("PRAGMA database_list", None)],
+        )
+
+    def test_unknown_database_backend_fails_closed(self):
+        connection = FakeConnection(vendor="oracle")
+        self.assertIsNone(_physical_database_identity(connection))
+        self.assertEqual(connection.fake_cursor.executed, [])
 
     def test_missing_migration_table_is_reported_without_creating_it(self):
         connection = FakeConnection({"mojprop_commerce_buyer"})
