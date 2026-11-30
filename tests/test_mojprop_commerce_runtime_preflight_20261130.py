@@ -18,7 +18,7 @@ class FakeCursor:
     def __exit__(self, exc_type, exc, tb):
         return False
 
-    def execute(self, query, params):
+    def execute(self, query, params=None):
         self.executed.append((query, params))
 
     def fetchall(self):
