@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
+from urllib.parse import quote
 
 
 def _database_identity(config):
@@ -19,6 +21,35 @@ def _database_identity(config):
     port = str(config.get("PORT") or "")
     # Database identity is not a login identity: USER/PASSWORD/OPTIONS are excluded.
     return engine, name, host, port
+
+
+def _configure_read_only_sqlite_alias(config):
+    """Convert an existing SQLite file to a genuine mode=ro URI before connect.
+
+    Server databases are deliberately rejected until a backend-specific
+    read-only transaction adapter is implemented and independently tested.
+    """
+    engine = str(config.get("ENGINE") or "")
+    if not engine.endswith("sqlite3"):
+        raise RuntimeError("backend_read_only_adapter_unavailable")
+    raw_name = config.get("NAME")
+    if not isinstance(raw_name, str) or not raw_name or raw_name == ":memory:":
+        raise RuntimeError("sqlite_database_file_required")
+    path = Path(raw_name)
+    if not path.is_absolute():
+        raise RuntimeError("sqlite_absolute_path_required")
+    try:
+        if path.is_symlink() or not path.is_file():
+            raise RuntimeError("sqlite_existing_regular_file_required")
+        resolved = path.resolve(strict=True)
+    except OSError as exc:
+        raise RuntimeError("sqlite_file_preflight_failed") from exc
+    # URI mode=ro prevents SQLite from creating a missing database or writing
+    # to the database file. Never pass an unescaped filesystem path as a URI.
+    config["NAME"] = "file:" + quote(str(resolved), safe="/") + "?mode=ro"
+    options = dict(config.get("OPTIONS") or {})
+    options["uri"] = True
+    config["OPTIONS"] = options
 
 
 def _physical_database_identity(connection):
@@ -91,6 +122,20 @@ def collect_report():
             "runtime_ready": False,
             "mojprop_alias_configured": True,
             "blocking_reason": "Default database configuration is absent; identity comparison is impossible.",
+        }
+
+    try:
+        # Configure both connections before either lazy Django connection opens.
+        # Fail closed for PostgreSQL/MySQL until their read-only transaction
+        # adapters have backend-specific tests; never inspect them optimistically.
+        _configure_read_only_sqlite_alias(settings.DATABASES["default"])
+        _configure_read_only_sqlite_alias(settings.DATABASES["mojprop"])
+    except Exception as exc:
+        return {
+            "read_only": True,
+            "runtime_ready": False,
+            "mojprop_alias_configured": True,
+            "blocking_reason": "Backend-enforced read-only connection unavailable: " + type(exc).__name__,
         }
 
     alias = connections["mojprop"]
