@@ -1,4 +1,6 @@
 """Explicit-alias, fail-closed commerce services for the MojProp tenant."""
+from datetime import datetime
+
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -148,7 +150,7 @@ def record_signal_delivery(*, subscription_id, issue_id, channel, evidence_diges
         raise ValidationError("A bounded delivery idempotency key is required")
     if (not isinstance(channel, str) or not channel.strip() or len(channel) > 32):
         raise ValidationError("A bounded delivery channel is required")
-    if (not isinstance(delivered_at, timezone.datetime)
+    if (not isinstance(delivered_at, datetime)
             or timezone.is_naive(delivered_at)):
         raise ValidationError("Delivery timestamp must be timezone-aware")
     with transaction.atomic(using=using):
