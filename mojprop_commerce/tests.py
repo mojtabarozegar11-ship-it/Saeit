@@ -358,3 +358,7 @@ class MojPropWalletNonceClaimTests(TestCase):
     def test_claim_rejects_wrong_database_alias(self):
         with self.assertRaises(PaymentEvidenceRejected):
             claim_wallet_nonce_once(self.nonce_digest, str(self.invoice.invoice_ref), using="default")
+
+    def test_claim_rejects_malformed_invoice_reference(self):
+        with self.assertRaises(PaymentEvidenceRejected):
+            claim_wallet_nonce_once(self.nonce_digest, "not-a-uuid")
