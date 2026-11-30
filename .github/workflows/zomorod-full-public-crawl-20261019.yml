@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
 jobs:
+  # Owner-requested post-release audit on 2026-11-30; GET-only, no forms or authenticated routes.
   crawl:
     runs-on: ubuntu-latest
     timeout-minutes: 20
