@@ -26,10 +26,10 @@ LOCK = Path("/home/zomorod2/.backups/.zomorod-homepage-content.lock")
 EXPECTED_OLD = "09bab9ab32bb574050664455cca9ff031db8f2b8b919adac2d0d860354db42da"
 INSERT_BEFORE = b'<section class="fields-row" id="fields"'
 OLD_LAB_CARD = (
-    b'<a class="mini-card" href="/research/"><img decoding="async" width="100" height="54" '
-    b'loading="lazy" src="/assets/zm-v3-lab.webp" alt="\xd9\xbe\xda\x98\xd9\x88\xd9\x87\xd8\xb4\xe2\x80\x8c\xd9\x87\xd8\xa7\xdb\x8c '
-    b'\xd8\xa2\xd8\xb2\xd9\x85\xd8\xa7\xdb\x8c\xd8\xb4\xda\xaf\xd8\xa7\xd9\x87\xdb\x8c"><span>\xd9\xbe\xd8\xb1\xd9\x88\xd9\x87\xd8\xb4 '
-    b'\xd9\x88 \xd8\xae\xd8\xaf\xd9\x85\xd8\xa7\xd8\xaa \xd8\xa2\xd8\xb2\xd9\x85\xd8\xa7\xdb\x8c\xd8\xb4\xda\xaf\xd8\xa7\xd9\x87\xdb\x8c</span></a>'
+    '<a class="mini-card" href="/research/"><img decoding="async" width="100" height="54" loading="lazy" src="/assets/zm-v3-lab.webp" alt="پژوهش‌های آزمایشگاهی"><span>پژوهش و خدمات آزمایشگاهی</span></a>'
+).encode("utf-8")
+OLD_LAB_CARD_PATTERN = re.compile(
+    rb'<a class="mini-card" href="/research/"><img decoding="async" width="100" height="54" loading="lazy" src="/assets/zm-v3-lab\.webp" alt="[^"]*"><span>[^<]*</span></a>'
 )
 NEW_LAB_CARD = (
     '<a class="mini-card" href="/research/"><img decoding="async" width="100" height="54" '
@@ -111,8 +111,9 @@ def transform(raw: bytes, enforce_live_pin: bool = True) -> bytes:
         raise RuntimeError("Live homepage changed since audit; fail closed")
     if b'<title>\xd8\xb2\xd9\x85\xd8\xb1\xd8\xaf \xd9\x85\xd9\x84\xd9\x84' not in raw:
         raise RuntimeError("Unexpected live homepage title")
-    if raw.count(OLD_LAB_CARD) != 1:
-        raise RuntimeError("Exact unverified laboratory card not found once")
+    lab_cards = list(OLD_LAB_CARD_PATTERN.finditer(raw))
+    if len(lab_cards) != 1 or "آزمایشگاهی".encode("utf-8") not in lab_cards[0].group(0):
+        raise RuntimeError("Unique unverified laboratory card not found")
     if raw.count(INSERT_BEFORE) != 1:
         raise RuntimeError("Unique strategic-section insertion point missing")
     if raw.count("آزمایشگاه".encode("utf-8")) != 2:
@@ -120,7 +121,7 @@ def transform(raw: bytes, enforce_live_pin: bool = True) -> bytes:
     if MARKER in raw:
         raise RuntimeError("Strategic content already exists; refuse duplicate")
 
-    output = raw.replace(OLD_LAB_CARD, NEW_LAB_CARD, 1)
+    output = OLD_LAB_CARD_PATTERN.sub(NEW_LAB_CARD, raw, count=1)
     for old, new in CARD_REPLACEMENTS:
         old_b, new_b = old.encode("utf-8"), new.encode("utf-8")
         if output.count(old_b) != 1:
