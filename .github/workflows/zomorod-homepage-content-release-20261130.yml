@@ -1,0 +1,177 @@
+name: Zomorod homepage factual content release — owner gated
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zomorod-homepage-content-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'mojtabarozegar11-ship-it/Saeit' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 1600 &&
+      !github.event.issue.pull_request &&
+      (github.actor == 'mojtabarozegar11-ship-it' || github.actor == 'chatgpt-codex-connector[bot]') &&
+      github.event.comment.user.login == 'mojtabarozegar11-ship-it' &&
+      github.event.comment.author_association == 'OWNER' &&
+      github.event.comment.body == 'ZMR-HOMEPAGE-CONTENT-RELEASE-20261130'
+    runs-on: [self-hosted, factory-vps]
+    timeout-minutes: 8
+    steps:
+      - name: Checkout reviewed content-only release script
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Compile, pin and self-test the exact reversible transformation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -L scripts/zomorod_homepage_content_release_20261130.py
+          test "$(git hash-object -- scripts/zomorod_homepage_content_release_20261130.py)" = "896d851f4c5eabf4663a9d6cc8abcc8e5736c881"
+          python3 -B -m py_compile scripts/zomorod_homepage_content_release_20261130.py
+          python3 -B scripts/zomorod_homepage_content_release_20261130.py selftest
+          echo "ZOMOROD_CONTENT_RELEASE_SOURCE=PINNED_AND_TESTED"
+
+      - name: Prepare pinned cPanel SSH identity
+        id: ssh
+        shell: bash
+        env:
+          HOST_KEY: ${{ secrets.SAEIT_HOST_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$HOST_KEY"
+          d="$RUNNER_TEMP/zomorod-homepage-release"
+          install -d -m 700 "$d"
+          trap 'rm -rf -- "$d"' EXIT
+          printf '%s' "$HOST_KEY" | python3 -c 'import sys;s=sys.stdin.read();sys.stdout.write(s.replace("\r\n","\n").replace("\r","").replace("\\n","\n").rstrip()+"\n")' > "$d/key"
+          chmod 600 "$d/key"
+          ssh-keygen -y -P '' -f "$d/key" >/dev/null
+          printf '%s\n' '[178.239.147.125]:1396 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE9vaKJLZ+5IhpcoTWOpsR9jauZVBqxOUpBHXS7Rh/Ia' > "$d/known"
+          test "$(ssh-keygen -lf "$d/known" -E sha256 | awk '{print $2}' | sort -u)" = 'SHA256:7gQbDdrCVLFQRVdY6DAw8lF70jvlPfbJQslYn787E04'
+          cat > "$d/config" <<EOF
+          Host cpanel
+            HostName 178.239.147.125
+            User zomorod2
+            Port 1396
+            IdentityFile $d/key
+            UserKnownHostsFile $d/known
+          Host *
+            StrictHostKeyChecking yes
+            IdentitiesOnly yes
+            BatchMode yes
+            ConnectTimeout 12
+            ConnectionAttempts 1
+            ForwardAgent no
+            RequestTTY no
+          EOF
+          chmod 600 "$d/config"
+          echo "ZOMOROD_CPanel_PINNED_SSH=VERIFIED"
+          echo "ZOMOROD_SSH_CONFIG=$d/config" >> "$GITHUB_ENV"
+
+      - name: Read-only preflight against exact live homepage and protected routes
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/zomorod-homepage-release"
+          timeout 90s ssh -T -F "$d/config" cpanel \
+            'test "$(id -un)" = "zomorod2" && exec python3 -B - preflight' \
+            < scripts/zomorod_homepage_content_release_20261130.py > "$d/preflight.json"
+          python3 - "$d/preflight.json" <<'PY'
+          import json,sys
+          data=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert data["before_sha256"]=="09bab9ab32bb574050664455cca9ff031db8f2b8b919adac2d0d860354db42da"
+          assert data["changed_files"]==["public_html/index.html"]
+          assert data["database_changes"]==0 and data["passenger_restarts"]==0 and data["css_js_changes"]==0
+          assert data["protected_files"]>=8
+          print("ZOMOROD_LIVE_BASELINE=EXACT")
+          print("ZOMOROD_PROTECTED_FILES="+str(data["protected_files"]))
+          print("ZOMOROD_CONTENT_PATCH_BYTES="+str(data["homepage_bytes_after"]-data["homepage_bytes_before"]))
+          PY
+
+      - name: Apply only the homepage content with private backup and atomic replacement
+        id: apply
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/zomorod-homepage-release"
+          run_id="homepage-$GITHUB_RUN_ID"
+          timeout 90s ssh -T -F "$d/config" cpanel \
+            "test \"\$(id -un)\" = \"zomorod2\" && exec python3 -B - apply '$run_id'" \
+            < scripts/zomorod_homepage_content_release_20261130.py
+          echo "ZOMOROD_HOME_CONTENT_APPLY=SUCCESS"
+
+      - name: Verify public homepage, ten strategic domains and factual disclaimer
+        id: public_verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from urllib.request import Request,urlopen
+          url='https://zomorodmelal.ir/?content_release=20261130'
+          with urlopen(Request(url,headers={'Cache-Control':'no-cache, no-store','User-Agent':'ZomorodContentRelease/20261130'}),timeout=30) as response:
+              body=response.read(300000)
+              assert response.status==200
+          required=[
+              b'id="zomorod-strategic-domains-20261130"',
+              'کشاورزی و سامانه‌های هوشمند تولید'.encode(),
+              'ژنتیک، اصلاح نباتات و ژنومیک'.encode(),
+              'علوم دام و طیور'.encode(),
+              'فرآوری و کیفیت مواد غذایی'.encode(),
+              'سوپرفودها و غذاهای عملکردی'.encode(),
+              'گیاهان دارویی و ترکیبات طبیعی'.encode(),
+              'زیست‌فناوری و فناوری‌های دارویی'.encode(),
+              'هوش مصنوعی، رباتیک و اتوماسیون'.encode(),
+              'آب، انرژی و محیط زیست'.encode(),
+              'تجارت، بازار و صادرات'.encode(),
+              'به‌خودی‌خود به معنی وجود آزمایشگاه، کارخانه، تجهیزات، مجوز'.encode(),
+          ]
+          for marker in required:
+              assert marker in body,marker.decode('utf-8','replace')
+          assert 'پژوهش و خدمات آزمایشگاهی'.encode() not in body
+          assert 'پژوهش‌های آزمایشگاهی'.encode() not in body
+          print('ZOMOROD_PUBLIC_HOME_HTTP=200')
+          print('ZOMOROD_TEN_STRATEGIC_DOMAINS=VISIBLE')
+          print('ZOMOROD_FACTUAL_DISCLAIMER=VISIBLE')
+          print('ZOMOROD_UNVERIFIED_LAB_CLAIM=REMOVED')
+          PY
+
+      - name: Verify cPanel checksum and untouched internal pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/zomorod-homepage-release"
+          run_id="homepage-$GITHUB_RUN_ID"
+          timeout 90s ssh -T -F "$d/config" cpanel \
+            "test \"\$(id -un)\" = \"zomorod2\" && exec python3 -B - verify '$run_id'" \
+            < scripts/zomorod_homepage_content_release_20261130.py
+
+      - name: Restore exact homepage backup if public verification fails
+        if: failure() && steps.apply.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/zomorod-homepage-release"
+          run_id="homepage-$GITHUB_RUN_ID"
+          timeout 90s ssh -T -F "$d/config" cpanel \
+            "test \"\$(id -un)\" = \"zomorod2\" && exec python3 -B - rollback '$run_id'" \
+            < scripts/zomorod_homepage_content_release_20261130.py
+
+      - name: Remove temporary SSH material
+        if: always()
+        shell: bash
+        run: |
+          d="$RUNNER_TEMP/zomorod-homepage-release"
+          if test -d "$d"; then rm -rf -- "$d"; fi
