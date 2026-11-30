@@ -19,7 +19,7 @@ jobs:
       github.event_name == 'issue_comment' &&
       github.event.issue.number == 1600 &&
       !github.event.issue.pull_request &&
-      github.actor == 'mojtabarozegar11-ship-it' &&
+      (github.actor == 'mojtabarozegar11-ship-it' || github.actor == 'chatgpt-codex-connector[bot]') &&
       github.event.comment.user.login == 'mojtabarozegar11-ship-it' &&
       github.event.comment.author_association == 'OWNER' &&
       github.event.comment.body == 'ZMR-SITE-PASSENGER-READONLY-20261130'
