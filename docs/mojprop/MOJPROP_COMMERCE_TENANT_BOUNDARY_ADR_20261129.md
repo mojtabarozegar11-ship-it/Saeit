@@ -154,3 +154,17 @@ This ADR may guide implementation after review confirms:
 - production-like restore/rollback evidence.
 
 Commercial release remains **closed** until the architecture, live worker/database binding, wallet/payment attribution, chain finality, fulfillment, paid signal delivery and operational controls are independently proven and separately authorized.
+
+
+## 10. MojPlayWin boundary — do not transplant MPW commerce
+
+A source review of the existing application establishes that mpw_commerce is MojPlayWin-specific, not a reusable MojProp commerce module:
+
+- mpw_commerce/buyer_orders.py admits only mojplaywin.com and www.mojplaywin.com and creates core.Order/core.OrderItem from core.Product.
+- mpw_commerce/buyer_wallets.py signs a MojPlayWin-domain wallet challenge and binds it to core.Order and AUTH_USER_MODEL.
+- CommerceInvoice, CommerceFulfillment, BuyerWalletChallenge, CommerceOrderRequest, SignalSubscription and SignalResearchIssue have relational dependencies on core.Order, core.OrderItem, core.Agent and/or AUTH_USER_MODEL.
+- MPW payment services coordinate core order, payment intent, webhook event, ledger, receipt and fulfillment state.
+
+Therefore, do not move or relabel mpw_commerce models to the MojProp database. MojProp must receive a new bounded-context application (provisionally mojprop_commerce) with its own catalog, opaque buyer subject IDs, orders, invoices, receipts, ledger, wallet challenges, fulfillment, signal entitlements/research/delivery and outbox/inbox. Its models must not FK/M2M to core, mpw_commerce or AUTH_USER_MODEL. Use immutable snapshots and explicit service contracts. Preserve all existing MPW host rules, models, migrations and commerce paths, with regression tests proving MojPlayWin remains on its existing database.
+
+The source-backed implementation details and model/service dependency inventory are in docs/mojprop/MOJPROP_COMMERCE_IMPLEMENTATION_BLUEPRINT_20261130.md. This clarification is part of the architecture proposal; it does not authorize a production migration, deployment or payment activation.
