@@ -177,8 +177,11 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
         archive = root / "docs/mojprop/historical-static-evidence" / (old_pin + ".py.txt")
         current = root / "config/urls.py"
         self.assertEqual(exact_git_blob(archive.read_bytes()), old_pin)
+        # This branch adds the read-only MojProp tenant catalog include.
+        # Pin the complete branch source while retaining the historical
+        # deployed-source archive assertion above.
         self.assertEqual(exact_git_blob(current.read_bytes()),
-                         "d9b0cce33e0b9e3d1eb2bb524d1b344209d3859f")
+                         "52fa1670655f47b7cee6ef6c54cab4b0647961b2")
         source = current.read_text(encoding="utf-8")
         self.assertIn("def _host_aware_home(request):", source)
         self.assertIn('if host in {"mojprop.top", "www.mojprop.top"}:', source)
