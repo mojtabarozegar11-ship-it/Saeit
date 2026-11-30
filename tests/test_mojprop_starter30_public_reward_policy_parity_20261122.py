@@ -55,6 +55,17 @@ class Starter30PublicOwnerPolicyParityTests(unittest.TestCase):
         self.assertIn("first request is eligible only after 14 days", self.page)
         self.assertIn("minimum eligible request is USD $10", self.page)
 
+    def test_dynamic_checkout_copy_only_promises_verified_eligible_profit(self):
+        view = (ROOT / "prop_firm/starter30_views.py").read_text(encoding="utf-8")
+        self.assertIn(
+            "100% of independently verified eligible trader-earned profit",
+            view,
+        )
+        self.assertNotIn("100% of every profit earned", view)
+        self.assertNotIn("Every profit I earn after a successful pass is paid in full", view)
+        self.assertIn("funded company settlement", view)
+        self.assertIn("no operating payout service is guaranteed", view)
+
     def test_04_guide_discloses_policy_not_actual_paid_reward(self):
         t = self.guide.lower()
         for fragment in ("do not send trx", "not proof of an operating payout service",
