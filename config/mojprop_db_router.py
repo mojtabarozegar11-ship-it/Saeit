@@ -2,15 +2,7 @@
 
 MOJPROP_DB_ALIAS = "mojprop"
 
-ISOLATED_MODEL_LABELS = frozenset({
-    "prop_firm.propsimulationidentity",
-    "prop_firm.propsimulationinvoiceowner",
-    "prop_firm.propsimulationaccount",
-    "prop_firm.propsimulationloginchallenge",
-    "prop_firm.propsimulationevent",
-    "prop_firm.propsimulationpayment",
-    "prop_firm.propsimulationpayoutcommitment",
-    "prop_firm.propsimulationstagetransition",
+MOJPROP_COMMERCE_MODEL_LABELS = frozenset({
     "mojprop_commerce.buyer",
     "mojprop_commerce.catalogproduct",
     "mojprop_commerce.lead",
@@ -26,6 +18,19 @@ ISOLATED_MODEL_LABELS = frozenset({
     "mojprop_commerce.inboxevent",
 })
 
+LEGACY_SIMULATION_MODEL_LABELS = frozenset({
+    "prop_firm.propsimulationidentity",
+    "prop_firm.propsimulationinvoiceowner",
+    "prop_firm.propsimulationaccount",
+    "prop_firm.propsimulationloginchallenge",
+    "prop_firm.propsimulationevent",
+    "prop_firm.propsimulationpayment",
+    "prop_firm.propsimulationpayoutcommitment",
+    "prop_firm.propsimulationstagetransition",
+})
+
+ISOLATED_MODEL_LABELS = LEGACY_SIMULATION_MODEL_LABELS | MOJPROP_COMMERCE_MODEL_LABELS
+
 
 def _label_for_model(model_or_instance):
     meta = getattr(model_or_instance, "_meta", None)
@@ -37,30 +42,38 @@ def _is_isolated(model_or_instance):
 
 
 class MojPropDatabaseRouter:
-    """Keep isolated simulation and payment models separate from all legacy state."""
+    """Isolate new MojProp commerce while preserving legacy opt-in semantics."""
+
+    def _alias_configured(self):
+        from django.conf import settings
+        return MOJPROP_DB_ALIAS in settings.DATABASES
 
     def db_for_read(self, model, **hints):
-        return MOJPROP_DB_ALIAS if _is_isolated(model) else None
+        label = _label_for_model(model)
+        if label in MOJPROP_COMMERCE_MODEL_LABELS:
+            return MOJPROP_DB_ALIAS
+        if label in LEGACY_SIMULATION_MODEL_LABELS and self._alias_configured():
+            return MOJPROP_DB_ALIAS
+        return None
 
     def db_for_write(self, model, **hints):
-        return MOJPROP_DB_ALIAS if _is_isolated(model) else None
+        return self.db_for_read(model, **hints)
 
     def allow_relation(self, obj1, obj2, **hints):
-        left = _is_isolated(obj1)
-        right = _is_isolated(obj2)
-        if left or right:
-            return left and right
+        left = _label_for_model(obj1)
+        right = _label_for_model(obj2)
+        if left in MOJPROP_COMMERCE_MODEL_LABELS or right in MOJPROP_COMMERCE_MODEL_LABELS:
+            return left in MOJPROP_COMMERCE_MODEL_LABELS and right in MOJPROP_COMMERCE_MODEL_LABELS
+        if self._alias_configured() and (left in LEGACY_SIMULATION_MODEL_LABELS or right in LEGACY_SIMULATION_MODEL_LABELS):
+            return left in LEGACY_SIMULATION_MODEL_LABELS and right in LEGACY_SIMULATION_MODEL_LABELS
         return None
 
     def allow_migrate(self, db, app_label, model_name=None, **hints):
-        label = ""
-        if app_label and model_name:
-            label = f"{app_label}.{model_name}".lower()
-        if not label:
-            label = _label_for_model(hints.get("model"))
-
+        label = f"{app_label}.{model_name}".lower() if app_label and model_name else _label_for_model(hints.get("model"))
         if db == MOJPROP_DB_ALIAS:
             return label in ISOLATED_MODEL_LABELS
-        if label in ISOLATED_MODEL_LABELS:
+        if label in MOJPROP_COMMERCE_MODEL_LABELS:
+            return False
+        if self._alias_configured() and label in LEGACY_SIMULATION_MODEL_LABELS:
             return False
         return None
