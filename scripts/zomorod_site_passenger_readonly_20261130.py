@@ -203,9 +203,9 @@ def main() -> int:
         present = marker in body
         print("ZOMOROD_HOME_MARKER=" + ("FOUND" if present else "MISSING"))
         for tag, label in (("title", "ZOMOROD_HOME_TITLE"), ("h1", "ZOMOROD_HOME_H1")):
-            match = re.search(r"<" + tag + r"\\b[^>]*>(.*?)</" + tag + r">", body, re.I | re.S)
+            match = re.search(r"<" + tag + r"\b[^>]*>(.*?)</" + tag + r">", body, re.I | re.S)
             value = html_lib.unescape(re.sub(r"<[^>]+>", " ", match.group(1))).strip() if match else "NOT_FOUND"
-            value = re.sub(r"\\s+", " ", value)[:180]
+            value = re.sub(r"\s+", " ", value)[:180]
             print(label + "=" + value)
     except (OSError, subprocess.TimeoutExpired):
         print("ZOMOROD_HOME_MARKER=UNAVAILABLE")
