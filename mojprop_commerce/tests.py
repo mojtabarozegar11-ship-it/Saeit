@@ -1,11 +1,11 @@
 """Architecture and fail-closed service tests for MojProp commerce."""
 import uuid
 from decimal import Decimal
+from types import SimpleNamespace
 
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
-from types import SimpleNamespace
 
 from .models import Buyer, CatalogProduct, Invoice, LedgerEntry, Order
 from .services import PaymentEvidenceRejected, record_finalized_native_receipt, validate_invoice_receipt_match
@@ -36,8 +36,9 @@ class MojPropRouterTests(SimpleTestCase):
         self.assertTrue(router.allow_migrate("mojprop", "mojprop_commerce", "buyer"))
 
 
-@override_settings(DATABASE_ROUTERS=())
 class MojPropLedgerTests(TestCase):
+    databases = {"default", "mojprop"}
+
     def test_ledger_is_append_only(self):
         buyer = Buyer.objects.create()
         entry = LedgerEntry.objects.create(
