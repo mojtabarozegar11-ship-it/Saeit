@@ -39,7 +39,7 @@ REQUIRED = {
     "prop_firm/simulation_identity_adapter.py": "0b4e6bf2050634816314b0ced5b8e424f5a5d2ad",
     "prop_firm/starter30_checkout_email.py": "dc6cdf6daae0b3649a1db4811f4aa3834e37df38",
     "prop_firm/starter30_receiver_pool.py": "505a78b499d1f2f41f77de1c3396f80c826261bd",
-    "config/mojprop_db_router.py": "9c0763798778b9de8037ade341fd96b6d6de49d7",
+    "config/mojprop_db_router.py": "f03050b165c69ca7197d8c4c62177ef8eef02278",
 }
 EXPECTED_COUNT = 12
 
