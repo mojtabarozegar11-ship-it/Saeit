@@ -1,5 +1,6 @@
 """Architecture and fail-closed service tests for MojProp commerce."""
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -104,7 +105,7 @@ class MojPropPaymentServiceTests(TestCase):
         )
         challenge = SimpleNamespace(
             challenge_ref=challenge_ref, network="tron-mainnet", address="Tsender",
-            verified_at=now, consumed_at=None, expires_at=now + timezone.timedelta(minutes=5),
+            verified_at=now, consumed_at=None, expires_at=now + timedelta(minutes=5),
         )
         validate_invoice_receipt_match(
             invoice=invoice, challenge=challenge, network="tron-mainnet", sender="Tsender",
