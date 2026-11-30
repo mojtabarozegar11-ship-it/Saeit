@@ -52,11 +52,24 @@ class MojPropDatabaseRouter:
         from django.conf import settings
         return MOJPROP_DB_ALIAS in settings.DATABASES
 
+    def _legacy_alias_enabled(self):
+        """Keep the eight historical simulation models opt-in.
+
+        Test settings may define a tenant SQLite alias so new commerce models
+        can be exercised, but that must not silently migrate legacy simulation
+        tables away from the default database.
+        """
+        from django.conf import settings
+        return (
+            self._alias_configured()
+            and getattr(settings, "MPW_MOJPROP_DB_ALIAS_ENABLED", False) is True
+        )
+
     def db_for_read(self, model, **hints):
         label = _label_for_model(model)
         if label in MOJPROP_COMMERCE_MODEL_LABELS:
             return MOJPROP_DB_ALIAS
-        if label in LEGACY_SIMULATION_MODEL_LABELS and self._alias_configured():
+        if label in LEGACY_SIMULATION_MODEL_LABELS and self._legacy_alias_enabled():
             return MOJPROP_DB_ALIAS
         return None
 
@@ -68,16 +81,20 @@ class MojPropDatabaseRouter:
         right = _label_for_model(obj2)
         if left in MOJPROP_COMMERCE_MODEL_LABELS or right in MOJPROP_COMMERCE_MODEL_LABELS:
             return left in MOJPROP_COMMERCE_MODEL_LABELS and right in MOJPROP_COMMERCE_MODEL_LABELS
-        if self._alias_configured() and (left in LEGACY_SIMULATION_MODEL_LABELS or right in LEGACY_SIMULATION_MODEL_LABELS):
+        if self._legacy_alias_enabled() and (left in LEGACY_SIMULATION_MODEL_LABELS or right in LEGACY_SIMULATION_MODEL_LABELS):
             return left in LEGACY_SIMULATION_MODEL_LABELS and right in LEGACY_SIMULATION_MODEL_LABELS
         return None
 
     def allow_migrate(self, db, app_label, model_name=None, **hints):
         label = f"{app_label}.{model_name}".lower() if app_label and model_name else _label_for_model(hints.get("model"))
         if db == MOJPROP_DB_ALIAS:
-            return label in ISOLATED_MODEL_LABELS
+            if label in MOJPROP_COMMERCE_MODEL_LABELS:
+                return True
+            if label in LEGACY_SIMULATION_MODEL_LABELS:
+                return self._legacy_alias_enabled()
+            return False
         if label in MOJPROP_COMMERCE_MODEL_LABELS:
             return False
-        if self._alias_configured() and label in LEGACY_SIMULATION_MODEL_LABELS:
+        if label in LEGACY_SIMULATION_MODEL_LABELS and self._legacy_alias_enabled():
             return False
         return None
