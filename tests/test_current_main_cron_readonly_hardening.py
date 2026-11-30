@@ -66,7 +66,7 @@ def test_empty_and_commented_cron_have_zero_active_tags():
     )
     assert _run_classifier("") == expected
     assert _run_classifier(
-        "# SAEIT_MASTER_AGENT_V1\\n  # SAEIT_FACTORY_EVERY_MINUTE_V1\\n"
+        "# SAEIT_MASTER_AGENT_V1\n  # SAEIT_FACTORY_EVERY_MINUTE_V1\n"
     ) == expected
 
 
