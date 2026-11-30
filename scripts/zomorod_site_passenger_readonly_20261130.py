@@ -218,6 +218,19 @@ def main() -> int:
             value = html_lib.unescape(re.sub(r"<[^>]+>", " ", match.group(1))).strip() if match else "NOT_FOUND"
             value = re.sub(r"\s+", " ", value)[:180]
             print(label + "=" + value)
+        cards = re.findall(r"<a\b(?=[^>]*\bclass=[\"'][^\"']*\bfield-card\b)[^>]*>(.*?)</a>", body, re.I | re.S)
+        for card in cards[:20]:
+            href = re.search(r"\bhref=[\"']([^\"']+)", card, re.I)
+            title = re.search(r"<strong\b[^>]*>(.*?)</strong>", card, re.I | re.S)
+            description = re.search(r"<small\b[^>]*>(.*?)</small>", card, re.I | re.S)
+            clean = lambda value: re.sub(r"\s+", " ", html_lib.unescape(re.sub(r"<[^>]+>", " ", value or ""))).strip()
+            print("ZOMOROD_LIVE_FIELD_CARD=" + clean(title.group(1) if title else "") + "|" +
+                  clean(description.group(1) if description else "") + "|" +
+                  (href.group(1) if href else "NO_HREF"))
+        for term in ("آزمایشگاه", "کارخانه", "مجوز", "ظرفیت تولید", "دستاورد",
+                     "خدمات آزمایشگاهی", "سوپرفود", "ژنومیک", "اصلاح نباتات",
+                     "صنایع غذایی", "گیاهان دارویی", "زیست‌فناوری", "رباتیک"):
+            print("ZOMOROD_LIVE_TERM=" + term + "|" + str(body.count(term)))
     except (OSError, subprocess.TimeoutExpired):
         print("ZOMOROD_HOME_MARKER=UNAVAILABLE")
 
