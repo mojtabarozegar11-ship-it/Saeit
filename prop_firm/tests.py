@@ -1,8 +1,9 @@
 """Database isolation contract for all eight explicit MOJ PROP models."""
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 
 from config.mojprop_db_router import (
-    ISOLATED_MODEL_LABELS,
+    LEGACY_SIMULATION_MODEL_LABELS,
     MOJPROP_DB_ALIAS,
     MojPropDatabaseRouter,
 )
@@ -33,7 +34,7 @@ ISOLATED_MODELS = (
 def test_exactly_eight_models_are_isolated():
     labels = {model._meta.label_lower for model in ISOLATED_MODELS}
     assert len(labels) == 8
-    assert labels == set(ISOLATED_MODEL_LABELS)
+    assert labels == set(LEGACY_SIMULATION_MODEL_LABELS)
 
 
 def test_isolated_models_have_no_auth_user_relation():
@@ -48,28 +49,40 @@ def test_isolated_models_have_no_auth_user_relation():
         ), model._meta.label_lower
 
 
-def test_router_allows_only_isolated_models_on_mojprop():
+def test_legacy_simulation_models_remain_opt_in_on_mojprop():
     router = MojPropDatabaseRouter()
-    for model in ISOLATED_MODELS:
-        label = model._meta.model_name
-        assert router.db_for_read(model) == MOJPROP_DB_ALIAS
-        assert router.db_for_write(model) == MOJPROP_DB_ALIAS
-        assert router.allow_migrate(MOJPROP_DB_ALIAS, "prop_firm", label) is True
-        assert router.allow_migrate("default", "prop_firm", label) is False
-    assert router.allow_migrate(MOJPROP_DB_ALIAS, "auth", "user") is False
-    assert router.allow_migrate(MOJPROP_DB_ALIAS, "prop_firm", "unknownmodel") is False
-    assert router.db_for_read(get_user_model()) is None
-    assert router.db_for_write(get_user_model()) is None
+    with override_settings(MPW_MOJPROP_DB_ALIAS_ENABLED=True):
+        for model in ISOLATED_MODELS:
+            label = model._meta.model_name
+            assert router.db_for_read(model) == MOJPROP_DB_ALIAS
+            assert router.db_for_write(model) == MOJPROP_DB_ALIAS
+            assert router.allow_migrate(MOJPROP_DB_ALIAS, "prop_firm", label) is True
+            assert router.allow_migrate("default", "prop_firm", label) is False
+        assert router.allow_migrate(MOJPROP_DB_ALIAS, "auth", "user") is False
+        assert router.allow_migrate(MOJPROP_DB_ALIAS, "prop_firm", "unknownmodel") is False
+        assert router.db_for_read(get_user_model()) is None
+        assert router.db_for_write(get_user_model()) is None
+
+
+def test_test_tenant_alias_does_not_move_legacy_models_without_opt_in():
+    router = MojPropDatabaseRouter()
+    with override_settings(MPW_MOJPROP_DB_ALIAS_ENABLED=False):
+        for model in ISOLATED_MODELS:
+            assert router.db_for_read(model) is None
+            assert router.db_for_write(model) is None
+            assert router.allow_migrate("default", "prop_firm", model._meta.model_name) is None
+            assert router.allow_migrate(MOJPROP_DB_ALIAS, "prop_firm", model._meta.model_name) is False
 
 
 def test_isolated_relations_cannot_cross_into_auth_database():
     router = MojPropDatabaseRouter()
     user = get_user_model()()
-    for model in ISOLATED_MODELS:
-        obj = model()
-        assert router.allow_relation(obj, user) is False
-        assert router.allow_relation(user, obj) is False
-        assert router.allow_relation(obj, PropSimulationIdentity()) is True
+    with override_settings(MPW_MOJPROP_DB_ALIAS_ENABLED=True):
+        for model in ISOLATED_MODELS:
+            obj = model()
+            assert router.allow_relation(obj, user) is False
+            assert router.allow_relation(user, obj) is False
+            assert router.allow_relation(obj, PropSimulationIdentity()) is True
 
 
 def test_simulation_policy_contains_canonical_commercial_contract():
