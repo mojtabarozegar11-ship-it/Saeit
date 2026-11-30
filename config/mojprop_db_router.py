@@ -11,6 +11,19 @@ ISOLATED_MODEL_LABELS = frozenset({
     "prop_firm.propsimulationpayment",
     "prop_firm.propsimulationpayoutcommitment",
     "prop_firm.propsimulationstagetransition",
+    "mojprop_commerce.buyer",
+    "mojprop_commerce.catalogproduct",
+    "mojprop_commerce.lead",
+    "mojprop_commerce.quote",
+    "mojprop_commerce.order",
+    "mojprop_commerce.orderline",
+    "mojprop_commerce.invoice",
+    "mojprop_commerce.chainreceipt",
+    "mojprop_commerce.ledgerentry",
+    "mojprop_commerce.walletchallenge",
+    "mojprop_commerce.entitlement",
+    "mojprop_commerce.outboxevent",
+    "mojprop_commerce.inboxevent",
 })
 
 
