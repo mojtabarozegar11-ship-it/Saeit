@@ -63,6 +63,15 @@ class MojPropPaymentServiceTests(TestCase):
                 finalized_at=timezone.now(), using="default",
             )
 
+    def test_caller_supplied_chain_fields_cannot_settle_invoice(self):
+        with self.assertRaises(PaymentEvidenceRejected):
+            record_finalized_native_receipt(
+                invoice_ref=uuid.uuid4(), network="tron-mainnet", txid="fake-tx",
+                sender="Tsender", recipient="Treceiver", amount_atomic="30000000",
+                block_number=123, evidence_digest="a" * 64, verifier="claimed-verifier",
+                finalized_at=timezone.now(), using="mojprop",
+            )
+
     def test_receipt_requires_exact_invoice_and_verified_payer_binding(self):
         now = timezone.now()
         invoice = SimpleNamespace(network="tron-mainnet", recipient="Treceiver", expected_sender="Tsender", amount_atomic="30000000")
