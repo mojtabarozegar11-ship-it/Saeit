@@ -1,101 +1,151 @@
-# MojProp Commerce Tenant Boundary — Architecture Decision
+# MojProp Commerce Database Isolation — Architecture Decision
 
-Date: 2026-11-29
-Status: Proposed; implementation and production release remain blocked pending review.
-Scope: `mojprop.top` only, without changing MojPlayWin behavior.
+Date: 2026-11-30
+Status: Recommended target architecture; implementation, owner production authorization, and commercial release remain separate gates.
+Scope: `mojprop.top` and `www.mojprop.top` only. MojPlayWin remains operationally and data-plane independent.
 
-## 1. Decision
+## 1. Decision and rationale
 
-Keep the existing relational commerce graph on the single `default` MySQL database for the first safe MojProp release, and introduce an explicit, immutable tenant boundary throughout that graph. Do not route only a subset of related commerce models to the isolated `mojprop` database.
+**Recommended target: a genuinely separate MojProp commerce database.**
 
-This is the least disruptive option because current models have relational foreign keys across `core` and `mpw_commerce`, while `_paid_read_db` and `_commercial_db` currently require `connection.alias == "default"`. A separate database is a later migration project only if the complete graph is redesigned to avoid cross-database foreign keys and identity coupling.
+The established MojProp requirement is independent data storage, not merely tenant labels in the existing shared database. Therefore, the existing eight-model `prop_firm` router must not be represented as complete commercial isolation, and a shared-`default`-database tenant-key design must not silently replace the separate-database requirement.
 
-## 2. Tenant identity
+The current codebase has relational foreign keys across `core` and `mpw_commerce`, and some commercial services require `connection.alias == "default"`. Those are real refactoring constraints, not reasons to claim that partial routing is sufficient. The target architecture must move the complete MojProp-owned commerce aggregate to one independent database and remove cross-database relational assumptions.
 
-Use a server-owned tenant registry, not a request parameter:
+This is a design recommendation based on the stated isolation requirement. It does **not** authorize a production migration, deployment, payment activation, invoice issuance, receiver change, or service restart.
 
-- `mojplaywin`: exact hosts `mojplaywin.com`, `www.mojplaywin.com`.
-- `mojprop`: exact hosts `mojprop.top`, `www.mojprop.top`.
+## 2. Options considered
 
-Resolve host after trusted proxy/host validation and canonicalization. Unknown hosts fail closed. HTTP requests must never fall through to a legacy tenant; secure transport remains independently required for authenticated checkout.
+### Option A — shared database with immutable tenant keys
 
-Tenant identity must be persisted as a non-null, immutable key on every tenant-owned commercial record. The minimum graph is:
+Keep all commerce tables in the existing `default` MySQL database and add immutable tenant ownership, tenant-scoped queries, same-tenant relationship checks, and adversarial isolation tests.
 
-- `core.Product`
-- `core.Order`, `core.OrderItem`
-- `core.PaymentIntent`, `core.PaymentWebhookEvent`, `core.LedgerEntry`
-- `mpw_commerce.CommerceOrderRequest`
-- `mpw_commerce.CommerceInvoice`, `CommerceReceipt`, `CommerceFulfillment`
-- `mpw_commerce.BuyerWalletChallenge`, `SignalSubscription`, `SignalResearchIssue`
+- Advantages: least disruptive to current Django foreign keys; fewer migration and operations changes; likely shorter route to a safe multi-tenant release.
+- Disadvantages: not physical/database isolation; one database outage, backup, restore, privilege boundary, or operational mistake can affect both brands; every query and writer must preserve tenant scope; it does not meet the established separate-database requirement.
+- Decision: technically viable fallback only if the owner explicitly changes the isolation requirement. It is not the selected target.
 
-Any additional table that stores tenant-owned catalog, invoice, settlement, entitlement, delivery, or support state must be included before release.
+### Option B — independent MojProp commerce database
 
-## 3. Ownership invariants
+Keep MojPlayWin's current commerce graph on its existing database. Move the complete MojProp-owned commercial graph to a separate MojProp database with independent credentials, backups, restore procedure, schema migrations, and runtime connection.
 
-1. A row's tenant is assigned by trusted server code at creation and cannot be changed by customer input or ordinary update paths.
-2. Every query that starts from a customer-facing request is tenant-scoped before lookup by primary key.
-3. Foreign-key traversal must verify that parent and child rows have the same tenant. Database constraints should enforce this where the schema permits; service-level checks and tests must cover the remaining relationships.
-4. A Product, Order, OrderItem, PaymentIntent, Invoice, Receipt, Fulfillment, Subscription, and SignalResearchIssue must never be joined across tenants.
-5. Idempotency keys, webhook event IDs, invoice amount allocation, transaction hashes, and fulfillment uniqueness must be tenant-aware where identifiers are not globally unique. Blockchain transaction hashes may remain globally unique to prevent replay across both tenants.
-6. Webhook tenant assignment must derive from the persisted invoice/order record and provider configuration, never from an untrusted webhook tenant field.
-7. Signal publication must have explicit tenant ownership; private research reads must require both matching tenant and active paid entitlement.
-8. A MojProp user must not gain access to MojPlayWin order history or vice versa, including through guessed numeric IDs, download endpoints, status endpoints, retry paths, admin exports, or background jobs.
+- Advantages: real database-level separation of MojProp commercial records and operations; independent backup/restore and database credentials; clearer blast-radius boundary.
+- Disadvantages: requires a deliberate refactor of cross-app foreign keys, authentication identity coupling, services that hard-code `default`, migrations, workers, webhooks, admin and reporting; more complex cutover and reconciliation.
+- Decision: **recommended target** because it matches the established isolation requirement.
 
-## 4. Migration plan — expand, backfill, constrain
+## 3. Ownership and database boundary
 
-### Phase A — schema expansion
-- Add nullable tenant key columns and indexed fields to all models in section 2.
-- Add a controlled tenant registry/enum with only the two approved keys.
-- Keep all public release gates closed.
-- Do not alter the database router or host allowlist in this phase.
+The minimum MojProp-owned aggregate to be stored and transacted in the MojProp database includes:
 
-### Phase B — deterministic backfill
-- Backfill historical records using auditable evidence: product ownership/catalog origin, order creation source, invoice host/product metadata, and immutable source records.
-- Never infer tenant from current request host or customer email alone.
-- Quarantine ambiguous rows; do not silently assign them to either tenant.
-- Produce counts for assigned, ambiguous, orphaned, and inconsistent parent-child records.
+- Catalog and offer snapshots used for MojProp sales (`core.Product` equivalents or MojProp-owned catalog models).
+- MojProp orders and line items (`core.Order`, `core.OrderItem` equivalents).
+- Payment intents, webhook receipts/events, payment attribution, ledger entries and settlement/reconciliation records.
+- Commerce order requests, invoices, receipts and fulfillment records.
+- Buyer wallet challenges, signature-verification records, nonce/replay ledger and payment confirmations.
+- MojProp signal subscriptions, signal entitlements, research issue/publication state and delivery receipts.
+- Any additional MojProp-owned entitlement, support, audit or private-file metadata that can affect payment, ownership, access or fulfillment.
 
-### Phase C — constraints and service layer
-- Make tenant key non-null only after every row is accounted for.
-- Add same-tenant relational constraints where feasible. For composite references, introduce tenant-aware unique keys and corresponding foreign-key structures only after reviewing the Django migration and MySQL compatibility.
-- Add a central tenant context resolver and scoped repositories/services. Avoid ambient mutable global tenant state.
-- Update all commerce entry points, management commands, workers, admin views, webhook handlers, and private file access paths.
+The current eight `prop_firm` models are only a subset. The final inventory must include every model and every read/write path, not just the names listed above.
 
-### Phase D — proof and release
-- Run positive tests for both tenants and exhaustive negative cross-tenant tests.
-- Verify migrations on a production-like restored backup, with rollback plan and measured restore time.
-- Verify actual MojProp Passenger worker, database alias, schema head, settings and canonical host against source.
-- Only then consider a separate reviewed change to admit MojProp host traffic. Payment release still requires independent wallet/payment attribution, chain finality, fulfillment and operational evidence.
+MojPlayWin-owned commerce records remain in the existing MojPlayWin database. No MojProp transaction may create or update a MojPlayWin-owned row as part of its local atomic transaction.
 
-## 5. Mandatory test matrix
+## 4. Cross-database relationship rules
 
-For each tenant A/B, create a customer, product, order, item, payment intent, webhook, invoice, receipt, fulfillment, wallet challenge, subscription and research issue. Verify:
+Ordinary Django/MySQL foreign keys must **not** cross database aliases.
 
-- A can read its own records and cannot read B records by direct ID.
-- A cannot download B content, see B invoice/status, or activate B subscription.
-- A cannot attach B's product to an order or create a child row against B's parent.
-- Replayed webhook, receipt TXID, nonce, idempotency key, and fulfillment retry cannot cross tenant boundaries.
-- Forged host, forwarded-host, mixed-case host, port suffix, unknown host and HTTP downgrade fail closed.
-- Worker tasks and admin actions preserve explicit tenant scope.
-- Existing MojPlayWin flows remain behaviorally unchanged.
-- Ambiguous legacy rows remain inaccessible to paid fulfillment until resolved.
+1. Replace cross-database FK/M2M relationships with opaque stable identifiers at service boundaries. An identifier is a reference, not a claim that a relational FK exists.
+2. Where MojProp needs shared identity, use a stable opaque subject identifier or a narrowly scoped identity API. Do not require a foreign key to a user row in another database.
+3. Where MojProp needs shared reference/catalog data, use a versioned immutable projection or explicit API. Persist the exact product/price/terms snapshot on the MojProp order so later edits in another tenant cannot rewrite a historical purchase.
+4. Keep each payment/order/entitlement state transition inside a single MojProp database transaction.
+5. For events crossing system boundaries, use transactional outbox/inbox records, idempotent consumers, durable retries and reconciliation. Never attempt a distributed transaction by assuming two Django database aliases commit atomically.
+6. Blockchain transaction hashes should be globally replay-protected where the same chain transaction must never be credited to both tenants. The authoritative attribution must be checked against the persisted invoice and expected receiver/asset/amount/network.
+7. Background tasks must carry an explicit tenant/database identity and must not infer it from mutable global state or an untrusted request parameter.
 
-## 6. Out of scope / prohibited shortcuts
+## 5. Implementation sequence — no production cutover in these phases
 
-- Do not add `mojprop.top` to the current host allowlist before tenant-scoped commerce is complete.
-- Do not add only selected commerce models to the `mojprop` DB router.
-- Do not assume Django can enforce ordinary foreign keys across database aliases.
-- Do not open paid checkout, create invoices, migrate production, change receiver settings, send customer emails, deploy, or restart Passenger as part of this architecture decision.
-- Do not claim payment readiness from source tests alone.
+### Phase A — complete graph and dependency inventory
 
-## 7. Acceptance criteria
+- Enumerate all models, FK/M2M edges, custom managers, routers, signals, serializers, forms, APIs, management commands, admin actions, scheduled tasks, webhooks, exports, private-file endpoints and reporting queries.
+- Trace every writer and reader for each model.
+- Classify every row as MojProp-owned, MojPlayWin-owned, or shared reference data.
+- Identify every hard-coded `default` database assumption, including `_paid_read_db` and `_commercial_db`.
+- Deliver a model/edge/path matrix and a no-cross-database-FK proof checklist.
 
-This proposal is ready for implementation only after reviewers confirm:
-- complete inventory of tenant-owned models and every writer/reader/worker;
-- migration/backfill strategy and legacy-row classification;
-- constraints compatible with the deployed MySQL version;
-- tenant-scoped API/service design and exact host trust model;
-- test coverage for every row type and entry point;
-- no cross-tenant data exposure under adversarial ID/host/replay tests.
+### Phase B — independent schema and service boundaries
 
-Commercial release remains **closed** until these criteria and the separate Starter30 wallet ownership/payment release gates are independently satisfied.
+- Create a dedicated MojProp database with separate credentials and least-privilege access; keep secrets outside source control.
+- Build a MojProp-specific migration history and database router only after the complete model graph is defined.
+- Refactor services to accept an explicit repository/database boundary; remove hidden assumptions that all commerce rows live on `default`.
+- Replace cross-database FKs with opaque references, immutable snapshots and explicit service/API contracts.
+- Keep MojProp host admission, paid checkout and invoice issuance disabled.
+
+### Phase C — deterministic data migration
+
+- Take and verify a source backup before any migration.
+- Backfill only from auditable evidence: original catalog ownership, immutable order source, invoice/product metadata and event history.
+- Never infer tenant ownership from current request host or customer email alone.
+- Quarantine ambiguous, orphaned or contradictory records; do not make them eligible for paid fulfillment.
+- Reconcile row counts, monetary totals, transaction hashes, invoice status, entitlements and parent-child references.
+- Prove rollback and restore from a production-like copy before considering cutover.
+
+### Phase D — security, payment and operational proof
+
+- Test guessed IDs, cross-tenant reads/writes, forged host and forwarded-host values, webhook spoofing, replayed TXIDs/nonces/idempotency keys, retry races, task queues, admin exports and private-file downloads.
+- Test atomicity of order, payment, ledger, receipt and entitlement transitions within the MojProp database.
+- Test outbox/inbox replay, failure recovery and reconciliation.
+- Verify actual MojProp Passenger worker, effective host/vhost mapping, runtime database alias, schema head, credentials and canonical host against the deployed source.
+- Verify independent backup, restore, retention, monitoring and incident access.
+- Preserve existing MojPlayWin behavior with regression tests.
+
+### Phase E — separately authorized cutover
+
+Only after Phases A–D pass, prepare a separate cutover plan with measured downtime, rollback criteria, data reconciliation evidence and explicit owner approval. Production migration, deployment, restart, host admission and payment activation each remain separately gated actions.
+
+## 6. Mandatory acceptance tests
+
+For MojProp and MojPlayWin, verify all of the following:
+
+- MojProp runtime credentials cannot read or write the MojPlayWin commerce database; MojPlayWin credentials cannot read or write the MojProp commerce database.
+- Each tenant can access only its own products, orders, invoices, payment status, receipts, fulfillment, subscriptions, signal research and private files.
+- Cross-database FK/M2M dependencies are absent; all remaining references are opaque IDs or documented API/projection contracts.
+- Historical order price/terms snapshots are immutable.
+- Duplicate webhook, TXID, nonce, idempotency key and fulfillment retry cannot produce duplicate credit or cross-tenant entitlement.
+- Payment, ledger, receipt and entitlement state transitions are transactionally consistent within MojProp's database.
+- Failed outbox/inbox delivery is recoverable and reconciles without duplicate effects.
+- Unknown/forged hosts, forwarded-host injection, mixed-case/port variations and HTTP downgrade fail closed.
+- Background workers, admin tools, exports, support views and private-file endpoints preserve explicit tenant boundaries.
+- Backup restore and rollback are demonstrated from a production-like copy.
+- MojPlayWin regression suite remains green and its existing live behavior is not changed.
+
+## 7. Explicit no-go conditions
+
+- Do not call the current eight-model router complete database separation.
+- Do not move only selected models while their related commerce graph remains in another database.
+- Do not add cross-database Django/MySQL foreign keys or pretend that aliases share atomic commits.
+- Do not enable MojProp paid checkout, issue invoices, change receiver addresses, migrate production, deploy, restart Passenger, or send customer communications as part of this ADR.
+- Do not weaken wallet-ownership signature verification or nonce/replay controls to make invoice issuance appear functional.
+- Do not market the Starter30 training product as a funded account or cash-payout entitlement unless a separately approved, implemented and evidenced product contract supports that claim.
+- Do not claim payment readiness from source tests, a registered domain, or an unverified Passenger registration alone.
+
+## 8. Current known blockers and evidence
+
+- The existing `mojprop` database alias is disabled by default and requires deployment configuration.
+- The current router sends only eight `prop_firm` model labels to `mojprop`; it does not move the complete `core` / `mpw_commerce` commerce graph.
+- Some existing commerce services require `connection.alias == "default"`.
+- Starter30 invoice issuance is intentionally fail-closed because wallet ownership proof is unavailable; this must be solved with a real signature-verification adapter and durable atomic nonce ledger, not bypassed.
+- Paid signal publication, trading and delivery flags remain disabled.
+- Authoritative live MojProp Passenger worker binding remains unproven.
+- No production database migration, deployment, payment, invoice issuance or verified revenue is established by this document.
+
+## 9. Review and release criteria
+
+This ADR may guide implementation after review confirms:
+
+- complete model, relationship and execution-path inventory;
+- approved independent database ownership, credentials and operational responsibility;
+- no cross-database relational dependency;
+- deterministic migration/backfill and quarantine rules;
+- transaction/outbox/idempotency design;
+- security and regression test matrix;
+- production-like restore/rollback evidence.
+
+Commercial release remains **closed** until the architecture, live worker/database binding, wallet/payment attribution, chain finality, fulfillment, paid signal delivery and operational controls are independently proven and separately authorized.
