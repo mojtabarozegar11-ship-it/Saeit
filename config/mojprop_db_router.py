@@ -16,6 +16,10 @@ MOJPROP_COMMERCE_MODEL_LABELS = frozenset({
     "mojprop_commerce.entitlement",
     "mojprop_commerce.outboxevent",
     "mojprop_commerce.inboxevent",
+    "mojprop_commerce.signalplan",
+    "mojprop_commerce.signalsubscription",
+    "mojprop_commerce.researchissue",
+    "mojprop_commerce.signaldeliveryreceipt",
 })
 
 LEGACY_SIMULATION_MODEL_LABELS = frozenset({
