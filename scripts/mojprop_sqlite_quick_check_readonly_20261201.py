@@ -35,35 +35,26 @@ def _identity(st):
     return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
 
 
-def _sha256_readonly(path, expected_size, deadline):
+def _sha256_fd(fd, expected_size, deadline):
     digest = hashlib.sha256()
     total = 0
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-    try:
-        opened = os.fstat(fd)
-        if _identity(opened) != _identity(path.lstat()):
-            raise ValueError("SOURCE_CHANGED_BEFORE_HASH")
-        with os.fdopen(fd, "rb", buffering=0, closefd=False) as stream:
-            if stream.read(16) != MAGIC:
-                raise ValueError("SQLITE_HEADER_INVALID")
-            stream.seek(0)
-            while True:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("HASH_DEADLINE")
-                chunk = stream.read(BLOCK)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > expected_size:
-                    raise ValueError("SOURCE_SIZE_CHANGED")
-                digest.update(chunk)
-        if total != expected_size:
-            raise ValueError("SOURCE_SIZE_CHANGED")
-        if _identity(os.fstat(fd)) != _identity(opened):
-            raise ValueError("SOURCE_CHANGED_DURING_HASH")
-        return digest.hexdigest()
-    finally:
-        os.close(fd)
+    with os.fdopen(os.dup(fd), "rb", buffering=0) as stream:
+        if stream.read(16) != MAGIC:
+            raise ValueError("SQLITE_HEADER_INVALID")
+        stream.seek(0)
+        while True:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("HASH_DEADLINE")
+            chunk = stream.read(BLOCK)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > expected_size:
+                raise ValueError("SOURCE_SIZE_CHANGED")
+            digest.update(chunk)
+    if total != expected_size:
+        raise ValueError("SOURCE_SIZE_CHANGED")
+    return digest.hexdigest()
 
 
 def inspect_one(name, expected_size, expected_digest):
@@ -71,75 +62,86 @@ def inspect_one(name, expected_size, expected_digest):
     deadline = started + MAX_SECONDS_PER_DB
     path = ROOT / name
     before = path.lstat()
-    if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
-        raise ValueError("SOURCE_NOT_SINGLE_LINK_REGULAR_FILE")
+    if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
+            or before.st_uid != os.geteuid()):
+        raise ValueError("SOURCE_NOT_OWNER_CONTROLLED_REGULAR_FILE")
     if before.st_size != expected_size:
         raise ValueError("SOURCE_SIZE_MISMATCH")
     if any((ROOT / (name + suffix)).exists()
            for suffix in ("-wal", "-shm", "-journal")):
         raise ValueError("SQLITE_SIDECAR_PRESENT")
-    actual_digest = _sha256_readonly(path, expected_size, deadline)
-    if actual_digest != expected_digest:
-        raise ValueError("SOURCE_SHA256_MISMATCH")
-    opened = path.lstat()
-    if _identity(opened) != _identity(before):
-        raise ValueError("SOURCE_CHANGED_DURING_HASH")
-
-    uri = path.as_uri() + "?mode=ro&immutable=1"
-    connection = sqlite3.connect(uri, uri=True, timeout=2.0)
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     try:
-        connection.execute("PRAGMA query_only=ON")
-        connection.set_progress_handler(
-            lambda: 1 if time.monotonic() >= deadline else 0, 10000
-        )
-        def pragma_int(sql):
-            row = connection.execute(sql).fetchone()
-            if not row or type(row[0]) is not int:
-                raise ValueError("SQLITE_METADATA_INVALID")
-            return row[0]
+        opened = os.fstat(fd)
+        if _identity(opened) != _identity(before):
+            raise ValueError("SOURCE_CHANGED_BEFORE_HASH")
+        actual_digest = _sha256_fd(fd, expected_size, deadline)
+        if actual_digest != expected_digest:
+            raise ValueError("SOURCE_SHA256_MISMATCH")
+        if _identity(os.fstat(fd)) != _identity(opened):
+            raise ValueError("SOURCE_CHANGED_DURING_HASH")
 
-        metadata = {
-            "application_id": pragma_int("PRAGMA application_id"),
-            "user_version": pragma_int("PRAGMA user_version"),
-            "page_count": pragma_int("PRAGMA page_count"),
-            "page_size": pragma_int("PRAGMA page_size"),
-            "freelist_count": pragma_int("PRAGMA freelist_count"),
+        # Keep the no-follow descriptor open for SQLite; /proc/self/fd binds
+        # SQLite to this already-verified inode rather than reopening the path.
+        uri = f"file:/proc/self/fd/{fd}?mode=ro&immutable=1"
+        connection = sqlite3.connect(uri, uri=True, timeout=2.0)
+        try:
+            connection.execute("PRAGMA query_only=ON")
+            connection.set_progress_handler(
+                lambda: 1 if time.monotonic() >= deadline else 0, 10000
+            )
+            def pragma_int(sql):
+                row = connection.execute(sql).fetchone()
+                if not row or type(row[0]) is not int:
+                    raise ValueError("SQLITE_METADATA_INVALID")
+                return row[0]
+
+            metadata = {
+                "application_id": pragma_int("PRAGMA application_id"),
+                "user_version": pragma_int("PRAGMA user_version"),
+                "page_count": pragma_int("PRAGMA page_count"),
+                "page_size": pragma_int("PRAGMA page_size"),
+                "freelist_count": pragma_int("PRAGMA freelist_count"),
+            }
+            rows = connection.execute(
+                "SELECT name FROM sqlite_schema "
+                "WHERE type='table' AND name NOT LIKE 'sqlite_%' "
+                "ORDER BY name LIMIT 201"
+            ).fetchall()
+            if len(rows) > 200:
+                raise ValueError("TABLE_METADATA_LIMIT_EXCEEDED")
+            table_names = [r[0] for r in rows if type(r[0]) is str]
+            if len(table_names) != len(rows):
+                raise ValueError("TABLE_METADATA_INVALID")
+            quick_rows = connection.execute("PRAGMA quick_check").fetchmany(11)
+            quick = [r[0] for r in quick_rows if r and type(r[0]) is str]
+            if not quick or len(quick) > 10:
+                raise ValueError("QUICK_CHECK_ERROR_OUTPUT_LIMIT")
+            if quick != ["ok"]:
+                raise ValueError("SQLITE_QUICK_CHECK_FAILED")
+            if time.monotonic() >= deadline:
+                raise TimeoutError("SQLITE_CHECK_DEADLINE")
+        finally:
+            connection.close()
+
+        after_fd = os.fstat(fd)
+        after_path = path.lstat()
+        if (_identity(after_fd) != _identity(opened)
+                or _identity(after_path) != _identity(opened)):
+            raise ValueError("SOURCE_CHANGED_DURING_CHECK")
+        return {
+            "file_token": hashlib.sha256(name.encode()).hexdigest()[:16],
+            "size_bytes": expected_size,
+            "sha256_verified": True,
+            "sqlite_quick_check": "ok",
+            "sqlite_metadata": metadata,
+            "user_table_count": len(table_names),
+            "user_table_names": table_names,
+            "source_unchanged": True,
+            "elapsed_seconds": round(time.monotonic() - started, 2),
         }
-        rows = connection.execute(
-            "SELECT name FROM sqlite_schema "
-            "WHERE type='table' AND name NOT LIKE 'sqlite_%' "
-            "ORDER BY name LIMIT 201"
-        ).fetchall()
-        if len(rows) > 200:
-            raise ValueError("TABLE_METADATA_LIMIT_EXCEEDED")
-        table_names = [r[0] for r in rows if type(r[0]) is str]
-        if len(table_names) != len(rows):
-            raise ValueError("TABLE_METADATA_INVALID")
-        quick_rows = connection.execute("PRAGMA quick_check").fetchmany(11)
-        quick = [r[0] for r in quick_rows if r and type(r[0]) is str]
-        if not quick or len(quick) > 10:
-            raise ValueError("QUICK_CHECK_ERROR_OUTPUT_LIMIT")
-        if quick != ["ok"]:
-            raise ValueError("SQLITE_QUICK_CHECK_FAILED")
-        if time.monotonic() >= deadline:
-            raise TimeoutError("SQLITE_CHECK_DEADLINE")
     finally:
-        connection.close()
-
-    after = path.lstat()
-    if _identity(after) != _identity(before):
-        raise ValueError("SOURCE_CHANGED_DURING_CHECK")
-    return {
-        "file_token": hashlib.sha256(name.encode()).hexdigest()[:16],
-        "size_bytes": expected_size,
-        "sha256_verified": True,
-        "sqlite_quick_check": "ok",
-        "sqlite_metadata": metadata,
-        "user_table_count": len(table_names),
-        "user_table_names": table_names,
-        "source_unchanged": True,
-        "elapsed_seconds": round(time.monotonic() - started, 2),
-    }
+        os.close(fd)
 
 
 def main():
