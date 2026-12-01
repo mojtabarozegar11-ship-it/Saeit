@@ -410,3 +410,114 @@ class MojPropPublicCatalogTests(TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["code"], "catalog_unavailable")
         self.assertEqual(response["Cache-Control"], "no-store")
+
+
+class Starter30SimulationAdapterTests(TestCase):
+    databases = {"default", "mojprop"}
+
+    def setUp(self):
+        from prop_firm.models import PropSimulationIdentity, PropSimulationInvoiceOwner, PropSimulationPayment
+        from .models import OrderLine
+        self.buyer = Buyer.objects.using("mojprop").create(email_digest="a" * 64)
+        self.product = CatalogProduct.objects.using("mojprop").create(
+            sku="mojprop-starter30", title="Starter30", product_type="prop",
+            price=Decimal("30"), currency="TRX", terms_version="starter30-v1",
+            terms_snapshot={"version": "starter30-v1"}, active=True,
+        )
+        self.order = Order.objects.using("mojprop").create(
+            buyer=self.buyer, idempotency_key=uuid.uuid4(), status=Order.Status.AWAITING,
+            currency="TRX", total=Decimal("30"), terms_snapshot={"version": "starter30-v1"},
+        )
+        self.line = OrderLine.objects.using("mojprop").create(
+            order=self.order, product=self.product, quantity=1, unit_price=Decimal("30"),
+            product_snapshot={"sku": "mojprop-starter30"},
+        )
+        self.invoice = Invoice.objects.using("mojprop").create(
+            order=self.order, network="tron-mainnet", asset="TRX", recipient="T" + "R" * 33,
+            expected_sender="T" + "S" * 33, wallet_challenge_ref=uuid.uuid4(),
+            amount_atomic="30000000", expires_at=timezone.now() + timedelta(hours=24),
+        )
+        identity = PropSimulationIdentity.objects.using("mojprop").create(
+            provider="email", subject_key="buyer-test", email_digest="a" * 64,
+            status=PropSimulationIdentity.Status.ACTIVE,
+        )
+        self.owner = PropSimulationInvoiceOwner.objects.using("mojprop").create(
+            identity=identity, invoice_ref="MOJPROP30-TEST-0001", buyer_email_digest="a" * 64,
+            settlement_verified=False, contract_version="starter30-v1",
+        )
+        self.payment = PropSimulationPayment.objects.using("mojprop").create(
+            invoice_owner=self.owner, payment_ref="PAY-TEST-0001", product="MOJPROP-STARTER30",
+            network="tron-mainnet", recipient="T" + "R" * 33, amount_sun=30_000_000,
+            issued_at=timezone.now(), expires_at=timezone.now() + timedelta(hours=24),
+            terms_acceptance_ref="starter30-v1", status=PropSimulationPayment.Status.AWAITING,
+        )
+
+    def test_adapter_creates_explicit_mapping_and_is_idempotent(self):
+        from .models import Starter30SimulationLink
+        from .services import create_starter30_simulation_link
+        first = create_starter30_simulation_link(
+            invoice_ref=self.invoice.invoice_ref,
+            legacy_invoice_owner_id=self.owner.pk, legacy_payment_id=self.payment.pk,
+        )
+        second = create_starter30_simulation_link(
+            invoice_ref=str(self.invoice.invoice_ref),
+            legacy_invoice_owner_id=self.owner.pk, legacy_payment_id=self.payment.pk,
+        )
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(Starter30SimulationLink.objects.using("mojprop").count(), 1)
+        self.assertEqual(first.legacy_invoice_ref, self.owner.invoice_ref)
+        self.assertEqual(first.order_line_id, self.line.pk)
+
+    def test_adapter_rejects_noncanonical_legacy_reference_as_invoice(self):
+        from .services import PaymentEvidenceRejected, create_starter30_simulation_link
+        with self.assertRaises(PaymentEvidenceRejected):
+            create_starter30_simulation_link(
+                invoice_ref=self.owner.invoice_ref,
+                legacy_invoice_owner_id=self.owner.pk, legacy_payment_id=self.payment.pk,
+            )
+
+    def test_adapter_rejects_payment_for_another_owner(self):
+        from prop_firm.models import PropSimulationIdentity, PropSimulationInvoiceOwner, PropSimulationPayment
+        from .services import PaymentEvidenceRejected, create_starter30_simulation_link
+        identity = PropSimulationIdentity.objects.using("mojprop").create(
+            provider="email", subject_key="other-buyer", email_digest="b" * 64,
+        )
+        other_owner = PropSimulationInvoiceOwner.objects.using("mojprop").create(
+            identity=identity, invoice_ref="MOJPROP30-TEST-0002", buyer_email_digest="b" * 64,
+            contract_version="starter30-v1",
+        )
+        with self.assertRaises(PaymentEvidenceRejected):
+            create_starter30_simulation_link(
+                invoice_ref=self.invoice.invoice_ref,
+                legacy_invoice_owner_id=other_owner.pk, legacy_payment_id=self.payment.pk,
+            )
+
+    def test_adapter_rejects_nonawaiting_invoice(self):
+        from .services import PaymentEvidenceRejected, create_starter30_simulation_link
+        self.invoice.status = Invoice.Status.PAID
+        self.invoice.save(using="mojprop", update_fields=["status", "updated_at"])
+        with self.assertRaises(PaymentEvidenceRejected):
+            create_starter30_simulation_link(
+                invoice_ref=self.invoice.invoice_ref,
+                legacy_invoice_owner_id=self.owner.pk, legacy_payment_id=self.payment.pk,
+            )
+
+    def test_adapter_rejects_recipient_mismatch(self):
+        from .services import PaymentEvidenceRejected, create_starter30_simulation_link
+        self.payment.recipient = "T" + "X" * 33
+        self.payment.save(using="mojprop", update_fields=["recipient", "updated_at"])
+        with self.assertRaises(PaymentEvidenceRejected):
+            create_starter30_simulation_link(
+                invoice_ref=self.invoice.invoice_ref,
+                legacy_invoice_owner_id=self.owner.pk, legacy_payment_id=self.payment.pk,
+            )
+
+    def test_adapter_rejects_buyer_identity_mismatch(self):
+        from .services import PaymentEvidenceRejected, create_starter30_simulation_link
+        self.buyer.email_digest = "c" * 64
+        self.buyer.save(using="mojprop", update_fields=["email_digest", "updated_at"])
+        with self.assertRaises(PaymentEvidenceRejected):
+            create_starter30_simulation_link(
+                invoice_ref=self.invoice.invoice_ref,
+                legacy_invoice_owner_id=self.owner.pk, legacy_payment_id=self.payment.pk,
+            )
