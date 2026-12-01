@@ -104,7 +104,7 @@ def inspect_one(name, expected_size, expected_digest):
                 "freelist_count": pragma_int("PRAGMA freelist_count"),
             }
             rows = connection.execute(
-                "SELECT name FROM sqlite_schema "
+                "SELECT name FROM sqlite_master "
                 "WHERE type='table' AND name NOT LIKE 'sqlite_%' "
                 "ORDER BY name LIMIT 201"
             ).fetchall()
