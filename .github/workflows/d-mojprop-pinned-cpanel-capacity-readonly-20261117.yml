@@ -37,7 +37,7 @@ jobs:
           test "$(git hash-object -- scripts/mojprop_quota_gap_inventory_readonly_c113.py)" = "8abaddda8272b2f8a4b0c40cdb358d71ef65fa73"
           test ! -L scripts/mojprop_vps_restore_capacity_readonly_c114.py
           test "$(git hash-object -- scripts/mojprop_vps_restore_capacity_readonly_c114.py)" = "e1a1581320840396c582d2529beb3ce3169b9418"
-          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_full_restore_capacity_readonly_c94 tests.test_mojprop_quota_gap_inventory_c113 tests.test_mojprop_db_table_profile_c115 tests.test_mojprop_vps_restore_capacity_readonly_c114 -q
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_full_restore_capacity_readonly_c94 tests.test_mojprop_quota_gap_inventory_c113 tests.test_mojprop_db_table_profile_c115 tests.test_mojprop_vps_restore_capacity_readonly_c114 -q tests.test_mojprop_unique_receiver_migration_preflight_readonly_20261121
 
       - name: Query only pinned cPanel owner via existing factory-vps SSH bridge
         shell: bash
@@ -93,4 +93,27 @@ jobs:
             githubops@178.239.147.150 'PYTHONDONTWRITEBYTECODE=1 python3 -B -' \
             < scripts/mojprop_vps_restore_capacity_readonly_c114.py |
             python3 -c 'import json,sys;lines=sys.stdin.read(6000).splitlines();pre="MOJPROP_C114_VPS_RESTORE_SCREEN=";matches=[x for x in lines if x.startswith(pre)];assert len(matches)==1,"VPS_SCREEN_MISSING";p=json.loads(matches[0][len(pre):]);assert p["schema"]=="mojprop.vps.restore_screen.readonly.v1" and p["read_only"] is True and p["live_services_modified"] is False and p["files_created_or_deleted"] is False and p["restoration_test_performed"] is False and p["production_release_authorized"] is False;print(matches[0])'
+          # Inspect only the three known MojProp logical-dump manifests. The existing
+          # helper validates gzip+SQL digests, byte counts, CREATE TABLE count and
+          # rejects cross-database/destructive/importer directives. It emits booleans only.
+          python3 - <<'PY' > "$work/archive-manifest-probe.py"
+          import base64
+          from pathlib import Path
+          source = Path("scripts/mojprop_unique_receiver_migration_preflight_readonly_20261121.py").read_bytes()
+          encoded = base64.b64encode(source).decode("ascii")
+          print("import base64")
+          print("source=base64.b64decode('" + encoded + "')")
+          print("ns={'__name__':'mojprop_archive_probe'}")
+          print("exec(compile(source, '<pinned-mojprop-backup-verifier>', 'exec'), ns)")
+          print("cases=[('independent','/home/zomorod2/separated-backups/20261121/mojprop-independent-db-1159017f96/manifest.json'),('preflight','/home/zomorod2/separated-backups/20261121/mojprop-preflight-v2849/manifest.json'),('target_neutral','/home/zomorod2/separated-backups/20261121/mojprop-preflight-v2849/target-neutral-manifest.json')]")
+          print("for label, manifest in cases:")
+          print("    result=ns['_verify_local_backup_manifest'](manifest)")
+          print("    print('MOJPROP_ARCHIVE_MANIFEST_'+label.upper()+'='+('VERIFIED' if result['verified'] else 'REJECTED'))")
+          print("    print('MOJPROP_ARCHIVE_RESTORE_'+label.upper()+'=NOT_PROVEN')")
+          PY
+          timeout 90s ssh -T -F "$work/config" cpanel \
+            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
+            < "$work/archive-manifest-probe.py" |
+            python3 -c 'import sys; lines=sys.stdin.read(4000).splitlines(); expected={"MOJPROP_ARCHIVE_MANIFEST_INDEPENDENT=","MOJPROP_ARCHIVE_MANIFEST_PREFLIGHT=","MOJPROP_ARCHIVE_MANIFEST_TARGET_NEUTRAL=","MOJPROP_ARCHIVE_RESTORE_INDEPENDENT=NOT_PROVEN","MOJPROP_ARCHIVE_RESTORE_PREFLIGHT=NOT_PROVEN","MOJPROP_ARCHIVE_RESTORE_TARGET_NEUTRAL=NOT_PROVEN"}; found={x.split("=",1)[0]+"=" if "=" in x else x for x in lines}; assert all(any(x.startswith(p) for x in lines) for p in expected),"ARCHIVE_MANIFEST_EVIDENCE_INCOMPLETE"; assert all(x.split("=",1)[1] in ("VERIFIED","REJECTED") for x in lines if x.startswith("MOJPROP_ARCHIVE_MANIFEST_")); print("\n".join(lines)); print("ARCHIVE_MANIFEST_AUDIT=READ_ONLY")'
+          echo 'Archive manifest inspection is not a database restore; restore remains unproven.' >> "$GITHUB_STEP_SUMMARY"
           echo 'C114: existing VPS size screen only; no DB transfer, restore, billing or production changes.' >> "$GITHUB_STEP_SUMMARY"
