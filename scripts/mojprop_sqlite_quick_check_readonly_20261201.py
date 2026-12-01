@@ -38,23 +38,32 @@ def _identity(st):
 def _sha256_readonly(path, expected_size, deadline):
     digest = hashlib.sha256()
     total = 0
-    with path.open("rb", buffering=0) as stream:
-        if stream.read(16) != MAGIC:
-            raise ValueError("SQLITE_HEADER_INVALID")
-        stream.seek(0)
-        while True:
-            if time.monotonic() >= deadline:
-                raise TimeoutError("HASH_DEADLINE")
-            chunk = stream.read(BLOCK)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > expected_size:
-                raise ValueError("SOURCE_SIZE_CHANGED")
-            digest.update(chunk)
-    if total != expected_size:
-        raise ValueError("SOURCE_SIZE_CHANGED")
-    return digest.hexdigest()
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        opened = os.fstat(fd)
+        if _identity(opened) != _identity(path.lstat()):
+            raise ValueError("SOURCE_CHANGED_BEFORE_HASH")
+        with os.fdopen(fd, "rb", buffering=0, closefd=False) as stream:
+            if stream.read(16) != MAGIC:
+                raise ValueError("SQLITE_HEADER_INVALID")
+            stream.seek(0)
+            while True:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("HASH_DEADLINE")
+                chunk = stream.read(BLOCK)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > expected_size:
+                    raise ValueError("SOURCE_SIZE_CHANGED")
+                digest.update(chunk)
+        if total != expected_size:
+            raise ValueError("SOURCE_SIZE_CHANGED")
+        if _identity(os.fstat(fd)) != _identity(opened):
+            raise ValueError("SOURCE_CHANGED_DURING_HASH")
+        return digest.hexdigest()
+    finally:
+        os.close(fd)
 
 
 def inspect_one(name, expected_size, expected_digest):
