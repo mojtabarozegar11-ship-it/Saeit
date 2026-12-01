@@ -386,3 +386,29 @@ class PropSimulationPayoutCommitment(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+class PropSimulationWalletNonce(models.Model):
+    """One-time, privacy-minimal replay claim for a signed Starter30 wallet challenge.
+
+    Only SHA-256 digests are retained; raw nonces and signatures are never stored.
+    A unique nonce digest is the concurrency boundary shared by all workers.
+    """
+
+    nonce_digest = models.CharField(max_length=64)
+    invoice_ref = models.CharField(max_length=96)
+    buyer_digest = models.CharField(max_length=64)
+    claimed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["nonce_digest"],
+                name="mp_wallet_nonce_hash_uniq",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["invoice_ref", "-claimed_at"],
+                name="mp_wallet_nonce_invoice",
+            ),
+        ]

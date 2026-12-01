@@ -1,4 +1,4 @@
-"""Database isolation contract for all eight explicit MOJ PROP models."""
+"""Database isolation contract for all nine explicit MOJ PROP models."""
 from django.contrib.auth import get_user_model
 
 from config.mojprop_db_router import (
@@ -15,6 +15,7 @@ from .models import (
     PropSimulationPayment,
     PropSimulationPayoutCommitment,
     PropSimulationStageTransition,
+    PropSimulationWalletNonce,
 )
 
 
@@ -27,12 +28,13 @@ ISOLATED_MODELS = (
     PropSimulationPayment,
     PropSimulationPayoutCommitment,
     PropSimulationStageTransition,
+    PropSimulationWalletNonce,
 )
 
 
-def test_exactly_eight_models_are_isolated():
+def test_exactly_nine_models_are_isolated():
     labels = {model._meta.label_lower for model in ISOLATED_MODELS}
-    assert len(labels) == 8
+    assert len(labels) == 9
     assert labels == set(ISOLATED_MODEL_LABELS)
 
 

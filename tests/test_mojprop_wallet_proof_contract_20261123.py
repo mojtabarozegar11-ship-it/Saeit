@@ -94,6 +94,7 @@ class Starter30WalletProofContractTests(SimpleTestCase):
         args = store.call_args.args
         self.assertEqual(len(args[0]), 64)
         self.assertEqual(args[1], INVOICE)
+        self.assertEqual(args[2], BUYER)
 
     def test_no_verification_adapter_is_fail_closed(self):
         ticket, message = self.issue()
