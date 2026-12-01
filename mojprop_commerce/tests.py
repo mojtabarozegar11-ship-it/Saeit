@@ -467,6 +467,9 @@ class Starter30SimulationAdapterTests(TestCase):
         self.assertEqual(Starter30SimulationLink.objects.using("mojprop").count(), 1)
         self.assertEqual(first.legacy_invoice_ref, self.owner.invoice_ref)
         self.assertEqual(first.order_line_id, self.line.pk)
+        first.legacy_invoice_ref = "MOJPROP30-CHANGED"
+        with self.assertRaises(ValidationError):
+            first.save()
 
     def test_adapter_rejects_noncanonical_legacy_reference_as_invoice(self):
         from .services import PaymentEvidenceRejected, create_starter30_simulation_link
