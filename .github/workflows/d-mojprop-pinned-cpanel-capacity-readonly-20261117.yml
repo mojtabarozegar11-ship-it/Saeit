@@ -38,7 +38,7 @@ jobs:
           test "$(git hash-object -- scripts/mojprop_quota_gap_inventory_readonly_c113.py)" = "8abaddda8272b2f8a4b0c40cdb358d71ef65fa73"
           test ! -L scripts/mojprop_vps_restore_capacity_readonly_c114.py
           test "$(git hash-object -- scripts/mojprop_vps_restore_capacity_readonly_c114.py)" = "e1a1581320840396c582d2529beb3ce3169b9418"
-          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_full_restore_capacity_readonly_c94 tests.test_mojprop_quota_gap_inventory_c113 tests.test_mojprop_db_table_profile_c115 tests.test_mojprop_vps_restore_capacity_readonly_c114 -q tests.test_mojprop_unique_receiver_migration_preflight_readonly_20261121
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_full_restore_capacity_readonly_c94 tests.test_mojprop_quota_gap_inventory_c113 tests.test_mojprop_db_table_profile_c115 tests.test_mojprop_vps_restore_capacity_readonly_c114 tests.test_mojprop_unique_receiver_migration_preflight_readonly_20261121 -q
 
       - name: Query only pinned cPanel owner via existing factory-vps SSH bridge
         shell: bash
