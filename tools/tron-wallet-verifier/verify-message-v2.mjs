@@ -1,6 +1,22 @@
+import { randomBytes } from 'node:crypto';
 import { Trx, TronWeb } from 'tronweb';
 
 const MAX_INPUT_BYTES = 8192;
+
+function createEphemeralTestIdentity() {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const privateKey = randomBytes(32).toString('hex');
+    try {
+      const address = TronWeb.address.fromPrivateKey(privateKey);
+      if (typeof address === 'string' && TronWeb.isAddress(address)) {
+        return { privateKey, address };
+      }
+    } catch {
+      // An out-of-range random scalar is discarded and regenerated.
+    }
+  }
+  throw new Error('could not generate an ephemeral test identity');
+}
 
 function readStdin() {
   return new Promise((resolve, reject) => {
@@ -35,17 +51,15 @@ async function recover(message, signature) {
 }
 
 async function selfTest() {
-  // Public, deterministic test-only key. Never use a production wallet secret here.
-  const testOnlyPrivateKey = '0000000000000000000000000000000000000000000000000000000000000001';
+  const sender = createEphemeralTestIdentity();
+  const receiver = createEphemeralTestIdentity();
   const message = 'MojProp verifier self-test — TIP-191 plaintext v2';
-  const expected = TronWeb.address.fromPrivateKey(testOnlyPrivateKey);
-  const signature = await Trx.signMessageV2(message, testOnlyPrivateKey);
+  const signature = await Trx.signMessageV2(message, sender.privateKey);
   const recovered = await recover(message, signature);
-  if (recovered !== expected) throw new Error('recovered signer mismatch');
+  if (recovered !== sender.address) throw new Error('recovered signer mismatch');
   const tampered = await recover(`${message}!`, signature);
-  if (tampered === expected) throw new Error('tampered message unexpectedly recovered expected signer');
-  const receiverTestAddress = TronWeb.address.fromPrivateKey('0000000000000000000000000000000000000000000000000000000000000002');
-  process.stdout.write(JSON.stringify({ ok: true, api: 'Trx.verifyMessageV2', address_match: true, tamper_rejected_by_address_mismatch: true, message, signature, expected_address: expected, receiver_test_address: receiverTestAddress }) + '\n');
+  if (tampered === sender.address) throw new Error('tampered message unexpectedly recovered expected signer');
+  process.stdout.write(JSON.stringify({ ok: true, api: 'Trx.verifyMessageV2', address_match: true, tamper_rejected_by_address_mismatch: true, message, signature, expected_address: sender.address, receiver_test_address: receiver.address }) + '\n');
 }
 
 try {

@@ -52,6 +52,11 @@ class TronV2SignatureRecoveryTests(SimpleTestCase):
             cwd=str(ROOT), text=True, capture_output=True, check=True, timeout=10, shell=False,
         )
         vector = json.loads(vector_run.stdout)
+        identity_run = subprocess.run(
+            [shutil.which("node"), str(ROOT / "tools/tron-wallet-verifier" / "test-vector.mjs"), "--new-identity"],
+            cwd=str(ROOT), text=True, capture_output=True, check=True, timeout=10, shell=False,
+        )
+        identity = json.loads(identity_run.stdout)
         invoice = "12345678-1234-4234-8234-123456789abc"
         buyer_digest = "a" * 64
         terms_digest = "b" * 64
@@ -59,13 +64,13 @@ class TronV2SignatureRecoveryTests(SimpleTestCase):
             ticket, message = issue_wallet_proof_challenge(
                 invoice_ref=invoice,
                 buyer_digest=buyer_digest,
-                sender=vector["expected_address"],
+                sender=identity["address"],
                 recipient=vector["receiver_test_address"],
                 terms_digest=terms_digest,
             )
         signed = subprocess.run(
             [shutil.which("node"), str(ROOT / "tools/tron-wallet-verifier" / "test-vector.mjs")],
-            input=json.dumps({"message": message}), cwd=str(ROOT), text=True,
+            input=json.dumps({"message": message, "private_key": identity["private_key"]}), cwd=str(ROOT), text=True,
             capture_output=True, check=True, timeout=10, shell=False,
         )
         signature = json.loads(signed.stdout)["signature"]
@@ -76,12 +81,12 @@ class TronV2SignatureRecoveryTests(SimpleTestCase):
         recovered = verify_wallet_proof(
             ticket=ticket, message=message, signature=signature,
             expected_invoice=invoice, expected_buyer_digest=buyer_digest,
-            expected_sender=vector["expected_address"],
+            expected_sender=identity["address"],
             expected_recipient=vector["receiver_test_address"],
             expected_terms_digest=terms_digest,
             claim_nonce_once=claim_once,
         )
-        self.assertEqual(recovered, vector["expected_address"])
+        self.assertEqual(recovered, identity["address"])
         self.assertEqual(len(claims), 1)
         self.assertEqual(claims[0][1], invoice)
         self.assertEqual(len(claims[0][0]), 64)
@@ -90,7 +95,7 @@ class TronV2SignatureRecoveryTests(SimpleTestCase):
             verify_wallet_proof(
                 ticket=ticket, message=message, signature=signature,
                 expected_invoice=invoice, expected_buyer_digest=buyer_digest,
-                expected_sender=vector["expected_address"],
+                expected_sender=identity["address"],
                 expected_recipient=vector["receiver_test_address"],
                 expected_terms_digest=terms_digest,
                 claim_nonce_once=lambda _nonce, _invoice: False,
