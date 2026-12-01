@@ -168,8 +168,8 @@ jobs:
           except Exception: out['inventory_error']=True
           print('MOJPROP_PRIVATE_RESTORE_CASE_INVENTORY='+json.dumps(out,sort_keys=True,separators=(',',':')))
           PY
-          timeout 45s ssh -T -F "$work/config" cpanel \\
-            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \\
+          timeout 45s ssh -T -F "$work/config" cpanel \
+            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
             < "$work/restore-case-inventory.py" |
             python3 -c 'import json,sys;lines=sys.stdin.read(12000).splitlines();p="MOJPROP_PRIVATE_RESTORE_CASE_INVENTORY=";hits=[x for x in lines if x.startswith(p)];assert len(hits)==1,"PRIVATE_RESTORE_CASE_INVENTORY_MISSING";d=json.loads(hits[0][len(p):]);assert d.get("schema")=="mojprop.private_restore_case_inventory.v1" and d.get("read_only") is True;print(hits[0]);print("PRIVATE_RESTORE_CASE_CONTENTS_INSPECTED=true")'
           echo 'Private restore case inventory is metadata-only; signature, DB identity and actual restore remain separate gates.' >> "$GITHUB_STEP_SUMMARY"
