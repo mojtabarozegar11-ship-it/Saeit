@@ -108,7 +108,7 @@ def verify_wallet_proof(
     expected_sender: str, expected_recipient: str,
     expected_terms_digest: str,
     recover_signer: Callable[[str, str], str] | None,
-    claim_nonce_once: Callable[[str, str], bool] | None,
+    claim_nonce_once: Callable[[str, str, str], bool] | None,
 ) -> str:
     """Fail closed and return verified TRON address ONLY after atomic claim.
 
@@ -161,7 +161,7 @@ def verify_wallet_proof(
         raise WalletProofUnavailable("wallet signature does not match invoice sender")
     nonce_hash = hashlib.sha256((_TAG + ":" + nonce).encode("ascii")).hexdigest()
     try:
-        consumed = claim_nonce_once(nonce_hash, expected_invoice)
+        consumed = claim_nonce_once(nonce_hash, expected_invoice, expected_buyer_digest)
     except Exception as exc:
         raise WalletProofUnavailable("durable nonce ledger unavailable") from exc
     if consumed is not True:
