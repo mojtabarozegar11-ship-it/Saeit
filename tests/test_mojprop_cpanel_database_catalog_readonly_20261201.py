@@ -23,7 +23,7 @@ class MojPropCpanelDatabaseCatalogTests(unittest.TestCase):
             {"database": "ZOMOROD2_Moj_Prop", "disk_usage": 7, "users": ["u1"]},
         ])
         self.assertEqual(result["mojprop_candidate_count"], 1)
-        self.assertEqual(result["candidates"][0]["match_class"], "extended")
+        self.assertEqual(result["candidates"][0]["match_class"], "canonical")
 
     def test_no_candidate_is_explicit_zero(self):
         result = probe.summarize_rows([
