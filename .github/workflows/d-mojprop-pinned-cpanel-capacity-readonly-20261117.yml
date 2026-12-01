@@ -161,7 +161,8 @@ jobs:
                                       rec['db_identity_digest_format_valid']=type(d) is dict and type(d.get('database_identity_sha256')) is str and re.fullmatch(r'[a-f0-9]{64}',d['database_identity_sha256']) is not None
                                       rec['schema_and_row_checks_true']=type(d) is dict and d.get('schema_check') is True and d.get('row_check') is True
                                       rec['mac_shape_valid']=type(d) is dict and type(d.get('mac')) is str and re.fullmatch(r'[a-f0-9]{64}',d['mac']) is not None
-                                      rec['snapshot_hash_matches_backup']=type(d) is dict and type(rec.get('sha256')) is str and d.get('snapshot_sha256')==rec.get('sha256')
+                                      backup_sha=item['required_files'].get('full-database.sql.gz',{}).get('sha256')
+                                      rec['snapshot_hash_matches_backup']=type(d) is dict and type(backup_sha) is str and d.get('snapshot_sha256')==backup_sha
                                       rec['restore_target_format_valid']=type(d) is dict and type(d.get('restore_target')) is str and re.fullmatch(r'mojprop_restore_[a-z0-9_]{8,60}',d['restore_target']) is not None
                                       rec['restore_time_timezone_aware']=type(d) is dict and type(d.get('restored_at')) is str and bool(re.search(r'(?:Z|[+-][0-9]{2}:[0-9]{2})                                  except Exception: rec['json_valid']=False
                           except FileNotFoundError: pass
