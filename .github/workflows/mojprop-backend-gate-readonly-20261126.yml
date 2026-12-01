@@ -46,7 +46,7 @@ jobs:
           printf 'Host cpanel\n HostName zohal.pws-dns.net\n User zomorod2\n Port 1396\n IdentityFile %s/key\n UserKnownHostsFile %s/known\n StrictHostKeyChecking yes\n IdentitiesOnly yes\n BatchMode yes\n ConnectTimeout 10\n ConnectionAttempts 1\n ForwardAgent no\n RequestTTY no\n' "$d" "$d" > "$d/config"
           chmod 600 "$d/config"
 
-          timeout 45s ssh -T -F "$d/config" cpanel bash -s -- "$CANDIDATE_ID" "$EXPECTED_CANDIDATE_SHA" "$GITHUB_RUN_ID" <<'REMOTE'
+          timeout 45s ssh -T -F "$d/config" cpanel bash -s -- "$CANDIDATE_ID" "$EXPECTED_CANDIDATE_SHA" <<'REMOTE'
           set -euo pipefail
           candidate_id="$1"
           expected_sha="$2"
