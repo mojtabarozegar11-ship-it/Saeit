@@ -58,14 +58,15 @@ def select_unused_receiver(pool: tuple[str, ...], used: set[str]) -> str:
 
 
 def require_payment_binding(*, recorded_recipient: str, onchain_recipient: str) -> None:
-    """Trust only a current, unique, owner-attested invoice receiver.
+    """Trust only the currently owner-attested invoice receiver.
 
-    Actual uniqueness is enforced by a database UNIQUE constraint on the
-    PropSimulationPayment.recipient column. Transaction dual-RPC proofs alone
-    are NOT evidence of invoice ownership.
+    The same owner-approved receive-only address is shared by invoices.
+    Invoice ownership instead requires a proven payer wallet, a non-overlapping
+    invoice window for that payer/receiver pair, exact amount and unique txid.
+    Transaction dual-RPC proofs alone are NOT evidence of invoice ownership.
     """
     allowed = attested_receivers()
     if recorded_recipient not in allowed or onchain_recipient != recorded_recipient:
         raise InvoiceAttributionUnavailable(
-            "payment cannot be attributed to this unique invoice; seek support"
+            "payment cannot be attributed to this invoice; seek support"
         )

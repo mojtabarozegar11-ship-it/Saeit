@@ -149,9 +149,14 @@ def require_live_unique_invoice_recipient_schema() -> None:
                     column.name
                     for column in conn.introspection.get_table_description(cursor, table_name)
                 }
-                if "payer_hex41" not in columns:
+                required_wallet_columns = {
+                    "payer_hex41",
+                    "wallet_proof_verified_at",
+                    "wallet_proof_sender_hex41",
+                }
+                if not required_wallet_columns <= columns:
                     raise Starter30PaidAdmissionHold(
-                        "single-receiver mode requires payer-wallet binding column"
+                        "single-receiver mode requires durable wallet-proof columns"
                     )
                 # One receive-only wallet is intentional. Migration 0009 must
                 # have removed the exact single-column UNIQUE(recipient) index;
@@ -195,6 +200,7 @@ _REQUIRED_ISOLATED_MIGRATIONS = frozenset((
     "0007_alter_propsimulationaccount_policy_version",
     "0008_simulation_stage_transition",
     "0009_single_owner_receiver",
+    "0010_starter30_wallet_proof_nonce",
 ))
 
 
@@ -216,6 +222,8 @@ def _isolated_migration_lineage_defects(
         reasons.append("historical_migrations_not_backed_by_isolated_schema")
     if ("prop_firm_propsimulationpayment" not in physical_tables):
         reasons.append("isolated_native_trx_payment_table_missing")
+    if ("prop_firm_propsimulationwalletproofnonce" not in physical_tables):
+        reasons.append("isolated_wallet_proof_nonce_table_missing")
     return tuple(reasons)
 
 

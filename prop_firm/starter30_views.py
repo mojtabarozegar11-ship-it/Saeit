@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from html import escape
+import json
 
 from django.conf import settings
 from django.http import Http404, HttpResponse
@@ -55,6 +56,11 @@ from .starter30_live import (
     issue_invoice,
     settle_invoice,
     verify_pre_invoice_configuration,
+)
+from .starter30_wallet_proof import (
+    Starter30WalletProofRejected,
+    issue_payment_wallet_challenge,
+    verify_payment_wallet_challenge,
 )
 
 
@@ -118,9 +124,9 @@ def _form(request, invoice_ref: str | None = None) -> str:
     token = escape(get_token(request))
     if invoice_ref:
         return (
-            f"<form method='post' action='/mojprop-starter30-checkout/'>"
+            "<form method='post' action='/mojprop-starter30-checkout/'>"
             f"<input type='hidden' name='csrfmiddlewaretoken' value='{token}'>"
-            f"<input type='hidden' name='action' value='settle'>"
+            "<input type='hidden' name='action' value='settle'>"
             f"<input type='hidden' name='invoice_ref' value='{escape(invoice_ref)}'>"
             + _funnel_hidden_fields(request)
             + "<label for='txid'>TRON transaction ID</label>"
@@ -134,13 +140,59 @@ def _form(request, invoice_ref: str | None = None) -> str:
         + _funnel_hidden_fields(request)
         + "<label for='email'>Email for the isolated simulation identity</label>"
         "<input id='email' name='email' type='email' required autocomplete='email'>"
-        "<p>Wallet connection is optional. After the invoice is issued, send exactly 30 TRX from any TRON wallet to the displayed receive address. The server verifies the final on-chain sender and recipient.</p>"
+        "<label for='payer_address'>TRON sending wallet address (Base58)</label>"
+        "<input id='payer_address' name='payer_address' required pattern='T[1-9A-HJ-NP-Za-km-z]{33}' autocomplete='off'>"
+        "<button type='button' id='connectTronLink'>Connect TronLink</button>"
+        "<p>Wallet ownership must be proven with a non-transfer signature before any TRX is sent. The address entered here must be the same wallet used to pay.</p>"
         "<label><input type='checkbox' name='terms' value='yes' required> "
         "I understand this is simulated trading: no customer capital or real broker account is involved. Every profit I earn after a successful pass is paid in full: 100% of my realized profit is transferred after verification under the published payout rules; no profit or pass result is guaranteed.</label>"
         "<p><a href='/moj-prop/rules/'>Full simulation rules</a> · "
         "<a href='/moj-prop/payment/'>Payment, reward and refund disclosures</a></p>"
         "<button type='submit'>Create 30 TRX invoice</button></form>"
+        "<script>(function(){const b=document.getElementById('connectTronLink');"
+        "b.addEventListener('click',async()=>{try{if(!window.tronLink)throw new Error('Open this page in the TronLink browser or install the TronLink extension.');"
+        "await window.tronLink.request({method:'tron_requestAccounts'});"
+        "const a=window.tronLink.tronWeb?.defaultAddress?.base58;"
+        "if(!a)throw new Error('TronLink did not return an active address.');"
+        "document.getElementById('payer_address').value=a;"
+        "}catch(e){alert(e.message||'TronLink connection failed.');}});})();</script>"
     )
+
+
+def _wallet_challenge_page(request, invoice_ref: str, challenge: dict) -> HttpResponse:
+    token = json.dumps(get_token(request))
+    ticket = json.dumps(challenge["ticket"])
+    message = json.dumps(challenge["message"])
+    invoice = json.dumps(invoice_ref)
+    body = (
+        "<h1>Prove sending-wallet ownership</h1>"
+        "<p>Review the exact message below. Signing it does not send TRX and does not authorize a transfer.</p>"
+        f"<textarea id='walletMessage' readonly rows='14' style='width:100%;box-sizing:border-box'>{escape(challenge['message'])}</textarea>"
+        f"<p>Challenge expires: <code>{escape(challenge['expires_at'])}</code></p>"
+        "<button type='button' id='signWallet'>Sign with TronLink</button>"
+        "<p id='walletStatus' role='status'></p>"
+        "<form method='post' action='/mojprop-starter30-checkout/'>"
+        f"<input type='hidden' name='csrfmiddlewaretoken' value='{escape(get_token(request))}'>"
+        "<input type='hidden' name='action' value='issue_wallet_challenge'>"
+        f"<input type='hidden' name='invoice_ref' value='{escape(invoice_ref)}'>"
+        "<button type='submit'>Request a fresh challenge</button></form>"
+        "<script>(function(){"
+        f"const ticket={ticket}, message={message}, invoice={invoice}, csrf={token};"
+        "const status=document.getElementById('walletStatus');"
+        "document.getElementById('signWallet').addEventListener('click',async()=>{"
+        "try{if(!window.tronLink)throw new Error('Open this page in TronLink browser or use the TronLink extension.');"
+        "status.textContent='Waiting for wallet signature…';"
+        "await window.tronLink.request({method:'tron_requestAccounts'});"
+        "const tw=window.tronLink.tronWeb;"
+        "if(!tw?.trx?.signMessageV2)throw new Error('TronLink signMessageV2 is unavailable. Update TronLink.');"
+        "const signature=await tw.trx.signMessageV2(message);"
+        "const body=new URLSearchParams({action:'verify_wallet_proof',invoice_ref:invoice,ticket,message,signature,csrfmiddlewaretoken:csrf});"
+        "const response=await fetch('/mojprop-starter30-checkout/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});"
+        "document.open();document.write(await response.text());document.close();"
+        "}catch(e){status.textContent=e.message||'Wallet signature failed. Request a new challenge if it expired.';}"
+        "});})();</script>"
+    )
+    return _page(request, "Verify sending wallet", body)
 
 
 @csrf_protect
@@ -158,8 +210,8 @@ def starter30_checkout(request):
                 "Starter30 checkout",
                 "<h1>Moj Prop Starter30</h1><p>Exact price: <strong>30 TRX</strong>. "
                 "This remains a simulated challenge with a virtual 1,000 USD balance. Every profit earned after a successful pass is paid in full: 100% of the trader's realized profit is transferred after verification under the published payout rules.</p>"
-                "<div class='warn'>Send only after this server issues your unique invoice. "
-                "The receiver is owner-approved. You do not need to connect a wallet or enter a sending address before the invoice is issued.</div>"
+                "<div class='warn'>A sending wallet address and a cryptographic TronLink signature are required. "
+                "Do not send TRX until this server confirms wallet ownership and displays the payment form.</div>"
                 "<p><strong>Cancellation and refund:</strong> before transaction verification, no payment is credited. "
                 "A verified payment that cannot be matched because of a server failure remains in manual review; "
                 "if the service cannot be delivered, refund is sent to the verified sending wallet.</p>"
@@ -201,21 +253,52 @@ def starter30_checkout(request):
         if action == "issue":
             issued = issue_invoice(
                 email=request.POST.get("email", ""),
-                payer_address=request.POST.get("payer_address", "").strip(),
+                payer_address=(request.POST.get("payer_address") or "").strip(),
                 terms_accepted=request.POST.get("terms") == "yes",
                 email_proof="",
             )
             _record_funnel_event(request, "invoice_created")
+            token = escape(get_token(request))
+            invoice = escape(issued.invoice_ref)
             return _page(
                 request,
                 "Starter30 invoice",
-                "<h1>Invoice issued</h1><div class='ok'><p>Exact amount: <strong>30 TRX</strong></p>"
-                f"<p>Send to: <code>{escape(issued.recipient)}</code></p>"
-                f"<p>Invoice: <code>{escape(issued.invoice_ref)}</code></p>"
+                "<h1>Invoice reserved — wallet proof required</h1><div class='ok'>"
+                f"<p>Exact amount: <strong>30 TRX</strong></p>"
+                f"<p>Invoice: <code>{invoice}</code></p>"
                 f"<p>Expires: <code>{escape(issued.expires_at.isoformat())}</code></p></div>"
-                "<p>After the transfer is solidified, submit its transaction ID below. "
-                "The account is created only after two independent provider proofs agree.</p>"
-                + _form(request, issued.invoice_ref)
+                "<p><strong>Do not transfer TRX yet.</strong> First sign the server-issued "
+                "non-transfer challenge with the exact sending wallet.</p>"
+                "<form method='post' action='/mojprop-starter30-checkout/'>"
+                f"<input type='hidden' name='csrfmiddlewaretoken' value='{token}'>"
+                "<input type='hidden' name='action' value='issue_wallet_challenge'>"
+                f"<input type='hidden' name='invoice_ref' value='{invoice}'>"
+                "<button type='submit'>Create wallet ownership challenge</button></form>"
+            )
+        if action == "issue_wallet_challenge":
+            invoice_ref = request.POST.get("invoice_ref", "").strip()
+            challenge = issue_payment_wallet_challenge(invoice_ref)
+            return _wallet_challenge_page(request, invoice_ref, challenge)
+        if action == "verify_wallet_proof":
+            invoice_ref = request.POST.get("invoice_ref", "").strip()
+            verified = verify_payment_wallet_challenge(
+                invoice_ref=invoice_ref,
+                ticket=request.POST.get("ticket", ""),
+                message=request.POST.get("message", ""),
+                signature=request.POST.get("signature", ""),
+            )
+            _record_funnel_event(request, "wallet_control_verified")
+            return _page(
+                request,
+                "Wallet verified — payment may proceed",
+                "<h1>Wallet ownership verified</h1><div class='ok'>"
+                f"<p>Invoice: <code>{escape(verified['invoice_ref'])}</code></p>"
+                f"<p>Verified wallet: <code>{escape(verified['wallet'])}</code></p>"
+                "<p>Send exactly 30 TRX only from this verified wallet to this owner-approved receive address:</p>"
+                f"<p><code>{escape(verified['recipient'])}</code></p>"
+                f"<p>Invoice expires: <code>{escape(verified['expires_at'])}</code></p>"
+                "<p>After the transfer is solidified, submit its transaction ID.</p></div>"
+                + _form(request, invoice_ref)
             )
         if action == "settle":
             result = settle_invoice(
@@ -237,6 +320,23 @@ def starter30_checkout(request):
                 + _buyer_portal_link(),
             )
         raise Starter30PaymentRejected("unsupported checkout action")
+    except Starter30WalletProofRejected as error:
+        invoice_ref = escape((request.POST.get("invoice_ref") or "").strip())
+        if invoice_ref:
+            token = escape(get_token(request))
+            return _page(
+                request,
+                "Wallet proof needs a new challenge",
+                "<h1>Wallet proof not accepted</h1>"
+                f"<div class='warn'>{escape(str(error))}</div>"
+                "<p>No TRX was credited. Request a fresh challenge and sign it with the same sending wallet.</p>"
+                "<form method='post' action='/mojprop-starter30-checkout/'>"
+                f"<input type='hidden' name='csrfmiddlewaretoken' value='{token}'>"
+                "<input type='hidden' name='action' value='issue_wallet_challenge'>"
+                f"<input type='hidden' name='invoice_ref' value='{invoice_ref}'>"
+                "<button type='submit'>Request a fresh wallet challenge</button></form>",
+            )
+        return _closed(request)
     except (Starter30PaymentRejected, Starter30ReleaseClosed, CheckoutEmailUnavailable, LookupError, ValueError) as error:
         return _page(
             request,

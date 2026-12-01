@@ -1,7 +1,10 @@
 """Offline checkout gate regression coverage; no customer, DB or TRON access."""
+from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
+from django.utils import timezone
 
 
 OPEN = {
@@ -44,13 +47,36 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
             self.assertContains(response, "30 TRX")
             self.assertContains(response, "simulated challenge")
             self.assertContains(response, "after verification under the published payout rules")
-            self.assertContains(response, "Send only after this server issues your unique invoice")
+            self.assertContains(response, "A sending wallet address and a cryptographic TronLink signature are required")
+            self.assertContains(response, "Wallet ownership must be proven with a non-transfer signature")
             self.assertContains(response, "csrfmiddlewaretoken")
             self.assertNotContains(response, "Send to:")
-            self.assertNotContains(response, "name='payer_address'")
+            self.assertContains(response, "name='payer_address'")
+            self.assertContains(response, "connectTronLink")
             issue.assert_not_called()
             settle.assert_not_called()
             preflight.assert_called_once_with()
+
+    @override_settings(**OPEN)
+    def test_invoice_reservation_hides_receive_address_until_wallet_proof(self):
+        receiver = "T" + "1" * 33
+        issued = SimpleNamespace(
+            recipient=receiver,
+            invoice_ref="MOJPROP30-TEST123456789",
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        with patch("prop_firm.starter30_views.issue_invoice", return_value=issued) as issue:
+            response = self.client.post(PATH, {
+                "action": "issue",
+                "email": "buyer@example.com",
+                "payer_address": "T" + "2" * 33,
+                "terms": "yes",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Do not transfer TRX yet")
+        self.assertContains(response, "Create wallet ownership challenge")
+        self.assertNotContains(response, receiver)
+        issue.assert_called_once()
 
     def test_closed_post_refuses_before_identity_or_network_access(self):
         from prop_firm.starter30_live import issue_invoice, settle_invoice, Starter30ReleaseClosed

@@ -15,6 +15,7 @@ from prop_firm import starter30_live
 
 NEW = set(admission._REQUIRED_ISOLATED_MIGRATIONS)
 PAYMENT = "prop_firm_propsimulationpayment"
+NONCE = "prop_firm_propsimulationwalletproofnonce"
 ROOTS = set(admission._LEGACY_SOURCE_TABLES)
 
 
@@ -32,7 +33,7 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
     def test_01_current_new_migrations_plus_physical_payment_table_are_admissible(self):
         self.assertEqual(
             admission._isolated_migration_lineage_defects(
-                applied_names=set(NEW), physical_tables={PAYMENT}
+                applied_names=set(NEW), physical_tables={PAYMENT, NONCE}
             ), ()
         )
 
@@ -46,7 +47,7 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
         self.assertEqual(
             admission._isolated_migration_lineage_defects(
                 applied_names=NEW | {"0001_initial"},
-                physical_tables=ROOTS | {PAYMENT},
+                physical_tables=ROOTS | {PAYMENT, NONCE},
             ), ()
         )
 
@@ -70,6 +71,12 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
         )
         self.assertIn("isolated_native_trx_payment_table_missing", defects)
 
+    def test_05b_missing_wallet_nonce_table_refused(self):
+        defects = admission._isolated_migration_lineage_defects(
+            applied_names=set(NEW), physical_tables={PAYMENT}
+        )
+        self.assertIn("isolated_wallet_proof_nonce_table_missing", defects)
+
     def test_06_non_string_or_unavailable_names_are_never_trusted(self):
         for applied, tables in ((None, set()), (set(), None), ({1}, {PAYMENT})):
             with self.subTest(applied=applied, tables=tables):
@@ -80,7 +87,7 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
 
     def test_07_real_gate_reads_only_parameterized_migration_names(self):
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
-        db, cursor = make_connection(applied=NEW, tables={PAYMENT})
+        db, cursor = make_connection(applied=NEW, tables={PAYMENT, NONCE})
         with patch("django.db.connections", {MOJPROP_DB_ALIAS: db}):
             self.assertIsNone(admission.require_live_isolated_migration_lineage())
         cursor.execute.assert_called_once_with(
@@ -101,7 +108,9 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
                     "recipient_unique": {"unique": True, "columns": ["recipient"]}
                 },
                 get_table_description=lambda actual_cursor, table: [
-                    SimpleNamespace(name="payer_hex41")
+                    SimpleNamespace(name="payer_hex41"),
+                    SimpleNamespace(name="wallet_proof_verified_at"),
+                    SimpleNamespace(name="wallet_proof_sender_hex41"),
                 ],
             ),
         )
@@ -123,13 +132,35 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
                     "txid_unique": {"unique": True, "columns": ["txid"]}
                 },
                 get_table_description=lambda actual_cursor, table: [
-                    SimpleNamespace(name="payer_hex41")
+                    SimpleNamespace(name="payer_hex41"),
+                    SimpleNamespace(name="wallet_proof_verified_at"),
+                    SimpleNamespace(name="wallet_proof_sender_hex41"),
                 ],
             ),
         )
         with patch("django.db.connections", {MOJPROP_DB_ALIAS: fake}), \
              override_settings(MPW_MOJPROP_SINGLE_RECEIVER_MODE=True):
             self.assertIsNone(admission.require_live_unique_invoice_recipient_schema())
+
+    def test_07d_single_receiver_schema_requires_wallet_proof_columns(self):
+        from config.mojprop_db_router import MOJPROP_DB_ALIAS
+        cursor = Mock()
+        fake = SimpleNamespace(
+            cursor=lambda: nullcontext(cursor),
+            introspection=SimpleNamespace(
+                get_constraints=lambda actual_cursor, table: {},
+                get_table_description=lambda actual_cursor, table: [
+                    SimpleNamespace(name="payer_hex41"),
+                ],
+            ),
+        )
+        with patch("django.db.connections", {MOJPROP_DB_ALIAS: fake}), \
+             override_settings(MPW_MOJPROP_SINGLE_RECEIVER_MODE=True):
+            with self.assertRaisesRegex(
+                admission.Starter30PaidAdmissionHold,
+                "requires durable wallet-proof columns",
+            ):
+                admission.require_live_unique_invoice_recipient_schema()
 
     def test_08_false_applied_legacy_root_refuses_new_paid_invoice(self):
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
