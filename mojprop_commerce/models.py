@@ -352,7 +352,8 @@ class Starter30SimulationLink(TimestampedModel):
 
     def save(self, *args, **kwargs):
         self.full_clean()
-        if self.pk and type(self).objects.using(kwargs.get("using") or "default").filter(pk=self.pk).exists():
+        alias = kwargs.get("using") or self._state.db or "mojprop"
+        if self.pk and type(self).objects.using(alias).filter(pk=self.pk).exists():
             raise ValidationError("Starter30 identity mappings are immutable.")
         return super().save(*args, **kwargs)
 
