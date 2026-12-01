@@ -321,3 +321,40 @@ class SignalDeliveryReceipt(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["subscription", "issue"], name="mpc_delivery_once")]
+
+
+class Starter30SimulationLink(TimestampedModel):
+    """Immutable identity bridge; legacy IDs are scalar references, not cross-app FKs."""
+    invoice = models.OneToOneField(Invoice, on_delete=models.PROTECT, related_name="starter30_simulation_link")
+    order_line = models.OneToOneField(OrderLine, on_delete=models.PROTECT, related_name="starter30_simulation_link")
+    legacy_invoice_ref = models.CharField(max_length=96, unique=True)
+    legacy_invoice_owner_id = models.PositiveBigIntegerField(unique=True)
+    legacy_payment_id = models.PositiveBigIntegerField(unique=True)
+    adapter_version = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(legacy_invoice_owner_id__gt=0), name="mpc_link_owner_id_pos"),
+            models.CheckConstraint(condition=Q(legacy_payment_id__gt=0), name="mpc_link_payment_id_pos"),
+            models.CheckConstraint(condition=Q(adapter_version__gt=0), name="mpc_link_version_pos"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.invoice_id and self.order_line_id:
+            invoice = self.invoice
+            if invoice.order_id != self.order_line.order_id:
+                raise ValidationError("Starter30 adapter line must belong to the canonical invoice order.")
+            if self.order_line.product.sku != "mojprop-starter30":
+                raise ValidationError("Starter30 adapter only accepts the Starter30 SKU.")
+        if not self.legacy_invoice_ref.startswith("MOJPROP30-"):
+            raise ValidationError({"legacy_invoice_ref": "Expected a legacy Starter30 simulation reference."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        if self.pk and type(self).objects.using(kwargs.get("using") or "default").filter(pk=self.pk).exists():
+            raise ValidationError("Starter30 identity mappings are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Starter30 identity mappings cannot be deleted.")
