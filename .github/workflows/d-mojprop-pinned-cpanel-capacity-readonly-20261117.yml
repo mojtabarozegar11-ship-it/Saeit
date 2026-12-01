@@ -115,6 +115,64 @@ jobs:
             < "$work/archive-manifest-probe.py" |
             python3 -c 'import sys; lines=sys.stdin.read(4000).splitlines(); expected={"MOJPROP_ARCHIVE_MANIFEST_INDEPENDENT=","MOJPROP_ARCHIVE_MANIFEST_PREFLIGHT=","MOJPROP_ARCHIVE_MANIFEST_TARGET_NEUTRAL=","MOJPROP_ARCHIVE_RESTORE_INDEPENDENT=NOT_PROVEN","MOJPROP_ARCHIVE_RESTORE_PREFLIGHT=NOT_PROVEN","MOJPROP_ARCHIVE_RESTORE_TARGET_NEUTRAL=NOT_PROVEN"}; found={x.split("=",1)[0]+"=" if "=" in x else x for x in lines}; assert all(any(x.startswith(p) for x in lines) for p in expected),"ARCHIVE_MANIFEST_EVIDENCE_INCOMPLETE"; assert all(x.split("=",1)[1] in ("VERIFIED","REJECTED") for x in lines if x.startswith("MOJPROP_ARCHIVE_MANIFEST_")); print("\n".join(lines)); print("ARCHIVE_MANIFEST_AUDIT=READ_ONLY")'
           echo 'Archive manifest inspection is not a database restore; restore remains unproven.' >> "$GITHUB_STEP_SUMMARY"
+          # Bounded read-only inventory of the existing private restore case.
+          # Never prints receipt values, SQL text, customer data or secrets.
+          cat > "$work/restore-case-inventory.py" <<'PY'
+          import hashlib, json, os, re, stat
+          from pathlib import Path
+          root=Path('/home/zomorod2/.mojprop-private-db-restore-evidence')
+          out={'schema':'mojprop.private_restore_case_inventory.v1','read_only':True,'cases':[],'root_private':False}
+          try:
+              st=root.lstat()
+              safe=stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode) and st.st_uid==os.geteuid() and stat.S_IMODE(st.st_mode)&0o077==0 and not any(p.is_symlink() for p in root.parents)
+              out['root_private']=bool(safe)
+              if safe:
+                  dirs=[]
+                  with os.scandir(root) as it:
+                      for e in it:
+                          if e.name.startswith('.'): continue
+                          try:
+                              es=e.stat(follow_symlinks=False)
+                              if stat.S_ISDIR(es.st_mode) and not stat.S_ISLNK(es.st_mode) and re.fullmatch(r'[0-9]{1,20}',e.name): dirs.append((e.name,es))
+                          except OSError: pass
+                  for name,ds in sorted(dirs)[:20]:
+                      case=root/name
+                      item={'case_id':name,'directory_private':ds.st_uid==os.geteuid() and stat.S_IMODE(ds.st_mode)&0o077==0,'required_files':{}}
+                      for fn in ('full-database.sql.gz','isolated-restore-evidence.json','independent-restore-capacity.json'):
+                          p=case/fn
+                          rec={'present':False}
+                          try:
+                              fs=p.lstat()
+                              rec.update({'present':True,'regular_nonsymlink':stat.S_ISREG(fs.st_mode) and not stat.S_ISLNK(fs.st_mode),'owner_private':fs.st_uid==os.geteuid() and stat.S_IMODE(fs.st_mode)&0o077==0,'bytes':fs.st_size})
+                              if fn=='full-database.sql.gz' and rec['regular_nonsymlink'] and fs.st_size<=10_000_000_000:
+                                  h=hashlib.sha256()
+                                  with p.open('rb') as f:
+                                      magic=f.read(2)==b'\\x1f\\x8b'; f.seek(0)
+                                      for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+                                  rec['gzip_magic']=magic; rec['sha256']=h.hexdigest()
+                              if fn.endswith('.json') and rec['regular_nonsymlink'] and fs.st_size<=8192:
+                                  try:
+                                      d=json.loads(p.read_text('utf-8'))
+                                      rec['json_valid']=type(d) is dict
+                                      rec['required_keys_present']=sorted(k for k in ('run_id','source_commit','snapshot_sha256','database_identity_sha256','restore_target','restored_at','schema_check','row_check','mac') if type(d) is dict and k in d)
+                                      rec['run_id_matches_case']=type(d) is dict and d.get('run_id')==name
+                                      rec['source_commit_format_valid']=type(d) is dict and type(d.get('source_commit')) is str and re.fullmatch(r'[a-f0-9]{40}',d['source_commit']) is not None
+                                      rec['db_identity_digest_format_valid']=type(d) is dict and type(d.get('database_identity_sha256')) is str and re.fullmatch(r'[a-f0-9]{64}',d['database_identity_sha256']) is not None
+                                      rec['schema_and_row_checks_true']=type(d) is dict and d.get('schema_check') is True and d.get('row_check') is True
+                                  except Exception: rec['json_valid']=False
+                          except FileNotFoundError: pass
+                          except OSError: rec['inspection_error']=True
+                          item['required_files'][fn]=rec
+                      out['cases'].append(item)
+              out['case_count']=len(out['cases'])
+          except Exception: out['inventory_error']=True
+          print('MOJPROP_PRIVATE_RESTORE_CASE_INVENTORY='+json.dumps(out,sort_keys=True,separators=(',',':')))
+          PY
+          timeout 45s ssh -T -F "$work/config" cpanel \\
+            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \\
+            < "$work/restore-case-inventory.py" |
+            python3 -c 'import json,sys;lines=sys.stdin.read(12000).splitlines();p="MOJPROP_PRIVATE_RESTORE_CASE_INVENTORY=";hits=[x for x in lines if x.startswith(p)];assert len(hits)==1,"PRIVATE_RESTORE_CASE_INVENTORY_MISSING";d=json.loads(hits[0][len(p):]);assert d.get("schema")=="mojprop.private_restore_case_inventory.v1" and d.get("read_only") is True;print(hits[0]);print("PRIVATE_RESTORE_CASE_CONTENTS_INSPECTED=true")'
+          echo 'Private restore case inventory is metadata-only; signature, DB identity and actual restore remain separate gates.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Pinned live C94 capacity screen only — **not a DB dump, app/media backup, real isolated restore, payment or deploy**.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Screen separate factory VPS independent restore space — read only
