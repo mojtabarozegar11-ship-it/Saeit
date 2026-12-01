@@ -4,7 +4,7 @@ Scope: `mojprop.top` only. This document is a release-control record, not author
 
 ## Current verified state
 
-- PR #3054 code-validation baseline before this documentation-only commit: `a85fb1852d2334383d90c79bafc630d7033c3b5c`. Current PR head after the documentation corrections: `9d28ea77fc4176682906ac731200f6b3239db65d` (documentation-only delta; PR remains Draft).
+- PR #3054 code-validation baseline before this documentation-only update: `a85fb1852d2334383d90c79bafc630d7033c3b5c`. This document is a documentation-only addition; it does not change application code or authorize release. The PR remains Draft.
 - Live cPanel checkout HEAD: `fe1e448b263e3164149a3c56f608316f0350a640`; it is not the PR candidate.
 - Live checkout does not register `mojprop_commerce` in `INSTALLED_APPS`, does not include its API URL route, and has no database router configured.
 - PR candidate registers `mojprop_commerce` and its URL route, and retains fail-closed database alias behavior.
