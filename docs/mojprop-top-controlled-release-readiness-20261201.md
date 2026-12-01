@@ -97,3 +97,14 @@ The next permissible engineering work is isolated preflight and test constructio
 - Do not merge/deploy this candidate as a revenue fix. The only customer-safe state today is explicitly non-payable.
 - Next code milestone must be a complete, tested MojProp-only buyer journey on an isolated populated tenant restore: lead intake (privacy/consent + spam/rate controls), catalog-to-order, persisted wallet challenge and server-side signature verification, dual-provider TRON finality, idempotent settlement/ledger, entitlement activation, and auditable manual fulfillment/delivery.
 - No workflow was dispatched, no production environment value was changed, no migration or deploy was run, no customer message was sent, and no payment was enabled during this follow-up.
+
+
+## Follow-up review of the read-only preflight safety comment
+
+- The PR review history contains two COMMENTED reviews and no approving review; no inline review threads were returned. The reviews explicitly say to keep PR #3054 Draft and unmerged.
+- Reinspection of `scripts/mojprop_commerce_runtime_preflight_20261130.py` shows the current source now has a backend-enforced SQLite read-only path: it rejects missing, non-regular, symlink, relative, and in-memory DB paths, then configures SQLite URI `mode=ro` before Django opens either connection.
+- PostgreSQL and MySQL are explicitly rejected with `backend_read_only_adapter_unavailable`; the script does not optimistically inspect server databases using ordinary writable credentials. This satisfies the fail-closed branch of the earlier review request at source level.
+- The script uses metadata/SELECT-only probes, does not call MigrationRecorder.ensure_schema(), and does not create missing migration tables. Its report contains counts, booleans and blocker labels rather than database paths, hosts, usernames, credentials or row contents.
+- Remaining evidence gap: this review cycle inspected the implementation source but did not locate and independently execute the matching unit tests for the SQLite read-only adapter. Therefore this is a source-level improvement, not a fully validated read-only preflight certification.
+- The actual identified MojProp database is MySQL, so this script correctly refuses to inspect it until a tested MySQL read-only session adapter exists or an independently controlled least-privilege read-only credential/session is supplied.
+- Decision remains HOLD. No DB connection, production environment change, workflow dispatch, migration, deploy, service restart, or customer-facing action was performed in this cycle.
