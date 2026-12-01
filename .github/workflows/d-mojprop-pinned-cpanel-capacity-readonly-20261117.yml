@@ -150,6 +150,7 @@ jobs:
                                       magic=f.read(2)==b'\\x1f\\x8b'; f.seek(0)
                                       for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
                                   rec['gzip_magic']=magic; rec['sha256']=h.hexdigest()
+                                  rec['format_class']='gzip' if magic else 'non_gzip_or_encrypted_unknown'
                               if fn.endswith('.json') and rec['regular_nonsymlink'] and fs.st_size<=8192:
                                   try:
                                       d=json.loads(p.read_text('utf-8'))
@@ -159,6 +160,51 @@ jobs:
                                       rec['source_commit_format_valid']=type(d) is dict and type(d.get('source_commit')) is str and re.fullmatch(r'[a-f0-9]{40}',d['source_commit']) is not None
                                       rec['db_identity_digest_format_valid']=type(d) is dict and type(d.get('database_identity_sha256')) is str and re.fullmatch(r'[a-f0-9]{64}',d['database_identity_sha256']) is not None
                                       rec['schema_and_row_checks_true']=type(d) is dict and d.get('schema_check') is True and d.get('row_check') is True
+                                      rec['mac_shape_valid']=type(d) is dict and type(d.get('mac')) is str and re.fullmatch(r'[a-f0-9]{64}',d['mac']) is not None
+                                      rec['snapshot_hash_matches_backup']=type(d) is dict and type(rec.get('sha256')) is str and d.get('snapshot_sha256')==rec.get('sha256')
+                                      rec['restore_target_format_valid']=type(d) is dict and type(d.get('restore_target')) is str and re.fullmatch(r'mojprop_restore_[a-z0-9_]{8,60}',d['restore_target']) is not None
+                                      rec['restore_time_timezone_aware']=type(d) is dict and type(d.get('restored_at')) is str and bool(re.search(r'(?:Z|[+-][0-9]{2}:[0-9]{2})                                  except Exception: rec['json_valid']=False
+                          except FileNotFoundError: pass
+                          except OSError: rec['inspection_error']=True
+                          item['required_files'][fn]=rec
+                      out['cases'].append(item)
+              out['case_count']=len(out['cases'])
+          except Exception: out['inventory_error']=True
+          print('MOJPROP_PRIVATE_RESTORE_CASE_INVENTORY='+json.dumps(out,sort_keys=True,separators=(',',':')))
+          PY
+          timeout 45s ssh -T -F "$work/config" cpanel \
+            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
+            < "$work/restore-case-inventory.py" |
+            python3 -c 'import json,sys;lines=sys.stdin.read(12000).splitlines();p="MOJPROP_PRIVATE_RESTORE_CASE_INVENTORY=";hits=[x for x in lines if x.startswith(p)];assert len(hits)==1,"PRIVATE_RESTORE_CASE_INVENTORY_MISSING";d=json.loads(hits[0][len(p):]);assert d.get("schema")=="mojprop.private_restore_case_inventory.v1" and d.get("read_only") is True;print(hits[0]);print("PRIVATE_RESTORE_CASE_CONTENTS_INSPECTED=true")'
+          echo 'Private restore case inventory is metadata-only; signature, DB identity and actual restore remain separate gates.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Pinned live C94 capacity screen only — **not a DB dump, app/media backup, real isolated restore, payment or deploy**.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Screen separate factory VPS independent restore space — read only
+        shell: bash
+        env:
+          VPS_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${VPS_KEY:?VPS_KEY_MISSING}"
+          umask 077
+          work="$RUNNER_TEMP/mojprop-d-vps-capacity"
+          install -d -m 700 "$work"
+          trap 'rm -f -- "$work/key" "$work/known"; rmdir "$work" 2>/dev/null || true' EXIT
+          printf '%s' "$VPS_KEY" | python3 -c 'import sys;s=sys.stdin.read();sys.stdout.write(s.replace("\r\n","\n").replace("\r","").replace("\\n","\n").rstrip()+"\n")' > "$work/key"
+          chmod 600 "$work/key"
+          ssh-keygen -y -P '' -f "$work/key" >/dev/null
+          ssh-keyscan -T 10 -t rsa 178.239.147.150 > "$work/known" 2>/dev/null
+          test -s "$work/known"
+          test "$(ssh-keygen -lf "$work/known" -E sha256 | awk '{print $2}' | sort -u)" = "SHA256:AYdzF3K5uSwAXElE1w/dKo04iT2BbMGwHbRA2Cu4rrs"
+          timeout 80s ssh -T -i "$work/key" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$work/known" -o ConnectTimeout=15 \
+            -o ConnectionAttempts=1 -o ForwardAgent=no -o RequestTTY=no \
+            githubops@178.239.147.150 'PYTHONDONTWRITEBYTECODE=1 python3 -B -' \
+            < scripts/mojprop_vps_restore_capacity_readonly_c114.py |
+            python3 -c 'import json,sys;lines=sys.stdin.read(6000).splitlines();pre="MOJPROP_C114_VPS_RESTORE_SCREEN=";matches=[x for x in lines if x.startswith(pre)];assert len(matches)==1,"VPS_SCREEN_MISSING";p=json.loads(matches[0][len(pre):]);assert p["schema"]=="mojprop.vps.restore_screen.readonly.v1" and p["read_only"] is True and p["live_services_modified"] is False and p["files_created_or_deleted"] is False and p["restoration_test_performed"] is False and p["production_release_authorized"] is False;print(matches[0])'
+          echo 'C114: existing VPS size screen only; no DB transfer, restore, billing or production changes.' >> "$GITHUB_STEP_SUMMARY"
+,d['restored_at']))
                                   except Exception: rec['json_valid']=False
                           except FileNotFoundError: pass
                           except OSError: rec['inspection_error']=True
