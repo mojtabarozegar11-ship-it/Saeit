@@ -26,6 +26,7 @@ class MojPropPrivateReceiptWorkflowTests(unittest.TestCase):
 
     def test_verifier_is_called_and_sensitive_values_are_not_printed(self):
         self.assertIn("verify_database_restore_evidence(", self.source)
+        self.assertIn("path.stat().st_uid != os.geteuid()", self.source)
         self.assertIn("LIVE_DATABASE_IDENTITY_MATCH=NOT_CHECKED", self.source)
         self.assertIn("INDEPENDENT_RESTORE_EXECUTION=NOT_INDEPENDENTLY_OBSERVED", self.source)
         self.assertNotIn('print(key)', self.source)
