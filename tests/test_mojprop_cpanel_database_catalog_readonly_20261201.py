@@ -23,13 +23,14 @@ class MojPropCpanelDatabaseCatalogTests(unittest.TestCase):
             {"database": "ZOMOROD2_Moj_Prop", "disk_usage": 7, "users": ["u1"]},
         ])
         self.assertEqual(result["mojprop_candidate_count"], 1)
+        self.assertEqual(result["candidates"][0]["match_class"], "extended")
 
     def test_no_candidate_is_explicit_zero(self):
         result = probe.summarize_rows([
             {"database": "zomorod2_main", "disk_usage": 1, "users": []},
         ])
         self.assertEqual(result["mojprop_candidate_count"], 0)
-        self.assertEqual(result["candidate_name_sha256_prefixes"], [])
+        self.assertEqual(result["candidates"], [])
 
     def test_invalid_identifier_fails_closed(self):
         result = probe.summarize_rows([
