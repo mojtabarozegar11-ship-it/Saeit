@@ -31,6 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test "$(git hash-object -- scripts/mojprop_unique_receiver_migration_preflight_readonly_20261121.py)" = "cf5b4ae372ebac8ea0517c248f57cef2569f564a"
           test ! -L scripts/mojprop_full_restore_capacity_readonly_c94.py
           test "$(git hash-object -- scripts/mojprop_full_restore_capacity_readonly_c94.py)" = "0e8dd0a9ef09d9826c3ec5e3588ec1779a878bd2"
           test ! -L scripts/mojprop_quota_gap_inventory_readonly_c113.py
