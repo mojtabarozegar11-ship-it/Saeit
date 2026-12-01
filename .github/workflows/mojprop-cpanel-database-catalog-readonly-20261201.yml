@@ -90,7 +90,7 @@ jobs:
           cp "$d/host.candidate" "$d/host.known"
           echo "CPANEL_PINNED_RELAY=verified"
 
-      - name: Read cPanel Mysql list_databases UAPI only
+      - name: Read cPanel database catalog and user grants via read-only UAPI
         shell: bash
         run: |
           set -euo pipefail
@@ -115,6 +115,14 @@ jobs:
           assert data["account_identity_verified"] is True
           assert data["uapi_query_completed"] is True
           assert data["database_catalog_recognized"] is True
+          assert data["grant_inspection_complete"] is True
+          assert data["candidate_database_count"] == data["mojprop_candidate_count"]
+          assert data["inspected_user_count"] == (
+              data["read_only_user_count"] +
+              data["write_capable_user_count"] +
+              data["no_privilege_user_count"]
+          )
+          assert data["no_database_usernames_disclosed"] is True
           assert data["no_database_names_disclosed"] is True
           assert data["no_database_credentials_read"] is True
           assert data["no_database_connection_opened"] is True
