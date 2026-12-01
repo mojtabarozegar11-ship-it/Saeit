@@ -13,8 +13,8 @@ from django.db import IntegrityError, transaction
 from config.mojprop_db_router import MOJPROP_DB_ALIAS
 from prop_firm.models import PropSimulationWalletNonce
 
-_HEX_SHA256 = re.compile(r"[a-f0-9]{64}\\Z")
-_INVOICE = re.compile(r"[A-Za-z0-9_-]{8,100}\\Z")
+_HEX_SHA256 = re.compile(r"[a-f0-9]{64}\Z")
+_INVOICE = re.compile(r"[A-Za-z0-9_-]{8,100}\Z")
 
 
 def claim_wallet_proof_nonce_once(
