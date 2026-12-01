@@ -31,7 +31,7 @@
 
 ### Technical source
 - `prop_firm/starter30_wallet_proof_contract.py` contains the canonical challenge/verification interface. Its default signer recovery is now `services/mojprop_tron_signature.py`, backed by pinned `tronweb@6.5.2` and Node.js 22.23.5. The adapter recovers the signer only; the durable nonce-claim callback remains required.
-- `tools/tron-wallet-verifier/` contains the isolated Node verifier, exact npm lockfile, and test-only signing vector. CI installs with lifecycle scripts disabled and runs its self-test. No private key is used by the production recovery path.
+- `tools/tron-wallet-verifier/` contains the isolated Node verifier, exact npm lockfile, and test-only ephemeral signing helper. CI installs with lifecycle scripts disabled and runs its self-test. Test keys are generated with the Node cryptographic RNG and are never logged or persisted; no private key is used by the production recovery path.
 - **Still not integrated:** buyer-facing challenge persistence/issuance, live route invocation, production nonce callback, dedicated tenant DB binding, two-provider chain finality, atomic settlement and account activation. All payment and production release gates remain CLOSED.
 - `prop_firm/starter30_payer_claim_guard.py` is the separate conservative collision-query helper already merged; **not integrated** into live settlement.
 - `prop_firm/starter30_live.py` and the 12-file pinned bundle MUST NOT change until all finance release tests, backup/restore and backward-compatibility controls are proven.

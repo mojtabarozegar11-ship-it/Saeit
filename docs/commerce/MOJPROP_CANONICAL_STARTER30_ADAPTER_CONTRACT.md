@@ -78,9 +78,9 @@ control of the payer address; it does not prove payment.
   ticket, missing challenge row, DB outage or replay => hard rejection; never
   fallback to browser booleans, email verification, or a chain-observed sender.
 - Local proof: TronWeb self-test and Django adapter/proof integration tests pass;
-  the Node package audit reports zero vulnerabilities. The deterministic test
-  signing key exists only in test-vector code and is not a customer or treasury
-  wallet.
+  the Node package audit reports zero vulnerabilities. Tests generate fresh
+  ephemeral signing keys with the Node cryptographic RNG; keys are held only in
+  the test process and are never logged or persisted.
 
 ## 5. Payment finality and activation
 
