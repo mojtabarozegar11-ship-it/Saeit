@@ -9,7 +9,11 @@ Scope: `mojprop.top` only. This document is a release-control record, not author
 - Live checkout does not register `mojprop_commerce` in `INSTALLED_APPS`, does not include its API URL route, and has no database router configured.
 - PR candidate registers `mojprop_commerce` and its URL route, and retains fail-closed database alias behavior.
 - Current live candidate environment has a tenant database URL present but `MPW_MOJPROP_DB_ALIAS_ENABLED=false`. Django currently exposes only the `default` database alias and an empty router list.
-- Existing archive integrity is not equivalent to a usable restore. The available backup manifest says isolated restore is not verified; a separate restore audit had zero rows in the listed business/simulation tables.
+- A fresh direct metadata-only connection to the tenant URL identified database `zomorod2_mojprop_iso` using database principal `zomorod2_mojprop_rt@localhost`. This connection was created only for SELECT/SHOW metadata inspection and closed afterward; no data was written.
+- The tenant database currently contains 9 tables: `django_migrations` and 8 legacy `prop_firm` simulation tables. It contains no `mojprop_commerce` tables. Its migration history contains only `prop_firm` migrations through `0009_single_owner_receiver`.
+- Exact row counts from that tenant DB: simulation account 0; simulation event 0; simulation identity 2; simulation invoice owner 1; login challenge 1; payment 1; payout commitment 0; stage transition 0. These rows are evidence of partial legacy simulation state, not proof of a populated, usable commercial tenant or complete restore. No row contents or identifiers were read.
+- The tenant DB server reports `@@read_only=0`; the database principal has SELECT/INSERT/UPDATE/DELETE grants on that database. The audit itself issued only SELECT and SHOW statements. This is not a read-only DB credential; keep the release gate closed until a least-privilege read-only audit identity or equivalent control is established.
+- Existing archive integrity is not equivalent to a usable restore. The available backup manifest says isolated restore is not verified; a separate restore audit had zero rows in the listed business/simulation tables. That earlier restore evidence is not sufficient to certify this currently inspected tenant database.
 - The cPanel `.cpanel.yml` deploy hook is prohibited for this scope: its script runs migrations, modifies crontab, and deletes/replaces `public_html/faremah`.
 - Existing release-gate workflow `mojprop-backend-gate-readonly-20261126.yml` audits a private signal-runtime archive, not the current MojProp commerce candidate. Its boolean repository variables do not prove tenant DB contents, runtime alias binding, or application migration state.
 
@@ -66,6 +70,6 @@ Scope: `mojprop.top` only. This document is a release-control record, not author
 
 ## Release decision
 
-**HOLD — not releasable.** Current blockers are: live source is behind PR #3054; current candidate runtime has no tenant alias/router; tenant restore is not proven populated and recoverable; no MojProp-specific safe release path is approved; TRON settlement, signal delivery, and customer intake remain incomplete.
+**HOLD — not releasable.** Current blockers are: live source is behind PR #3054; current candidate runtime has no tenant alias/router; the identified tenant DB contains only partial legacy simulation schema/state and no commerce tables; no populated isolated restore or least-privilege read-only audit identity is proven; no MojProp-specific safe release path is approved; TRON settlement, signal delivery, and customer intake remain incomplete.
 
 The next permissible engineering work is isolated preflight and test construction. Production gates remain closed.
