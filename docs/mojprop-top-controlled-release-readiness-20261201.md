@@ -73,3 +73,27 @@ Scope: `mojprop.top` only. This document is a release-control record, not author
 **HOLD — not releasable.** Current blockers are: live source is behind PR #3054; current candidate runtime has no tenant alias/router; the identified tenant DB contains only partial legacy simulation schema/state and no commerce tables; no populated isolated restore or least-privilege read-only audit identity is proven; no MojProp-specific safe release path is approved; TRON settlement, signal delivery, and customer intake remain incomplete.
 
 The next permissible engineering work is isolated preflight and test construction. Production gates remain closed.
+
+
+## 2026-12-01 follow-up verification (PR head `062bdaa4a59d5a4ec892c6766161e459a1489a6a`)
+
+### CI and read-only workflow outcomes
+- GitHub Actions CI run `46589951547` completed successfully; its single `test` job completed successfully.
+- Django CI run `46589951576` completed successfully; its single `test` job completed successfully.
+- MojProp first-customer source gate `46589951495` completed successfully. This is source-only evidence and explicitly not a production release.
+- MojProp public reachability read-only run `46589951765` completed successfully. This confirms only that the probe workflow completed; it does not mean checkout or payment is live.
+- MojProp live intake/source drift diagnostic `46589951494` completed successfully. Its job is explicitly read-only; it does not repair the live checkout.
+- Unrelated workflow runs were excluded from this scope.
+
+### Source-level buyer-path findings
+- Candidate `mojprop_commerce/urls.py` currently exposes only `GET catalog/`; no public order, invoice, checkout, or lead-submission endpoint is registered there.
+- Candidate `mojprop_commerce/views.py` implements a read-only catalog. It explicitly queries `CatalogProduct.objects.using("mojprop")`, returns HTTP 503 when the dedicated alias is unavailable, and hard-codes `purchasing_enabled=false` and `payment_status=not_available`. This is fail-closed behavior, not a payable checkout.
+- Candidate `config/urls.py` includes `api/mojprop/`; the live checkout did not. This explains the previously observed live catalog API 404 as source drift. If the route is deployed without the tenant alias/schema, expected behavior is a controlled 503, not successful product retrieval.
+- Candidate settings register `mojprop_commerce` and the MojProp routers, but the live environment's current alias flag remains disabled and the observed live Django settings expose only `default`. Candidate source therefore does not prove live runtime configuration.
+- The candidate source contains Buyer, Lead, Order, Invoice, WalletChallenge, LedgerEntry, Entitlement and Outbox models, but the actual tenant database inspected earlier has no commerce tables. Source models are not persisted production capability.
+
+### Current engineering decision
+- CI success improves confidence in the candidate source only; it does not clear database, runtime, release, or commercial gates.
+- Do not merge/deploy this candidate as a revenue fix. The only customer-safe state today is explicitly non-payable.
+- Next code milestone must be a complete, tested MojProp-only buyer journey on an isolated populated tenant restore: lead intake (privacy/consent + spam/rate controls), catalog-to-order, persisted wallet challenge and server-side signature verification, dual-provider TRON finality, idempotent settlement/ledger, entitlement activation, and auditable manual fulfillment/delivery.
+- No workflow was dispatched, no production environment value was changed, no migration or deploy was run, no customer message was sent, and no payment was enabled during this follow-up.
