@@ -67,6 +67,88 @@ def summarize_rows(rows):
     }
 
 
+
+READ_ONLY_PRIVILEGES = {"SELECT", "SHOW VIEW"}
+KNOWN_PRIVILEGES = READ_ONLY_PRIVILEGES | {
+    "ALTER", "ALTER ROUTINE", "CREATE", "CREATE ROUTINE",
+    "CREATE TEMPORARY TABLES", "CREATE VIEW", "DELETE", "DROP",
+    "EVENT", "EXECUTE", "INDEX", "INSERT", "LOCK TABLES",
+    "REFERENCES", "TRIGGER", "UPDATE", "ALL PRIVILEGES",
+}
+
+
+def query_user_privileges(database, user, env=None, runner=subprocess.run):
+    """Read one user's database grants through cPanel UAPI; never opens SQL."""
+    if (type(database) is not str or not NAME.fullmatch(database)
+            or type(user) is not str or not NAME.fullmatch(user)):
+        raise ValueError("INVALID_DATABASE_OR_USER_IDENTIFIER")
+    proc = runner(
+        [
+            UAPI, "--output=json", "Mysql", "get_privileges_on_database",
+            f"user={user}", f"database={database}",
+        ],
+        capture_output=True,
+        timeout=15,
+        check=False,
+        env=env,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError("UAPI_PRIVILEGE_QUERY_FAILED")
+    if not 0 < len(proc.stdout) <= 16384:
+        raise RuntimeError("UAPI_PRIVILEGE_OUTPUT_INVALID")
+    payload = json.loads(proc.stdout)
+    result = payload.get("result") if type(payload) is dict else None
+    if (type(result) is not dict or result.get("status") != 1
+            or type(result.get("data")) is not list):
+        raise ValueError("UAPI_PRIVILEGE_SCHEMA_UNRECOGNIZED")
+    values = result["data"]
+    if any(type(value) is not str or value.upper() not in KNOWN_PRIVILEGES
+           for value in values):
+        raise ValueError("UAPI_PRIVILEGE_VALUE_UNRECOGNIZED")
+    privileges = {value.upper() for value in values}
+    if not privileges:
+        return "no_privileges"
+    if privileges <= READ_ONLY_PRIVILEGES:
+        return "read_only"
+    return "write_capable"
+
+
+def summarize_candidate_grants(rows, env=None, runner=subprocess.run):
+    """Summarize grants for MojProp-named DBs without disclosing identifiers."""
+    if type(rows) is not list or len(rows) > MAX_ROWS:
+        raise ValueError("INVALID_DATABASE_LIST")
+    totals = {"read_only": 0, "write_capable": 0, "no_privileges": 0}
+    inspected_users = 0
+    candidate_count = 0
+    for row in rows:
+        if type(row) is not dict:
+            raise ValueError("INVALID_DATABASE_ROW")
+        database = row.get("database")
+        if type(database) is not str or not NAME.fullmatch(database):
+            raise ValueError("INVALID_DATABASE_IDENTIFIER")
+        normalized = database.casefold().replace("_", "").replace("-", "")
+        if "mojprop" not in normalized:
+            continue
+        candidate_count += 1
+        users = row.get("users")
+        if type(users) is not list or len(users) > 100:
+            raise ValueError("INVALID_DATABASE_USER_LIST")
+        for user in users:
+            classification = query_user_privileges(
+                database, user, env=env, runner=runner
+            )
+            totals[classification] += 1
+            inspected_users += 1
+    return {
+        "grant_inspection_complete": True,
+        "candidate_database_count": candidate_count,
+        "inspected_user_count": inspected_users,
+        "read_only_user_count": totals["read_only"],
+        "write_capable_user_count": totals["write_capable"],
+        "no_privilege_user_count": totals["no_privileges"],
+        "no_database_usernames_disclosed": True,
+    }
+
 def inspect():
     out = {
         "schema": "mojprop.cpanel.database_catalog.readonly.v1",
@@ -128,7 +210,9 @@ def inspect():
         summary = summarize_rows(result["data"])
         if not summary["schema_recognized"]:
             raise ValueError(summary["reason"])
+        grants = summarize_candidate_grants(result["data"], env=env)
         out.update(summary)
+        out.update(grants)
         out["database_catalog_recognized"] = True
         out["uapi_query_completed"] = True
         out["error_category"] = "NONE"
