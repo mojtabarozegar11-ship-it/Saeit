@@ -25,8 +25,7 @@ MAX_ROWS = 500
 def summarize_rows(rows):
     if type(rows) is not list or len(rows) > MAX_ROWS:
         return {"schema_recognized": False, "reason": "INVALID_DATABASE_LIST"}
-    tokens = []
-    sizes = []
+    candidates = []
     for row in rows:
         if type(row) is not dict:
             return {"schema_recognized": False, "reason": "INVALID_DATABASE_ROW"}
@@ -35,22 +34,35 @@ def summarize_rows(rows):
             return {"schema_recognized": False, "reason": "INVALID_DATABASE_IDENTIFIER"}
         normalized = name.casefold().replace("_", "").replace("-", "")
         if "mojprop" in normalized:
-            token = hashlib.sha256(name.encode("utf-8")).hexdigest()[:16]
             raw_size = row.get("disk_usage")
             size = None
             if type(raw_size) is int and not isinstance(raw_size, bool) and raw_size >= 0:
                 size = raw_size
             elif type(raw_size) is str and raw_size.isdecimal():
                 size = int(raw_size)
-            tokens.append(token)
-            sizes.append(size)
+            users = row.get("users")
+            user_count = len(users) if type(users) is list else None
+            suffix = name.casefold()
+            if suffix.startswith("zomorod2_"):
+                suffix = suffix[len("zomorod2_"):]
+            suffix_normalized = suffix.replace("_", "").replace("-", "")
+            match_class = "canonical" if suffix_normalized == "mojprop" else "extended"
+            candidates.append({
+                "name_sha256_prefix": hashlib.sha256(name.encode("utf-8")).hexdigest()[:16],
+                "match_class": match_class,
+                "size_bytes": size,
+                "cpanel_user_count": user_count,
+            })
+    candidates.sort(key=lambda x: x["name_sha256_prefix"])
     return {
         "schema_recognized": True,
         "database_count": len(rows),
-        "mojprop_candidate_count": len(tokens),
-        "candidate_name_sha256_prefixes": sorted(tokens),
-        "candidate_size_bytes": sizes,
-        "candidate_size_complete": all(x is not None for x in sizes),
+        "mojprop_candidate_count": len(candidates),
+        "candidates": candidates,
+        "candidate_metadata_complete": all(
+            x["size_bytes"] is not None and x["cpanel_user_count"] is not None
+            for x in candidates
+        ),
         "no_database_names_disclosed": True,
     }
 
@@ -65,9 +77,8 @@ def inspect():
         "database_catalog_recognized": False,
         "database_count": 0,
         "mojprop_candidate_count": 0,
-        "candidate_name_sha256_prefixes": [],
-        "candidate_size_bytes": [],
-        "candidate_size_complete": False,
+        "candidates": [],
+        "candidate_metadata_complete": False,
         "no_database_names_disclosed": True,
         "no_database_credentials_read": True,
         "no_database_connection_opened": True,
