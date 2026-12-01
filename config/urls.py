@@ -32,6 +32,8 @@ from services.mpw_trx_public_pages import support_page, terms_page, privacy_page
 def _host_aware_home(request):
     """Keep the new English Moj Prop domain on its own product surface."""
     host = request.get_host().split(":")[0].lower()
+    if host in {"mojtaba.bot.ai", "www.mojtaba.bot.ai"}:
+        return mojtaba_bot_portal(request)
     if host in {"mojprop.top", "www.mojprop.top"}:
         return TemplateView.as_view(
             template_name="moj-prop-v4/index.html",
