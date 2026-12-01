@@ -1,5 +1,6 @@
 """Explicit-alias, fail-closed commerce services for the MojProp tenant."""
 from datetime import datetime
+from decimal import Decimal
 import re
 import uuid
 
@@ -260,3 +261,67 @@ def record_signal_delivery(*, subscription_id, issue_id, channel, evidence_diges
             delivered_at=delivered_at, evidence_digest=evidence_digest,
             idempotency_key=idempotency_key,
         ), True
+
+
+
+def create_starter30_simulation_link(*, invoice_ref, legacy_invoice_owner_id, legacy_payment_id, using="mojprop"):
+    """Create the explicit commerce-to-simulation identity bridge after legacy issuance.
+
+    This records identity only. It does not verify a wallet, settle a payment, or
+    activate an entitlement/account. Both records must already exist on the tenant DB.
+    """
+    from django.db import transaction
+    from .models import Invoice, OrderLine, Starter30SimulationLink
+    from prop_firm.models import PropSimulationInvoiceOwner, PropSimulationPayment
+
+    if using != "mojprop":
+        raise PaymentEvidenceRejected("Starter30 identity mapping requires the MojProp tenant database.")
+    if not isinstance(invoice_ref, uuid.UUID):
+        try:
+            invoice_ref = uuid.UUID(str(invoice_ref))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise PaymentEvidenceRejected("Canonical commerce invoice UUID is required.") from exc
+    if not isinstance(legacy_invoice_owner_id, int) or legacy_invoice_owner_id <= 0:
+        raise PaymentEvidenceRejected("A persisted legacy invoice-owner ID is required.")
+    if not isinstance(legacy_payment_id, int) or legacy_payment_id <= 0:
+        raise PaymentEvidenceRejected("A persisted legacy payment ID is required.")
+
+    with transaction.atomic(using=using):
+        invoice = Invoice.objects.using(using).select_for_update().select_related("order__buyer").get(invoice_ref=invoice_ref)
+        if invoice.status != Invoice.Status.AWAITING or invoice.order.status != Order.Status.AWAITING:
+            raise PaymentEvidenceRejected("Only an awaiting canonical invoice/order can be linked.")
+        lines = list(OrderLine.objects.using(using).filter(order_id=invoice.order_id).select_related("product"))
+        if len(lines) != 1 or lines[0].product.sku != "mojprop-starter30":
+            raise PaymentEvidenceRejected("Canonical order must contain exactly one Starter30 line.")
+        try:
+            owner = PropSimulationInvoiceOwner.objects.using(using).select_for_update().get(pk=legacy_invoice_owner_id)
+            payment = PropSimulationPayment.objects.using(using).select_for_update().get(pk=legacy_payment_id)
+        except (PropSimulationInvoiceOwner.DoesNotExist, PropSimulationPayment.DoesNotExist) as exc:
+            raise PaymentEvidenceRejected("Persisted legacy Starter30 owner/payment pair was not found.") from exc
+        if payment.invoice_owner_id != owner.pk or not owner.invoice_ref.startswith("MOJPROP30-"):
+            raise PaymentEvidenceRejected("Legacy payment is not bound to the supplied invoice owner.")
+        if payment.status != PropSimulationPayment.Status.AWAITING or payment.amount_sun != 30_000_000:
+            raise PaymentEvidenceRejected("Legacy payment must be awaiting the exact Starter30 amount.")
+        if payment.product != "MOJPROP-STARTER30" or payment.network != "tron-mainnet":
+            raise PaymentEvidenceRejected("Legacy payment product/network does not match Starter30.")
+        if payment.recipient != invoice.recipient or invoice.network != "tron-mainnet" or invoice.asset != "TRX":
+            raise PaymentEvidenceRejected("Legacy and canonical invoice network/asset/recipient do not match.")
+        if invoice.amount_atomic != "30000000" or invoice.order.total != Decimal("30") or invoice.order.currency != "TRX":
+            raise PaymentEvidenceRejected("Canonical Starter30 order must be exactly 30 TRX.")
+        if owner.buyer_email_digest != invoice.order.buyer.email_digest or owner.identity.email_digest != invoice.order.buyer.email_digest:
+            raise PaymentEvidenceRejected("Legacy and canonical buyer identity digests do not match.")
+        if payment.terms_acceptance_ref != owner.contract_version:
+            raise PaymentEvidenceRejected("Legacy payment terms do not match the invoice owner contract.")
+        if payment.expires_at <= timezone.now() or invoice.expires_at <= timezone.now():
+            raise PaymentEvidenceRejected("Expired legacy or canonical invoice cannot be linked.")
+        if owner.settlement_verified:
+            raise PaymentEvidenceRejected("Settled legacy invoice owners cannot be newly linked.")
+        existing = Starter30SimulationLink.objects.using(using).filter(invoice=invoice).first()
+        if existing:
+            if (existing.legacy_invoice_owner_id, existing.legacy_payment_id) == (owner.pk, payment.pk):
+                return existing
+            raise PaymentEvidenceRejected("Canonical invoice is already linked to a different legacy record.")
+        return Starter30SimulationLink.objects.using(using).create(
+            invoice=invoice, order_line=lines[0], legacy_invoice_ref=owner.invoice_ref,
+            legacy_invoice_owner_id=owner.pk, legacy_payment_id=payment.pk, adapter_version=1,
+        )
