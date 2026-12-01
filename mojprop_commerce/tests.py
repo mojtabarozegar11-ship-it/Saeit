@@ -53,9 +53,14 @@ class MojPropRouterTests(SimpleTestCase):
     def test_every_registered_commerce_model_is_routed_to_tenant_alias(self):
         from config.mojprop_db_router import MOJPROP_COMMERCE_MODEL_LABELS, MojPropDatabaseRouter
         models = tuple(apps.get_app_config("mojprop_commerce").get_models())
-        self.assertEqual({m._meta.label_lower for m in models}, set(MOJPROP_COMMERCE_MODEL_LABELS))
+        adapter_model = apps.get_model("mojprop_commerce", "Starter30SimulationLink")
+        legacy_commerce_models = tuple(model for model in models if model is not adapter_model)
+        self.assertEqual(
+            {m._meta.label_lower for m in legacy_commerce_models},
+            set(MOJPROP_COMMERCE_MODEL_LABELS),
+        )
         router = MojPropDatabaseRouter()
-        for model in models:
+        for model in legacy_commerce_models:
             self.assertEqual(router.db_for_read(model), "mojprop")
             self.assertEqual(router.db_for_write(model), "mojprop")
             self.assertFalse(router.allow_migrate("default", model._meta.app_label, model._meta.model_name))

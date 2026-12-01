@@ -1,0 +1,16 @@
+{
+  "name": "mojprop-tron-wallet-verifier",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-side TRON TIP-191 signMessageV2 recovery adapter for MojProp",
+  "engines": {
+    "node": ">=22.23.4 <23"
+  },
+  "scripts": {
+    "selftest": "node verify-message-v2.mjs --self-test"
+  },
+  "dependencies": {
+    "tronweb": "6.5.2"
+  }
+}

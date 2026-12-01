@@ -251,10 +251,16 @@ if MPW_MOJPROP_DB_ALIAS_ENABLED:
     ):
         raise RuntimeError("MOJ PROP source alias must be explicit and distinct")
     DATABASES["mojprop"] = environ.Env.db_url_config(_mojprop_database_url)
-    DATABASE_ROUTERS = ("config.mojprop_db_router.MojPropDatabaseRouter",)
+    DATABASE_ROUTERS = (
+        "mojprop_commerce.db_router.Starter30SimulationLinkRouter",
+        "config.mojprop_db_router.MojPropDatabaseRouter",
+    )
 else:
     # Keep MojProp commerce isolated even before its dedicated database is provisioned.
-    DATABASE_ROUTERS = ("config.mojprop_db_router.MojPropDatabaseRouter",)
+    DATABASE_ROUTERS = (
+        "mojprop_commerce.db_router.Starter30SimulationLinkRouter",
+        "config.mojprop_db_router.MojPropDatabaseRouter",
+    )
 
 if MPW_MOJPROP_STAGING_IDENTITY_ROUTE_ENABLED:
     if not MPW_MOJPROP_DB_ALIAS_ENABLED or MPW_MOJPROP_DEPLOYMENT_ENV != "staging":

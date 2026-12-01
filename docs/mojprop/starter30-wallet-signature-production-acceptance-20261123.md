@@ -1,6 +1,6 @@
 # Starter30 — safe single-owner-wallet invoice signature release contract
 
-**Status:** source-only. This document is a mandatory release contract, not evidence of production readiness.
+**Status (2026-12-01):** the pinned server-side signature-recovery adapter is implemented on MojProp PR #3054 and covered by isolated integration tests. This document remains a mandatory release contract, not evidence of production readiness or live checkout activation.
 
 ## Hard boundaries
 - Exactly one owner-approved receive-only TRON address. No alternative receiving wallets, shared reserve wallet, test payees, hardcoded secrets or automatic sweeping.
@@ -30,7 +30,9 @@
 - No secret, customer raw email, raw IP, private seed or unmasked wallet set in public logs/GitHub. Use audited production-only config.
 
 ### Technical source
-- `prop_firm/starter30_wallet_proof_contract.py` contains the canonical challenge/verification interface; fail-closed until trusted verifier and durable claim adapter are implemented.
+- `prop_firm/starter30_wallet_proof_contract.py` contains the canonical challenge/verification interface. Its default signer recovery is now `services/mojprop_tron_signature.py`, backed by pinned `tronweb@6.5.2` and Node.js 22.23.5. The adapter recovers the signer only; the durable nonce-claim callback remains required.
+- `tools/tron-wallet-verifier/` contains the isolated Node verifier, exact npm lockfile, and test-only signing vector. CI installs with lifecycle scripts disabled and runs its self-test. No private key is used by the production recovery path.
+- **Still not integrated:** buyer-facing challenge persistence/issuance, live route invocation, production nonce callback, dedicated tenant DB binding, two-provider chain finality, atomic settlement and account activation. All payment and production release gates remain CLOSED.
 - `prop_firm/starter30_payer_claim_guard.py` is the separate conservative collision-query helper already merged; **not integrated** into live settlement.
 - `prop_firm/starter30_live.py` and the 12-file pinned bundle MUST NOT change until all finance release tests, backup/restore and backward-compatibility controls are proven.
 

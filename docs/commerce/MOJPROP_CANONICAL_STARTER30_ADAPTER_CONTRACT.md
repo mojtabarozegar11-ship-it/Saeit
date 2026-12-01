@@ -19,6 +19,11 @@ simulation engine (`prop_firm`) without creating a second payment authority.
 - Do not add a Django FK between commerce and legacy models unless the router's
   relation policy is deliberately redesigned and separately reviewed. The
   adapter resolves both sides by IDs on the same explicit DB alias.
+- `Starter30SimulationLink` has its own narrowly scoped router in
+  `mojprop_commerce/db_router.py`. It is registered before the historical
+  `config/mojprop_db_router.py`, whose exact reviewed 12-file source-bundle
+  hash remains unchanged. This keeps the new model tenant-routed without
+  silently revising the protected production source bundle.
 
 ## 2. Database and transaction preconditions
 
@@ -56,16 +61,26 @@ control of the payer address; it does not prove payment.
 
 ## 4. Wallet proof boundary
 
-- Use an audited, pinned server-side TRON v2 `signMessageV2` recovery library.
+- **Implemented on the current PR branch:** `tronweb@6.5.2` is pinned in
+  `tools/tron-wallet-verifier/package-lock.json`; Node.js 22.23.5 is provisioned
+  by both CI workflows. The server-side adapter calls `Trx.verifyMessageV2`
+  through a bounded, no-shell subprocess and returns only the recovered address.
+  The official API is a local recovery utility and makes no chain request.
+- `verify_wallet_proof()` now defaults to this pinned adapter when no test
+  override is supplied. The durable nonce-claim callback remains mandatory.
 - Recover the Base58Check address from the exact canonical challenge message;
   compare it to `Invoice.expected_sender` in constant time.
 - Verify ticket age, site, network, amount, canonical invoice UUID, buyer
   digest, terms digest, sender and recipient before claiming the nonce.
 - Persist challenge state and atomically claim the nonce on `mojprop`; a nonce
   claim is replay prevention, not cryptographic verification.
-- Missing library, unsupported signature, wrong address, stale ticket, missing
-  challenge row, DB outage or replay => hard rejection; never fallback to
-  browser booleans, email verification, or a chain-observed sender.
+- Missing Node runtime/library, unsupported signature, wrong address, stale
+  ticket, missing challenge row, DB outage or replay => hard rejection; never
+  fallback to browser booleans, email verification, or a chain-observed sender.
+- Local proof: TronWeb self-test and Django adapter/proof integration tests pass;
+  the Node package audit reports zero vulnerabilities. The deterministic test
+  signing key exists only in test-vector code and is not a customer or treasury
+  wallet.
 
 ## 5. Payment finality and activation
 
@@ -113,8 +128,11 @@ trusted verifier-evidence boundary exists.
 
 ## 7. Explicit non-goals / release gates
 
-This adapter does not authorize production release, enable invoice issuance,
-move TRX, sign transactions, promise reward liquidity, or send customer
-communications. Separate approvals and verified evidence remain required for
-DB binding, deployment, release flags, customer terms, payout reserve and
-manual payout operations.
+This adapter does not yet create/persist buyer challenges, wire a durable
+nonce-claim database callback into a live buyer route, issue invoices, verify
+TRON chain transfers, settle a ledger, activate accounts, or deliver signals.
+It does not authorize production release, enable invoice issuance, move TRX,
+sign transactions, promise reward liquidity, or send customer communications.
+Separate approvals and verified evidence remain required for DB binding,
+deployment, release flags, customer terms, payout reserve and manual payout
+operations. Payment release remains CLOSED.

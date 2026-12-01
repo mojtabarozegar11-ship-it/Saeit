@@ -1,9 +1,9 @@
 """Server-issued, invoice-bound TRON wallet proof contract for Starter30.
 
-SOURCE-ONLY and not connected to production. It never verifies a signature
-without a supplied, audited TronWeb v2 recovery implementation or consumes a
-nonce without a supplied durable atomic claim callback. Neither failure may
-ever silently become a successful buyer identity.
+The signature-recovery boundary uses the pinned server-side TronWeb v2
+adapter in services.mojprop_tron_signature. It still consumes no nonce unless
+a durable atomic claim callback is explicitly supplied. Neither missing
+capability may ever silently become a successful buyer identity.
 
 TronLink signs the *literal plaintext message* with signMessageV2(message).
 A trusted server-side Trx.verifyMessageV2 implementation recovers a base58
@@ -107,19 +107,26 @@ def verify_wallet_proof(
     expected_invoice: str, expected_buyer_digest: str,
     expected_sender: str, expected_recipient: str,
     expected_terms_digest: str,
-    recover_signer: Callable[[str, str], str] | None,
-    claim_nonce_once: Callable[[str, str], bool] | None,
+    recover_signer: Callable[[str, str], str] | None = None,
+    claim_nonce_once: Callable[[str, str], bool] | None = None,
 ) -> str:
     """Fail closed and return verified TRON address ONLY after atomic claim.
 
-    recover_signer MUST be an audited server-side TronWeb v2 recovery adapter,
-    not a browser-provided `verified` boolean or an inferred transfer sender.
-    claim_nonce_once MUST atomically reject the same (nonce_digest, invoice)
+    If recover_signer is omitted, the pinned server-side TronWeb v2 adapter is
+    loaded. An explicitly supplied adapter remains useful for controlled tests.
+    Never accept a browser-provided `verified` boolean or inferred transfer
+    sender. claim_nonce_once MUST atomically reject the same (nonce_digest, invoice)
     after first use, using shared durable storage and appropriate expiration.
     If either implementation is absent, no verification is possible.
     """
-    if recover_signer is None or claim_nonce_once is None:
-        raise WalletProofUnavailable("server-side signature or replay protection unavailable")
+    if recover_signer is None:
+        try:
+            from services.mojprop_tron_signature import recover_tron_v2_signer
+        except ImportError as exc:
+            raise WalletProofUnavailable("server-side TRON signature verifier unavailable") from exc
+        recover_signer = recover_tron_v2_signer
+    if claim_nonce_once is None:
+        raise WalletProofUnavailable("durable replay protection unavailable")
     if not callable(recover_signer) or not callable(claim_nonce_once):
         raise WalletProofUnavailable("untrusted verification adapter")
     if type(ticket) is not str or not ticket or len(ticket) > 4096:
