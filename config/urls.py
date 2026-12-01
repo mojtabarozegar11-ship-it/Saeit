@@ -34,7 +34,7 @@ def _host_aware_home(request):
     host = request.get_host().split(":")[0].lower()
     if host in {"mojprop.top", "www.mojprop.top"}:
         return TemplateView.as_view(
-            template_name="moj-prop-v4/index.html",
+            template_name="moj-prop-v4/mojprop-top-commercial.html",
             extra_context={"canonical_url": "https://mojprop.top/"},
         )(request)
     return services(request)
