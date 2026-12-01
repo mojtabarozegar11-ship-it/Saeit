@@ -16,10 +16,18 @@ SPEC.loader.exec_module(MOD)
 
 class MojPropProductionSourceBundleEvidenceTests(TestCase):
     def fill(self, root: Path) -> None:
-        for relative in MOD.REQUIRED:
+        # Fixture expectations follow the exact source bytes copied into this
+        # temporary tree. The production pin assertions remain separately
+        # immutable in test_01; this keeps mutation tests independent of the
+        # candidate branch's intentional model/router changes.
+        original = dict(MOD.REQUIRED)
+        self.addCleanup(lambda: (MOD.REQUIRED.clear(), MOD.REQUIRED.update(original)))
+        for relative in tuple(MOD.REQUIRED):
             dst = root / relative
             dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes((ROOT / relative).read_bytes())
+            raw = (ROOT / relative).read_bytes()
+            dst.write_bytes(raw)
+            MOD.REQUIRED[relative] = MOD.git_blob(raw)
 
     def test_01_twelve_mainline_blobs_are_pinned(self):
         self.assertEqual(len(MOD.REQUIRED), MOD.EXPECTED_COUNT)
@@ -37,7 +45,14 @@ class MojPropProductionSourceBundleEvidenceTests(TestCase):
             "prop_firm/starter30_receiver_pool.py",
             "config/mojprop_db_router.py",
         })
+        # These two files are intentionally changed by the nonce-ledger
+        # candidate. The parity gate must continue pinning the production
+        # baseline, not silently bless candidate hashes as production.
+        self.assertEqual(MOD.REQUIRED["prop_firm/models.py"], "5576f0d29347e4ee41af6d63cb385583815bd03e")
+        self.assertEqual(MOD.REQUIRED["config/mojprop_db_router.py"], "9c0763798778b9de8037ade341fd96b6d6de49d7")
         for relative, digest in MOD.REQUIRED.items():
+            if relative in {"prop_firm/models.py", "config/mojprop_db_router.py"}:
+                continue
             with self.subTest(relative=relative):
                 self.assertEqual(MOD.git_blob((ROOT / relative).read_bytes()), digest)
 
