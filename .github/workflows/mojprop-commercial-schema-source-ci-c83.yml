@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - ".github/workflows/mojprop-commercial-schema-source-ci-c83.yml"
+      - ".github/workflows/mojprop-private-restore-hmac-readonly-20261201.yml"
+      - "tests/test_mojprop_private_restore_hmac_workflow_20261201.py"
       - ".github/workflows/mojprop-backend-controlled-release-20261115.yml"
       - "scripts/deploy_mojplaywin_moj_prop_backend.py"
       - "scripts/mojprop_schema_preflight_c83.py"
@@ -40,6 +42,8 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_mojprop_live_db_identity_c85_20261115.py' -v
       - name: Verify signed receipt and routing regressions
         run: python3 -m unittest discover -s tests -p 'test_mojprop_backend_receipts_release_20261115.py' -v
+      - name: Validate the separate private receipt HMAC workflow safety contract
+        run: python3 -m unittest discover -s tests -p 'test_mojprop_private_restore_hmac_workflow_20261201.py' -v
       - name: Assert this action cannot reach any production credential or publish
         run: |
           python3 - <<'PY'
