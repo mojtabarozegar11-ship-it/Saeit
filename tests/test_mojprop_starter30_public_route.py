@@ -8,7 +8,7 @@ class MojPropStarter30PublicRouteTests(SimpleTestCase):
         for marker in ("MOJPROP-STARTER30", "30 TRX",
                        "No real funded account or customer capital is involved",
                        "server-issued invoice", "$1,000", "60 days", "50%",
-                       "does not guarantee that the trader will generate profit or pass"):
+                       "It does not guarantee that profit will be earned, a challenge will be passed, or that a payout service is currently operating."):
             self.assertContains(response, marker)
 
     def test_starter30_route_does_not_expose_a_payment_form(self):

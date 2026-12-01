@@ -27,20 +27,29 @@ SECURE_SSL_REDIRECT = False
 CSRF_COOKIE_SECURE = False
 SESSION_COOKIE_SECURE = False
 
-# Both database aliases use one isolated SQLite file so router-backed models
-# participate in the same test dataset. CI can provide a unique path; the
-# default is process-scoped and never uses the production MySQL database.
-_TEST_SQLITE = os.environ.get(
-    "MOJPROP_TEST_SQLITE_PATH",
-    os.path.join(tempfile.gettempdir(), f"mojprop-test-{os.getpid()}.sqlite3"),
+# Keep the two aliases physically separate. The legacy environment variable is
+# retained as a compatibility override for the default test database only.
+_TEST_DEFAULT_SQLITE = os.environ.get(
+    "MOJPROP_TEST_DEFAULT_SQLITE_PATH",
+    os.environ.get(
+        "MOJPROP_TEST_SQLITE_PATH",
+        os.path.join(tempfile.gettempdir(), f"mojprop-default-test-{os.getpid()}.sqlite3"),
+    ),
 )
+_TEST_MOJPROP_SQLITE = os.environ.get(
+    "MOJPROP_TEST_TENANT_SQLITE_PATH",
+    os.path.join(tempfile.gettempdir(), f"mojprop-tenant-test-{os.getpid()}.sqlite3"),
+)
+# Legacy simulation tests explicitly opt into the tenant alias in this test-only module.
+MPW_MOJPROP_DB_ALIAS_ENABLED = True
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": _TEST_SQLITE,
+        "NAME": _TEST_DEFAULT_SQLITE,
     },
     "mojprop": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": _TEST_SQLITE,
+        "NAME": _TEST_MOJPROP_SQLITE,
     },
 }

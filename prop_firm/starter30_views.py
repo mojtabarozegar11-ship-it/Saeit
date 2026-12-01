@@ -136,7 +136,7 @@ def _form(request, invoice_ref: str | None = None) -> str:
         "<input id='email' name='email' type='email' required autocomplete='email'>"
         "<p>Wallet connection is optional. After the invoice is issued, send exactly 30 TRX from any TRON wallet to the displayed receive address. The server verifies the final on-chain sender and recipient.</p>"
         "<label><input type='checkbox' name='terms' value='yes' required> "
-        "I understand this is simulated trading: no customer capital or real broker account is involved. Every profit I earn after a successful pass is paid in full: 100% of my realized profit is transferred after verification under the published payout rules; no profit or pass result is guaranteed.</label>"
+        "I understand this is simulated trading: no customer capital or real broker account is involved. I may qualify for 100% of independently verified eligible trader-earned profit after a successful pass, subject to the published payout policy and funded company settlement; no profit, pass result or operating payout service is guaranteed.</label>"
         "<p><a href='/moj-prop/rules/'>Full simulation rules</a> · "
         "<a href='/moj-prop/payment/'>Payment, reward and refund disclosures</a></p>"
         "<button type='submit'>Create 30 TRX invoice</button></form>"
@@ -157,7 +157,7 @@ def starter30_checkout(request):
                 request,
                 "Starter30 checkout",
                 "<h1>Moj Prop Starter30</h1><p>Exact price: <strong>30 TRX</strong>. "
-                "This remains a simulated challenge with a virtual 1,000 USD balance. Every profit earned after a successful pass is paid in full: 100% of the trader's realized profit is transferred after verification under the published payout rules.</p>"
+                "This remains a simulated challenge with a virtual 1,000 USD balance. A successful pass may qualify for 100% of independently verified eligible trader-earned profit under the published payout policy; no profit, pass result or operating payout service is guaranteed.</p>"
                 "<div class='warn'>Send only after this server issues your unique invoice. "
                 "The receiver is owner-approved. You do not need to connect a wallet or enter a sending address before the invoice is issued.</div>"
                 "<p><strong>Cancellation and refund:</strong> before transaction verification, no payment is credited. "
@@ -233,7 +233,7 @@ def starter30_checkout(request):
                 f"<p>Account: <code>{escape(result['account_ref'])}</code></p>"
                 f"<p>Virtual balance: <strong>USD {escape(result['simulation_balance_usd'])}</strong></p>"
                 f"<p>Transaction: <code>{escape(result['txid'])}</code></p>"
-                "</div><p>This account is simulated only; no customer capital or real broker account was created. Every profit earned after a successful pass is paid in full: 100% of the trader's realized profit is transferred after verification under the published payout rules.</p>"
+                "</div><p>This account is simulated only; no customer capital or real broker account was created. A successful pass may qualify for 100% of independently verified eligible trader-earned profit under the published payout policy, subject to funded company settlement. No profit, pass result or operating payout service is guaranteed.</p>"
                 + _buyer_portal_link(),
             )
         raise Starter30PaymentRejected("unsupported checkout action")

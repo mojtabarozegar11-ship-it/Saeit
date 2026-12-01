@@ -18,14 +18,15 @@ class Starter30PreInvoiceInformationTests(SimpleTestCase):
             "&amp;package=starter-30-trx"
         )
 
-    def test_open_checkout_offers_zero_cost_terms_and_rules(self):
+    def test_wallet_proof_hold_keeps_free_information_route_without_payment_form(self):
+        from prop_firm.starter30_live import Starter30PaymentRejected
         request = self.factory.get("/mojprop-starter30-checkout/")
         with (
             patch("prop_firm.starter30_live.release_is_open", return_value=True),
-            patch("prop_firm.starter30_views.verify_pre_invoice_configuration"),
-            patch("prop_firm.starter30_views._record_funnel_event"),
-            patch("prop_firm.starter30_views._email_forms",
-                  return_value="<p>EMAIL-VERIFICATION-FORM</p>"),
+            patch(
+                "prop_firm.starter30_views.verify_pre_invoice_configuration",
+                side_effect=Starter30PaymentRejected("wallet ownership proof unavailable"),
+            ),
         ):
             response = starter30_checkout(request)
         html = response.content.decode("utf-8")
@@ -33,8 +34,10 @@ class Starter30PreInvoiceInformationTests(SimpleTestCase):
         self.assertIn(self.free_url, html)
         self.assertIn("/moj-prop/rules/", html)
         self.assertIn("/moj-prop/payment/", html)
-        self.assertIn("does not issue an invoice, collect TRX, or open an account", html)
-        self.assertIn("EMAIL-VERIFICATION-FORM", html)
+        self.assertIn("No transfer should be sent", html)
+        self.assertNotIn("EMAIL-VERIFICATION-FORM", html)
+        self.assertNotIn("<form ", html)
+        self.assertNotIn("Create 30 TRX invoice", html)
 
     def test_closed_checkout_retains_free_information_route_but_no_payment_form(self):
         request = self.factory.get("/mojprop-starter30-checkout/")

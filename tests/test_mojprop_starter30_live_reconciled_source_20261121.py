@@ -11,8 +11,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "templates/moj-prop-v4/starter-30-trx/index.html"
 PIN = ROOT / "scripts/mojprop_starter30_static_release.py"
-APPROVED_LIVE_SHA256 = "a81d4e25d0f6a7c2a75a46f5ea88ddf8ad3b1b5c71c4ee833a6940008975cd38"
-APPROVED_LIVE_GIT_BLOB = "7f49075e7b48dce6a67997ef5d01db616f869ce4"
+APPROVED_LIVE_SHA256 = "d2ff63dbe7e6e73b9279c00599a196089e502c2b74d2b2370fb703cbace6d844"
+APPROVED_LIVE_GIT_BLOB = "5645d98a8ef35082633e92bba53ba6ffc0b9d06c"
 
 
 class Scan(HTMLParser):
@@ -78,6 +78,9 @@ class OfficialStarter30LiveSourceTests(unittest.TestCase):
         self.assertIn("No real funded account or customer capital", text)
         self.assertIn("30 native TRX", text)
         self.assertIn("1,009.40 (illustrative example)", text)
+        self.assertIn("100% of independently verified eligible trader-earned profit", text)
+        self.assertNotIn("100% of every profit earned", text)
+        self.assertIn("minimum eligible request is USD $10", text)
         self.assertIn('name="twitter:card"', text)
         self.assertEqual(text.count('rel="canonical"'), 1)
 

@@ -80,8 +80,8 @@ class Starter30PublicOfferTests(unittest.TestCase):
     def test_current_simulation_and_reward_disclosure(self):
         page = PUBLIC.read_text("utf-8")
         for required in ("No real funded account or customer capital is involved",
-                         "$1,000", "60 days", "100%", "after verification",
-                         "does not guarantee that the trader will generate profit or pass",
+                         "$1,000", "60 days", "100%", "after a successful pass and verification",
+                         "It does not guarantee that profit will be earned, a challenge will be passed, or that a payout service is currently operating.",
                          "no real brokerage account or live trade execution",
                          "index,follow"):
             self.assertIn(required, page)

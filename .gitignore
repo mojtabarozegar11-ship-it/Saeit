@@ -10,3 +10,6 @@ staticfiles/
 stderr.log
 tmp/
 backups/
+
+# Local-only dependencies for the isolated TRON v2 verifier
+tools/tron-wallet-verifier/node_modules/

@@ -174,6 +174,11 @@ def verify_pre_invoice_configuration() -> None:
     require_paid_admission_readiness()
     require_live_unique_invoice_recipient_schema()
     require_live_isolated_migration_lineage()
+    # Do not advertise a payable form while invoice-bound wallet proof is
+    # unavailable. The same guard is retained at invoice and settlement
+    # boundaries as defense in depth; this preflight check keeps the public
+    # GET route consistent with the actual POST behavior.
+    _require_wallet_ownership_proof()
 
 
 def issue_invoice(

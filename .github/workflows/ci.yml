@@ -28,6 +28,13 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+      - name: Set up Node.js for TRON v2 signer recovery
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.5"
+      - name: Install and self-test pinned TronWeb verifier
+        working-directory: tools/tron-wallet-verifier
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run selftest
       - name: Verify restricted AVA Bubblewrap isolation on Ubuntu 24.04
         shell: bash
         run: |
@@ -84,5 +91,6 @@ jobs:
         run: python manage.py collectstatic --noinput
       - name: Run tests
         env:
+          DJANGO_SETTINGS_MODULE: config.test_settings
           PYTHONPATH: ${{ runner.temp }}/mpw-pdf-parser
         run: pytest -q

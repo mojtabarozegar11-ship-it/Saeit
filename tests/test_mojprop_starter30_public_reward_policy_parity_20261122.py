@@ -47,9 +47,24 @@ class Starter30PublicOwnerPolicyParityTests(unittest.TestCase):
         import hashlib
         raw = STATIC_PAGE.read_bytes()
         blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-        self.assertEqual(blob, "7f49075e7b48dce6a67997ef5d01db616f869ce4")
+        self.assertEqual(blob, "5645d98a8ef35082633e92bba53ba6ffc0b9d06c")
         self.assertNotIn('id="profit-reward-schedule"', self.page)
         self.assertIn("connecting a wallet or declaring a sending address is optional.", self.page.lower())
+        self.assertIn("100% of independently verified eligible trader-earned profit", self.page)
+        self.assertNotIn("100% of every profit earned", self.page)
+        self.assertIn("first request is eligible only after 14 days", self.page)
+        self.assertIn("minimum eligible request is USD $10", self.page)
+
+    def test_dynamic_checkout_copy_only_promises_verified_eligible_profit(self):
+        view = (ROOT / "prop_firm/starter30_views.py").read_text(encoding="utf-8")
+        self.assertIn(
+            "100% of independently verified eligible trader-earned profit",
+            view,
+        )
+        self.assertNotIn("100% of every profit earned", view)
+        self.assertNotIn("Every profit I earn after a successful pass is paid in full", view)
+        self.assertIn("funded company settlement", view)
+        self.assertIn("no profit, pass result or operating payout service is guaranteed", view)
 
     def test_04_guide_discloses_policy_not_actual_paid_reward(self):
         t = self.guide.lower()

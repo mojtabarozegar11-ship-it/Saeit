@@ -33,24 +33,44 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
                 self.assertNotContains(response, "<form")
 
     @override_settings(**OPEN)
-    def test_open_get_exposes_simple_guest_invoice_form(self):
-        with patch("prop_firm.starter30_views.issue_invoice") as issue, \
-             patch("prop_firm.starter30_views.settle_invoice") as settle, \
-             patch("prop_firm.starter30_views.verify_pre_invoice_configuration") as preflight:
+    def test_wallet_proof_hold_hides_invoice_form_before_buyer_can_send(self):
+        from prop_firm.starter30_live import Starter30PaymentRejected
+        with patch(
+            "prop_firm.starter30_views.verify_pre_invoice_configuration",
+            side_effect=Starter30PaymentRejected(
+                "wallet ownership proof is not available; automatic settlement is disabled"
+            ),
+        ), patch("prop_firm.starter30_views._record_funnel_event") as telemetry:
             response = self.client.get(PATH)
-            self.assertEqual(response.status_code, 200)
-            self.assertNotContains(response, "Email a one-time verification code")
-            self.assertContains(response, "Create 30 TRX invoice")
-            self.assertContains(response, "30 TRX")
-            self.assertContains(response, "simulated challenge")
-            self.assertContains(response, "after verification under the published payout rules")
-            self.assertContains(response, "Send only after this server issues your unique invoice")
-            self.assertContains(response, "csrfmiddlewaretoken")
-            self.assertNotContains(response, "Send to:")
-            self.assertNotContains(response, "name='payer_address'")
-            issue.assert_not_called()
-            settle.assert_not_called()
-            preflight.assert_called_once_with()
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Payment is not available")
+        self.assertContains(response, "No transfer should be sent")
+        self.assertNotContains(response, "Create 30 TRX invoice")
+        self.assertNotContains(response, "<form")
+        telemetry.assert_not_called()
+
+    @override_settings(**OPEN)
+    def test_preflight_invokes_wallet_proof_gate_after_configuration_gates(self):
+        from prop_firm.starter30_live import (
+            Starter30PaymentRejected, verify_pre_invoice_configuration,
+        )
+        with (
+            patch("prop_firm.starter30_live._provider_pair"),
+            patch("prop_firm.starter30_live._hex_recipient", return_value="41" + "0" * 40),
+            patch("prop_firm.starter30_live.approved_recipient", return_value="T" + "1" * 33),
+            patch("prop_firm.starter30_live.attested_receivers", return_value=("T" + "2" * 33,)),
+            patch("prop_firm.starter30_paid_admission.require_paid_admission_readiness"),
+            patch("prop_firm.starter30_paid_admission.require_live_unique_invoice_recipient_schema"),
+            patch("prop_firm.starter30_paid_admission.require_live_isolated_migration_lineage"),
+            patch(
+                "prop_firm.starter30_live._require_wallet_ownership_proof",
+                side_effect=Starter30PaymentRejected("wallet ownership proof unavailable"),
+            ) as wallet_gate,
+            override_settings(**OPEN),
+        ):
+            with self.assertRaisesRegex(Starter30PaymentRejected, "wallet ownership proof"):
+                verify_pre_invoice_configuration()
+        wallet_gate.assert_called_once_with()
 
     def test_closed_post_refuses_before_identity_or_network_access(self):
         from prop_firm.starter30_live import issue_invoice, settle_invoice, Starter30ReleaseClosed

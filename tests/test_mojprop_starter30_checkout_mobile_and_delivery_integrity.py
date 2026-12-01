@@ -31,25 +31,22 @@ PORTAL_FLAGS = {
 
 class Starter30LiveMobileAndDeliveryIntegrityTests(SimpleTestCase):
     @override_settings(**OPEN)
-    def test_get_has_normal_checkbox_and_full_disclosure_links(self):
-        with patch("prop_firm.starter30_views.verify_pre_invoice_configuration"):
-            with patch("prop_firm.starter30_views._record_funnel_event") as telemetry:
-                response = self.client.get("/mojprop-starter30-checkout/")
+    def test_get_hides_payable_form_when_wallet_proof_is_unavailable(self):
+        from prop_firm.starter30_live import Starter30PaymentRejected
+        with patch(
+            "prop_firm.starter30_views.verify_pre_invoice_configuration",
+            side_effect=Starter30PaymentRejected("wallet ownership proof unavailable"),
+        ), patch("prop_firm.starter30_views._record_funnel_event") as telemetry:
+            response = self.client.get("/mojprop-starter30-checkout/")
         self.assertEqual(response.status_code, 200)
         page = response.content.decode()
-        self.assertIn("input:not([type=checkbox])", page)
-        self.assertIn("input[type=checkbox]{width:auto;", page)
-        # Guest checkout is payable after syntax-valid email and terms only.
-        self.assertNotIn("name='action' value='request_email_code'", page)
-        self.assertNotIn("Email a one-time verification code", page)
-        self.assertIn("name='terms' value='yes' required", page)
-        self.assertIn("name='email' type='email' required", page)
-        self.assertNotIn("name='payer_address'", page)
-        self.assertIn("Create 30 TRX invoice", page)
+        self.assertIn("Payment is not available", page)
+        self.assertIn("No transfer should be sent", page)
         self.assertIn("href='/moj-prop/rules/'", page)
         self.assertIn("href='/moj-prop/payment/'", page)
-        self.assertNotIn("href='/mojprop-buyer-portal/'", page)
-        telemetry.assert_called_once()
+        self.assertNotIn("Create 30 TRX invoice", page)
+        self.assertNotIn("<form", page)
+        telemetry.assert_not_called()
 
     def test_private_buyer_account_link_never_bypasses_owner_hold(self):
         with override_settings(**PORTAL_FLAGS):

@@ -33,13 +33,14 @@ REQUIRED = {
     "prop_firm/simulation_payout.py": "fcb94c6bed91554aa58ad8943bebc71061748924",
     "prop_firm/starter30_paid_admission.py": "0570ea018d29be2f3541ff850ad9e64da494f073",
     "prop_firm/policy_integrity.py": "68dfaf2a31e6f63f2c25f8eea93843f27f73d7d8",
-    "prop_firm/starter30_live.py": "86a09db8ddf1302ff27ab0d63d272401f64648c8",
+    "prop_firm/starter30_live.py": "3ea04c899ebefbe52675c731eb5cf0d4d722059a",
     "prop_firm/customer_portal_views.py": "7d4d087a0ac03d6b445b495cf6702db5a00579d5",
     "prop_firm/models.py": "5576f0d29347e4ee41af6d63cb385583815bd03e",
     "prop_firm/simulation_identity_adapter.py": "0b4e6bf2050634816314b0ced5b8e424f5a5d2ad",
     "prop_firm/starter30_checkout_email.py": "dc6cdf6daae0b3649a1db4811f4aa3834e37df38",
     "prop_firm/starter30_receiver_pool.py": "505a78b499d1f2f41f77de1c3396f80c826261bd",
-    "config/mojprop_db_router.py": "9c0763798778b9de8037ade341fd96b6d6de49d7",
+    # Updated 2026-11-30 for the reviewed tenant-router extension adding the WalletNonceClaim model label. This pins source identity only; it does not authorize a live cPanel copy or production release.
+    "config/mojprop_db_router.py": "f19703ca56e988102190d9115aa0bd391542ba06",
 }
 EXPECTED_COUNT = 12
 
