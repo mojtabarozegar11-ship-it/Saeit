@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           test ! -L scripts/mojprop_sqlite_quick_check_readonly_20261201.py
-          test "$(git hash-object -- scripts/mojprop_sqlite_quick_check_readonly_20261201.py)" = "fd13afc1d14fb2f020fd717743fbe031653ecb81"
+          test "$(git hash-object -- scripts/mojprop_sqlite_quick_check_readonly_20261201.py)" = "19497c3f0390b2025a1357795a8994f9a006be52"
           python3 -B -m py_compile scripts/mojprop_sqlite_quick_check_readonly_20261201.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_sqlite_quick_check_readonly_20261201 -q
 
@@ -64,7 +64,7 @@ jobs:
             -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
             -o ForwardAgent=no -o RequestTTY=no \
             githubops@178.239.147.150 \
-            'test "$(id -un)" = githubops && nice -n 15 PYTHONDONTWRITEBYTECODE=1 python3 -B -' \
+            'test "$(id -un)" = githubops && nice -n 15 env PYTHONDONTWRITEBYTECODE=1 python3 -B -' \
             < scripts/mojprop_sqlite_quick_check_readonly_20261201.py \
             | tee "$RUNNER_TEMP/mojprop-sqlite-integrity-$GITHUB_RUN_ID.log"
 
