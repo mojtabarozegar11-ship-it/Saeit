@@ -69,7 +69,7 @@ class ReadOnlySQLiteQuickCheckTests(unittest.TestCase):
         link = self.root / "linked.sqlite3"
         link.symlink_to(self.path)
         with patch.object(probe, "ROOT", self.root):
-            with self.assertRaisesRegex(ValueError, "SOURCE_NOT_SINGLE_LINK_REGULAR_FILE"):
+            with self.assertRaisesRegex(ValueError, "SOURCE_NOT_OWNER_CONTROLLED_REGULAR_FILE"):
                 probe.inspect_one(
                     link.name, self.path.stat().st_size,
                     hashlib.sha256(self.path.read_bytes()).hexdigest(),
