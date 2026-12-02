@@ -198,7 +198,7 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
             "prop_firm.starter30_live._token",
             return_value="MOJPROP30-ACC-valid",
         ):
-            with self.assertRaisesRegex(m.Starter30PaymentRejected, "wallet ownership proof"):
+            with self.assertRaisesRegex(m.Starter30PaymentRejected, "sending wallet ownership has not been cryptographically verified"):
                 self._settle()
         self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.AWAITING)
         self.payment.save.assert_not_called()
@@ -231,7 +231,7 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
             "prop_firm.starter30_live._token",
             return_value="MOJPROP30-ACC-walletless",
         ):
-            with self.assertRaisesRegex(m.Starter30PaymentRejected, "wallet ownership proof"):
+            with self.assertRaisesRegex(m.Starter30PaymentRejected, "sending wallet ownership has not been cryptographically verified"):
                 self._settle()
         decoder.assert_not_called()
         encoder.assert_not_called()
@@ -272,7 +272,7 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
                    return_value="41" + "1" * 40), patch(
                 "prop_firm.starter30_live._token",
                 return_value="MOJPROP30-ACC-recovered"):
-            with self.assertRaisesRegex(m.Starter30PaymentRejected, "wallet ownership proof"):
+            with self.assertRaisesRegex(m.Starter30PaymentRejected, "sending wallet ownership has not been cryptographically verified"):
                 self._settle()
         self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.EXPIRED)
         self.payment.save.assert_not_called()

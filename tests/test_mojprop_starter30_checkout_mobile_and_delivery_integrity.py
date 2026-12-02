@@ -44,7 +44,7 @@ class Starter30LiveMobileAndDeliveryIntegrityTests(SimpleTestCase):
         self.assertNotIn("Email a one-time verification code", page)
         self.assertIn("name='terms' value='yes' required", page)
         self.assertIn("name='email' type='email' required", page)
-        self.assertNotIn("name='payer_address'", page)
+        self.assertIn("name='payer_address'", page)
         self.assertIn("Create 30 TRX invoice", page)
         self.assertIn("href='/moj-prop/rules/'", page)
         self.assertIn("href='/moj-prop/payment/'", page)

@@ -201,7 +201,8 @@ class VerifiedPreinvoiceEmailTests(SimpleTestCase):
         self.assertIn("previous.recipient", source)
         self.assertIn("except ValidationError", source)
         self.assertIn("recipient=recipient", source)
-        self.assertIn("finalized on-chain", source)
+        self.assertIn("signed TIP-191 challenge", source)
+        self.assertIn("payer_hex41=payer_hex41", source)
 
     def test_live_checkout_uses_simple_guest_form_without_mailbox_otp(self):
         source = inspect.getsource(starter30_views._email_forms)

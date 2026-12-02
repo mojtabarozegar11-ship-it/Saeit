@@ -134,7 +134,7 @@ class Starter30OwnerPaidAdmissionTests(SimpleTestCase):
         with (
             patch.object(starter30_live, "require_release"),
             patch.object(starter30_live, "_provider_pair", return_value=(object(), object())),
-            patch.object(starter30_live, "approved_recipient", return_value="offline-only-public-address"),
+            patch.object(starter30_live, "approved_recipient", return_value="offline-only-address"),
             patch.object(starter30_live, "_hex_recipient", return_value="41" + "0" * 40),
             patch.object(starter30_live, "attested_receivers", return_value=("offline-only-address",)),
             patch("prop_firm.starter30_checkout_email.require_email_verification_release"),

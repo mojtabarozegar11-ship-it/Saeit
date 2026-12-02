@@ -65,7 +65,8 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
             invoice_ref="MOJPROP30-TEST123456789",
             expires_at=timezone.now() + timedelta(hours=1),
         )
-        with patch("prop_firm.starter30_views.issue_invoice", return_value=issued) as issue:
+        with patch("prop_firm.starter30_views.consume_invoice_issue_limits"), \
+             patch("prop_firm.starter30_views.issue_invoice", return_value=issued) as issue:
             response = self.client.post(PATH, {
                 "action": "issue",
                 "email": "buyer@example.com",

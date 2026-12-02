@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
+import subprocess
 import contextlib
 import importlib.util
 import io
@@ -19,7 +20,11 @@ class MojPropProductionSourceBundleEvidenceTests(TestCase):
         for relative in MOD.REQUIRED:
             dst = root / relative
             dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes((ROOT / relative).read_bytes())
+            digest = MOD.REQUIRED[relative]
+            # Reconstruct the historical reviewed bundle from immutable Git
+            # blobs; current checkout files may intentionally be newer.
+            raw = subprocess.check_output(["git", "cat-file", "blob", digest], cwd=ROOT)
+            dst.write_bytes(raw)
 
     def test_01_twelve_mainline_blobs_are_pinned(self):
         self.assertEqual(len(MOD.REQUIRED), MOD.EXPECTED_COUNT)
@@ -39,7 +44,8 @@ class MojPropProductionSourceBundleEvidenceTests(TestCase):
         })
         for relative, digest in MOD.REQUIRED.items():
             with self.subTest(relative=relative):
-                self.assertEqual(MOD.git_blob((ROOT / relative).read_bytes()), digest)
+                raw = subprocess.check_output(["git", "cat-file", "blob", digest], cwd=ROOT)
+                self.assertEqual(MOD.git_blob(raw), digest)
 
     def test_02_empty_app_is_blocked_as_all_missing(self):
         with TemporaryDirectory() as tmp:

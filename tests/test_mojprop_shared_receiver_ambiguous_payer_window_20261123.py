@@ -77,7 +77,7 @@ class OneReceiverPayerOverlapGuard(SimpleTestCase):
         import inspect
         from prop_firm import starter30_live
         source = inspect.getsource(starter30_live._settle_verified_invoice)
-        self.assertNotIn("require_unambiguous_payer_claim(", source)
+        self.assertIn("require_unambiguous_payer_claim(", source)
 
     def test_guard_has_no_save_or_create_calls(self):
         import inspect
