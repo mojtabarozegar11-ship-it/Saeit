@@ -10,6 +10,7 @@ from prop_firm.starter30_views import _buyer_portal_link
 ROOT = Path(__file__).resolve().parents[1]
 CHECKOUT = ROOT / "prop_firm/starter30_views.py"
 OPEN = {
+    "ALLOWED_HOSTS": ["testserver", "mojprop.top"],
     "MPW_MOJPROP_DB_ALIAS_ENABLED": True,
     "MPW_MOJPROP_DEPLOYMENT_ENV": "production",
     "MPW_MOJPROP_PRODUCTION_RELEASE_APPROVED": True,
@@ -34,7 +35,10 @@ class Starter30LiveMobileAndDeliveryIntegrityTests(SimpleTestCase):
     def test_get_has_normal_checkbox_and_full_disclosure_links(self):
         with patch("prop_firm.starter30_views.verify_pre_invoice_configuration"):
             with patch("prop_firm.starter30_views._record_funnel_event") as telemetry:
-                response = self.client.get("/mojprop-starter30-checkout/")
+                response = self.client.get(
+                    "/mojprop-starter30-checkout/",
+                    HTTP_HOST="mojprop.top",
+                )
         self.assertEqual(response.status_code, 200)
         page = response.content.decode()
         self.assertIn("input:not([type=checkbox])", page)
@@ -58,6 +62,32 @@ class Starter30LiveMobileAndDeliveryIntegrityTests(SimpleTestCase):
             with self.subTest(flag=flag):
                 with override_settings(**{**PORTAL_FLAGS, flag: False}):
                     self.assertEqual(_buyer_portal_link(), "")
+
+    @override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "mojplaywin.com"])
+    def test_legacy_head_requests_redirect_before_invoice_or_status_logic(self):
+        with patch("prop_firm.starter30_views.issue_invoice") as issue:
+            with patch("prop_firm.starter30_views.invoice_status") as status:
+                checkout = self.client.head(
+                    "/mojprop-starter30-checkout/?utm_source=legacy",
+                    HTTP_HOST="mojplaywin.com",
+                )
+                invoice_status = self.client.head(
+                    "/mojprop-starter30-status/?invoice=MOJPROP30-TEST1234567890123456",
+                    HTTP_HOST="mojplaywin.com",
+                )
+        self.assertEqual(checkout.status_code, 302)
+        self.assertEqual(
+            checkout["Location"],
+            "https://mojprop.top/mojprop-starter30-checkout/?utm_source=legacy",
+        )
+        self.assertEqual(invoice_status.status_code, 302)
+        self.assertTrue(
+            invoice_status["Location"].startswith(
+                "https://mojprop.top/mojprop-starter30-status/?"
+            )
+        )
+        issue.assert_not_called()
+        status.assert_not_called()
 
     def test_payment_is_not_misreported_as_educational_delivery(self):
         src = CHECKOUT.read_text(encoding="utf8")
