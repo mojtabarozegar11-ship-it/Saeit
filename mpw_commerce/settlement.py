@@ -120,11 +120,15 @@ def settle_order_invoice(invoice_id,tx_hash,*,trusted_chain_verifier):
         fixed=("asset","network","recipient","expected_sender","amount_atomic",
                "total_usd","quote_usd_per_asset","quote_observed_at",
                "issued_at","expires_at","sender_challenge_id",
-               "sender_signature_verified_at")
+               "sender_signature_verified_at","site_key")
         if any(getattr(current,f)!=getattr(invoice,f) for f in fixed):
             raise SettlementRejected("Payment invoice changed during verification")
+        from .models import CommerceOrderRequest
+        cart=CommerceOrderRequest.objects.filter(order_id=order.pk).first()
+        if cart is None or cart.site_key != current.site_key:
+            raise SettlementRejected("Order and invoice site identity mismatch")
         try:
-            total,items=order_snapshot(order)
+            total,items=order_snapshot(order,site_key=current.site_key)
         except CommercePolicyError as exc:
             raise SettlementRejected(str(exc)) from exc
         if total!=current.total_usd or order.currency!="USD":
@@ -155,3 +159,5 @@ def settle_order_invoice(invoice_id,tx_hash,*,trusted_chain_verifier):
         order.status="paid"
         order.save(update_fields=["status","updated_at"])
     return "paid"
+
+[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
