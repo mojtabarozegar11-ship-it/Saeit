@@ -7,13 +7,14 @@ order-creation service, before invoice issuance.
 from datetime import timedelta
 from decimal import Decimal
 import json
+import re
 
 from django.db import transaction
 from django.utils import timezone
 
 from core.crown_tron_receipts import PROVIDER, verified_walletless_credit
 from core.models import LedgerEntry, Order, OrderItem, PaymentIntent, PaymentWebhookEvent
-from mpw_commerce.models import CommerceFulfillment, CommerceInvoice, SignalSubscription
+from mpw_commerce.models import CommerceFulfillment, CommerceInvoice, CommerceReceipt, SignalSubscription
 from services.mojtaba_signal_catalog import get_signal_plan
 from services.mojtaba_tron_owner_receiver import APPROVED_NATIVE_TRX_RECIPIENT
 
@@ -104,28 +105,70 @@ def subscription_access(customer, item_id, *, now=None):
             or order.currency != "USD" or order.items.count() != 1
             or item.unit_price != sub.price_usd or order.total != sub.price_usd):
         return None
-    intent = PaymentIntent.objects.filter(order=order, provider=PROVIDER).first()
-    if (intent is None or CommerceInvoice.objects.filter(order=order).exists()
-            or not verified_walletless_credit(order, intent)
-            or LedgerEntry.objects.filter(order=order, entry_type__in=(
-                "refund", "reversal", "chargeback", "debit")).exists()):
+    if LedgerEntry.objects.filter(order=order, entry_type__in=(
+            "refund", "reversal", "chargeback", "debit")).exists():
         return None
-    try:
-        existing_subscription_terms(item, intent)
-        recipient = json.loads(intent.provider_reference)["to"]
-    except (TypeError, ValueError, KeyError, SubscriptionRejected):
-        return None
-    if recipient != APPROVED_NATIVE_TRX_RECIPIENT:
-        return None
+
+    # New MojProp-compatible central commerce invoices use an immutable
+    # CommerceReceipt + payment ledger entry, not the legacy walletless
+    # PaymentIntent/webhook contract. Accept either path only after checking
+    # its complete, path-specific evidence; never infer payment from Order.status.
+    invoice = CommerceInvoice.objects.filter(order=order).first()
+    if invoice is not None:
+        try:
+            receipt = CommerceReceipt.objects.get(invoice=invoice)
+        except CommerceReceipt.DoesNotExist:
+            return None
+        if (order.status != "paid"
+                or invoice.status != CommerceInvoice.Status.PAID
+                or invoice.asset != "TRX"
+                or invoice.network != "tron-mainnet"
+                or invoice.recipient != APPROVED_NATIVE_TRX_RECIPIENT
+                or invoice.total_usd != order.total
+                or invoice.expected_sender != receipt.sender
+                or invoice.network != receipt.network
+                or invoice.recipient != receipt.recipient
+                or invoice.amount_atomic != receipt.amount_atomic
+                or receipt.backend != "tron-mainnet-verified"
+                or re.fullmatch(r"[0-9a-f]{64}", receipt.evidence_digest) is None
+                or re.fullmatch(r"[0-9a-f]{64}", receipt.tx_hash) is None
+                or not invoice.expected_sender
+                or timezone.is_naive(invoice.issued_at)
+                or timezone.is_naive(invoice.expires_at)
+                or timezone.is_naive(receipt.finalized_at)
+                or not invoice.issued_at <= receipt.finalized_at <= invoice.expires_at):
+            return None
+        reference = "mpw-commerce:" + receipt.network + ":" + receipt.tx_hash
+        if not LedgerEntry.objects.filter(
+                order=order, payment_intent__isnull=True,
+                entry_type="payment", amount=invoice.total_usd,
+                currency="USD", reference=reference,
+                metadata__commerce_invoice_id=invoice.pk,
+                metadata__evidence_digest=receipt.evidence_digest).exists():
+            return None
+        start = receipt.finalized_at
+    else:
+        intent = PaymentIntent.objects.filter(order=order, provider=PROVIDER).first()
+        if intent is None or not verified_walletless_credit(order, intent):
+            return None
+        try:
+            existing_subscription_terms(item, intent)
+            recipient = json.loads(intent.provider_reference)["to"]
+        except (TypeError, ValueError, KeyError, SubscriptionRejected):
+            return None
+        if recipient != APPROVED_NATIVE_TRX_RECIPIENT:
+            return None
+        event = PaymentWebhookEvent.objects.filter(
+            payment_intent=intent, provider=PROVIDER,
+            event_type="tron_finalized", status="processed").first()
+        if event is None:
+            return None
+        start = event.created_at
     if not CommerceFulfillment.objects.filter(
             item=item, kind=CommerceFulfillment.Kind.SUBSCRIPTION,
             status__in=(CommerceFulfillment.Status.QUEUED,
                         CommerceFulfillment.Status.COMPLETE)).exists():
         return None
-    event = PaymentWebhookEvent.objects.get(
-        payment_intent=intent, provider=PROVIDER, event_type="tron_finalized",
-        status="processed")
-    start = event.created_at
     end = start + timedelta(weeks=sub.term_weeks)
     if not sub.created_at <= start <= current < end:
         return None
