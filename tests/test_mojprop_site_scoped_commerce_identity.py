@@ -49,6 +49,80 @@ def test_mojprop_order_service_fails_closed_by_default():
             )
 
 
+@pytest.mark.django_db
+def test_mojprop_subscription_order_freezes_site_scoped_terms_before_invoice():
+    from uuid import uuid4
+    from decimal import Decimal
+    from django.contrib.auth import get_user_model
+    from core.models import Product
+    from mpw_commerce.models import CommerceOrderRequest, SignalSubscription
+
+    buyer = get_user_model().objects.create_user(username="mojprop-signal-order")
+    product = Product.objects.create(
+        title="MojProp Monthly Research Subscription",
+        product_type="subscription", price=Decimal("29.90"), currency="USD",
+        active=True, owner=buyer,
+        metadata={
+            "site_key": "mojprop",
+            "signal_plan_id": "education-monthly",
+            "rights_cleared": True,
+            "factory_publication_permission": True,
+            "asset_verified": True,
+            "quality_approved": True,
+            "license_verified": True,
+            "mpw_commerce": {
+                "enabled": True, "site_key": "mojprop",
+                "fulfillment": "subscription",
+            },
+        },
+    )
+    with override_settings(MPW_MOJPROP_ORDER_SERVICE_ENABLED=True):
+        result = create_mojprop_order(
+            buyer=buyer, product_id=product.pk, quantity=1, asset="TRX",
+            request_id=str(uuid4()),
+        )
+    cart = CommerceOrderRequest.objects.get(order_id=result.order_id)
+    sub = SignalSubscription.objects.get(item__order_id=result.order_id)
+    assert cart.site_key == "mojprop"
+    assert cart.buyer_id == buyer.pk
+    assert cart.requested_product_id == product.pk
+    assert sub.site_key == "mojprop"
+    assert sub.plan_id == "education-monthly"
+    assert result.status == "pending"
+
+
+@pytest.mark.django_db
+def test_mojprop_order_service_rejects_unimplemented_service_fulfillment():
+    from decimal import Decimal
+    from uuid import uuid4
+    from django.contrib.auth import get_user_model
+    from core.models import Product, Order
+
+    buyer = get_user_model().objects.create_user(username="mojprop-service-order")
+    product = Product.objects.create(
+        title="Unimplemented service",
+        product_type="service", price=Decimal("10.00"), currency="USD",
+        active=True, owner=buyer,
+        metadata={
+            "site_key": "mojprop",
+            "factory_publication_permission": True,
+            "asset_verified": True,
+            "quality_approved": True,
+            "license_verified": True,
+            "mpw_commerce": {
+                "enabled": True, "site_key": "mojprop", "fulfillment": "service",
+            },
+        },
+    )
+    with override_settings(MPW_MOJPROP_ORDER_SERVICE_ENABLED=True):
+        with pytest.raises(SiteOrderRejected, match="approved for MojProp sale"):
+            create_mojprop_order(
+                buyer=buyer, product_id=product.pk, quantity=1, asset="TRX",
+                request_id=str(uuid4()),
+            )
+    assert not Order.objects.filter(customer=buyer).exists()
+
+
 def test_invoice_refuses_unknown_site_even_with_valid_server_quote():
     buyer = VerifiedBuyer(
         sender="TBuyerWallet", challenge_id="nonce-value-123456",
