@@ -5,11 +5,12 @@ customer records. Closed release must never advertise a usable paid route.
 """
 from unittest.mock import patch
 
-from django.test import RequestFactory, SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from prop_firm.starter30_views import starter30_checkout
 
 
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com"])
 class Starter30PreInvoiceInformationTests(SimpleTestCase):
     def setUp(self):
         self.factory = RequestFactory()
