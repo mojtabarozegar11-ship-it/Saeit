@@ -60,13 +60,14 @@ def can_access_purchased_digital_item(item_id,customer_id):
     ).exists()
 
 
-def has_verified_paid_order_item(item_id, customer_id, *, allowed_kinds=("digital",)):
+def has_verified_paid_order_item(item_id, customer_id, *, allowed_kinds=("digital",), site_key=None):
     """Return true only for a buyer-owned item backed by a durable paid receipt.
 
     This is the shared admission predicate for paid education and other
     non-download services. Order.status alone is never payment evidence.
     """
     if (type(item_id) is not int or type(customer_id) is not int
+            or site_key not in (None, "mojplaywin", "mojprop")
             or not isinstance(allowed_kinds, (tuple, list, set))
             or not allowed_kinds or any(k not in ("digital", "service", "subscription")
                                          for k in allowed_kinds)):
@@ -96,6 +97,14 @@ def has_verified_paid_order_item(item_id, customer_id, *, allowed_kinds=("digita
     except (CommerceInvoice.DoesNotExist, CommerceReceipt.DoesNotExist,
             CommerceFulfillment.DoesNotExist):
         return False
+    if site_key is not None:
+        from .models import CommerceOrderRequest
+        cart = CommerceOrderRequest.objects.filter(order_id=order.pk).first()
+        product_sale = item.product.metadata.get("mpw_commerce") if isinstance(item.product.metadata, dict) else None
+        if (cart is None or cart.site_key != site_key or invoice.site_key != site_key
+                or not isinstance(product_sale, dict)
+                or product_sale.get("site_key", "mojplaywin") != site_key):
+            return False
     if (invoice.status != CommerceInvoice.Status.PAID
             or invoice.asset != "TRX" or invoice.network != "tron-mainnet"
             or invoice.total_usd != order.total
