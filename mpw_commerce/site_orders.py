@@ -97,5 +97,3 @@ def create_mojprop_order(*, buyer, product_id, quantity, asset, request_id):
         cart.order = order
         cart.save(update_fields=["order"])
         return SiteOrderResult(order.pk, order.status, order.total, False, "mojprop")
-
-[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
