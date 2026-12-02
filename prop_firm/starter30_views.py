@@ -6,22 +6,29 @@ import json
 
 from django.conf import settings
 from django.core.exceptions import DisallowedHost
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
 
 
 _MOJPROP_PUBLIC_HOSTS = frozenset({"mojprop.top", "www.mojprop.top"})
+_MOJPROP_LEGACY_HOSTS = frozenset({"mojplaywin.com", "www.mojplaywin.com"})
 
 
-def _is_mojprop_request(request) -> bool:
-    """Keep the shared checkout and invoice status private to MojProp hosts."""
+def _redirect_or_reject_non_mojprop_host(request):
+    """Route legacy MojPlayWin GET links to MojProp; never process them there."""
     try:
         host = request.get_host().split(":", 1)[0].rstrip(".").lower()
-    except DisallowedHost:
-        return False
-    return host in _MOJPROP_PUBLIC_HOSTS
+    except DisallowedHost as exc:
+        raise Http404 from exc
+    if host in _MOJPROP_PUBLIC_HOSTS:
+        return None
+    if host in _MOJPROP_LEGACY_HOSTS and request.method in {"GET", "HEAD"}:
+        return HttpResponseRedirect(
+            "https://mojprop.top" + request.get_full_path()
+        )
+    raise Http404
 
 
 def _record_funnel_event(request, event_name: str) -> None:
@@ -221,8 +228,9 @@ def _wallet_challenge_page(request, invoice_ref: str, challenge: dict) -> HttpRe
 @csrf_protect
 @require_http_methods(["GET", "POST"])
 def starter30_checkout(request):
-    if not _is_mojprop_request(request):
-        raise Http404
+    host_redirect = _redirect_or_reject_non_mojprop_host(request)
+    if host_redirect is not None:
+        return host_redirect
     if request.method == "GET":
         try:
             from .starter30_live import release_is_open
@@ -401,8 +409,9 @@ def starter30_checkout(request):
 
 @require_http_methods(["GET"])
 def starter30_status(request):
-    if not _is_mojprop_request(request):
-        raise Http404
+    host_redirect = _redirect_or_reject_non_mojprop_host(request)
+    if host_redirect is not None:
+        return host_redirect
     invoice_ref = request.GET.get("invoice", "")
     try:
         result = invoice_status(invoice_ref)
