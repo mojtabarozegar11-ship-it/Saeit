@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from core.crown_tron_receipts import PROVIDER
 from core.models import Product, Order, OrderItem, PaymentIntent, PaymentWebhookEvent, LedgerEntry
-from mpw_commerce.models import CommerceFulfillment
+from mpw_commerce.models import CommerceFulfillment, CommerceInvoice, CommerceReceipt
 from mpw_commerce.signal_subscriptions import (
     snapshot_subscription, subscription_access, existing_subscription_terms,
     SubscriptionRejected,
@@ -62,6 +62,62 @@ class SignalSubscriptionTests(TestCase):
             snapshot_subscription(self.item.pk)
         with self.assertRaises(SubscriptionRejected):
             existing_subscription_terms(self.item, intent)
+
+    def test_central_commerce_receipt_unlocks_only_matching_subscription(self):
+        """The generalized invoice rail must activate the same frozen terms."""
+        sub = snapshot_subscription(self.item.pk)
+        issued = timezone.now()
+        finalized = issued + timedelta(seconds=2)
+        now = finalized + timedelta(seconds=1)
+        invoice = CommerceInvoice.objects.create(
+            order=self.order, asset="TRX", network="tron-mainnet",
+            recipient=APPROVED_NATIVE_TRX_RECIPIENT,
+            expected_sender="TBuyerWalletProofAddress",
+            amount_atomic="9900000", total_usd=Decimal("29.90"),
+            quote_usd_per_asset=Decimal("0.250000000000"),
+            quote_source="coinbase", quote_observed_at=issued,
+            sender_challenge_id="buyer-proof-challenge-0001",
+            sender_signature_verified_at=issued, issued_at=issued,
+            expires_at=now + timedelta(minutes=5),
+            status=CommerceInvoice.Status.PAID,
+        )
+        tx_hash = "c" * 64
+        digest = "d" * 64
+        receipt = CommerceReceipt.objects.create(
+            invoice=invoice, network=invoice.network, tx_hash=tx_hash,
+            sender=invoice.expected_sender, recipient=invoice.recipient,
+            amount_atomic=invoice.amount_atomic, evidence_digest=digest,
+            backend="tron-mainnet-verified", finalized_at=finalized,
+        )
+        self.order.status = "paid"
+        self.order.save(update_fields=["status"])
+        LedgerEntry.objects.create(
+            order=self.order, payment_intent=None, entry_type="payment",
+            amount=invoice.total_usd, currency="USD",
+            reference="mpw-commerce:" + receipt.network + ":" + tx_hash,
+            metadata={"commerce_invoice_id": invoice.pk,
+                      "network": invoice.network, "tx_hash": tx_hash,
+                      "evidence_digest": digest},
+        )
+        CommerceFulfillment.objects.create(
+            item=self.item, kind="subscription", status="queued")
+
+        access = subscription_access(self.buyer, self.item.pk, now=now)
+        self.assertIsNotNone(access)
+        self.assertEqual(access["plan_id"], sub.plan_id)
+        self.assertEqual(access["starts_at"], finalized)
+        self.assertIsNone(subscription_access(self.other, self.item.pk, now=now))
+
+        LedgerEntry.objects.filter(order=self.order, entry_type="payment").delete()
+        self.assertIsNone(subscription_access(self.buyer, self.item.pk, now=now))
+
+    def test_paid_order_flag_without_independent_commerce_receipt_is_not_access(self):
+        snapshot_subscription(self.item.pk)
+        self.order.status = "paid"
+        self.order.save(update_fields=["status"])
+        CommerceFulfillment.objects.create(
+            item=self.item, kind="subscription", status="queued")
+        self.assertIsNone(subscription_access(self.buyer, self.item.pk))
 
     def test_real_receipt_contract_expiry_buyer_and_refund(self):
         snapshot_subscription(self.item.pk)
