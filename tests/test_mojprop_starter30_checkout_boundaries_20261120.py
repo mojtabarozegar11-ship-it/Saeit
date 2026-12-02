@@ -22,7 +22,7 @@ OPEN = {
 PATH = "/mojprop-starter30-checkout/"
 
 
-@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com"])
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com", "other.example"])
 class Starter30CheckoutBoundaryTests(SimpleTestCase):
     def test_each_verified_release_prerequisite_is_necessary(self):
         from prop_firm.starter30_live import release_is_open
@@ -81,14 +81,40 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
         issue.assert_called_once()
 
     @override_settings(**OPEN)
-    def test_checkout_and_status_reject_non_mojprop_hosts(self):
+    def test_legacy_mojplaywin_gets_redirect_to_canonical_mojprop(self):
         with patch("prop_firm.starter30_views.issue_invoice") as issue, \
              patch("prop_firm.starter30_views.invoice_status") as status:
-            checkout = self.client.get(PATH, HTTP_HOST="mojplaywin.com")
+            checkout = self.client.get(PATH + "?utm_source=legacy", HTTP_HOST="mojplaywin.com")
             invoice_status = self.client.get(
                 "/mojprop-starter30-status/",
                 {"invoice": "MOJPROP30-TEST1234567890123456"},
                 HTTP_HOST="mojplaywin.com",
+            )
+            legacy_post = self.client.post(
+                PATH, {"action": "issue"}, HTTP_HOST="mojplaywin.com"
+            )
+        self.assertEqual(checkout.status_code, 302)
+        self.assertEqual(
+            checkout["Location"],
+            "https://mojprop.top" + PATH + "?utm_source=legacy",
+        )
+        self.assertEqual(invoice_status.status_code, 302)
+        self.assertTrue(invoice_status["Location"].startswith(
+            "https://mojprop.top/mojprop-starter30-status/?"
+        ))
+        self.assertEqual(legacy_post.status_code, 404)
+        issue.assert_not_called()
+        status.assert_not_called()
+
+    @override_settings(**OPEN)
+    def test_unrelated_host_is_rejected_before_business_logic(self):
+        with patch("prop_firm.starter30_views.issue_invoice") as issue, \
+             patch("prop_firm.starter30_views.invoice_status") as status:
+            checkout = self.client.get(PATH, HTTP_HOST="other.example")
+            invoice_status = self.client.get(
+                "/mojprop-starter30-status/",
+                {"invoice": "MOJPROP30-TEST1234567890123456"},
+                HTTP_HOST="other.example",
             )
         self.assertEqual(checkout.status_code, 404)
         self.assertEqual(invoice_status.status_code, 404)
