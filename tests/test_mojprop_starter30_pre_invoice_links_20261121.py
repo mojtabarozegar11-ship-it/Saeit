@@ -5,6 +5,7 @@ customer records. Closed release must never advertise a usable paid route.
 """
 from unittest.mock import patch
 
+from django.http import Http404
 from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from prop_firm.starter30_views import starter30_checkout
@@ -72,8 +73,8 @@ class Starter30PreInvoiceInformationTests(SimpleTestCase):
         )
         with patch("prop_firm.starter30_live.release_is_open") as release, \
              patch("prop_firm.starter30_views.issue_invoice") as issue:
-            response = starter30_checkout(request)
-        self.assertEqual(response.status_code, 404)
+            with self.assertRaises(Http404):
+                starter30_checkout(request)
         release.assert_not_called()
         issue.assert_not_called()
 
