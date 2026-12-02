@@ -67,3 +67,41 @@ def test_invoice_refuses_unknown_site_even_with_valid_server_quote():
 def test_paid_item_entitlement_rejects_unknown_site_scope_without_database_access():
     from mpw_commerce.entitlements import has_verified_paid_order_item
     assert has_verified_paid_order_item(1, 9, site_key="not-a-site") is False
+
+
+@pytest.mark.django_db
+def test_mojprop_download_route_is_fail_closed_by_default():
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+
+    user = get_user_model().objects.create_user(username="mojprop-download-gate")
+    client = Client()
+    client.force_login(user)
+    with override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=False,
+        MPW_COMMERCE_DOWNLOADS_ENABLED=False,
+    ):
+        response = client.get(
+            "/mojprop-commerce/download/1/", secure=True,
+            HTTP_HOST="mojprop.top",
+        )
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_mojprop_download_route_rejects_non_mojprop_host():
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+
+    user = get_user_model().objects.create_user(username="mojprop-wrong-host")
+    client = Client()
+    client.force_login(user)
+    with override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_COMMERCE_DOWNLOADS_ENABLED=True,
+    ):
+        response = client.get(
+            "/mojprop-commerce/download/1/", secure=True,
+            HTTP_HOST="mojplaywin.com",
+        )
+    assert response.status_code == 403
