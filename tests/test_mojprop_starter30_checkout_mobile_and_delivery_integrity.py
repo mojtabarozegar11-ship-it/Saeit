@@ -1,4 +1,4 @@
-"""Offline Starter30 buyer UX and truthful fulfilment event regression.
+""""Offline Starter30 buyer UX and truthful fulfilment event regression.
 
 Does not send any POST, native TRX, email, payment, customer data or DB write.
 """
@@ -34,7 +34,10 @@ class Starter30LiveMobileAndDeliveryIntegrityTests(SimpleTestCase):
     def test_get_has_normal_checkbox_and_full_disclosure_links(self):
         with patch("prop_firm.starter30_views.verify_pre_invoice_configuration"):
             with patch("prop_firm.starter30_views._record_funnel_event") as telemetry:
-                response = self.client.get("/mojprop-starter30-checkout/")
+                response = self.client.get(
+                    "/mojprop-starter30-checkout/",
+                    HTTP_HOST="mojprop.top",
+                )
         self.assertEqual(response.status_code, 200)
         page = response.content.decode()
         self.assertIn("input:not([type=checkbox])", page)
