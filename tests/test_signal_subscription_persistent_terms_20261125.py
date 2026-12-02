@@ -10,7 +10,9 @@ from django.utils import timezone
 
 from core.crown_tron_receipts import PROVIDER
 from core.models import Product, Order, OrderItem, PaymentIntent, PaymentWebhookEvent, LedgerEntry
-from mpw_commerce.models import CommerceFulfillment, CommerceInvoice, CommerceReceipt
+from mpw_commerce.models import (
+    CommerceFulfillment, CommerceInvoice, CommerceOrderRequest, CommerceReceipt,
+)
 from mpw_commerce.signal_subscriptions import (
     snapshot_subscription, subscription_access, existing_subscription_terms,
     SubscriptionRejected,
@@ -38,6 +40,102 @@ class SignalSubscriptionTests(TestCase):
         sub = snapshot_subscription(self.item.pk)
         self.assertEqual(sub.term_weeks, 4)
         self.assertEqual(snapshot_subscription(self.item.pk).pk, sub.pk)
+        self.assertIsNone(subscription_access(self.buyer, self.item.pk))
+
+    def _bind_mojprop_subscription(self):
+        from uuid import uuid4
+        self.product.metadata = {
+            "site_key": "mojprop",
+            "signal_plan_id": "education-monthly",
+            "rights_cleared": True,
+            "mpw_commerce": {
+                "enabled": True, "site_key": "mojprop",
+                "fulfillment": "subscription",
+            },
+        }
+        self.product.save(update_fields=["metadata"])
+        CommerceOrderRequest.objects.create(
+            idempotency_key=uuid4(), requested_product_id=self.product.pk,
+            buyer=self.buyer, order=self.order, asset="TRX", site_key="mojprop",
+        )
+
+    def test_mojprop_subscription_requires_tenant_bound_cart_and_product(self):
+        from uuid import uuid4
+        CommerceOrderRequest.objects.create(
+            idempotency_key=uuid4(), requested_product_id=self.product.pk,
+            buyer=self.buyer, order=self.order, asset="TRX", site_key="mojprop",
+        )
+        with self.assertRaises(SubscriptionRejected):
+            snapshot_subscription(self.item.pk)
+
+    def test_mojprop_subscription_freezes_site_identity(self):
+        self._bind_mojprop_subscription()
+        sub = snapshot_subscription(self.item.pk)
+        self.assertEqual(sub.site_key, "mojprop")
+        self.assertEqual(snapshot_subscription(self.item.pk).pk, sub.pk)
+
+    def test_mojprop_subscription_accepts_only_matching_site_receipt(self):
+        self._bind_mojprop_subscription()
+        sub = snapshot_subscription(self.item.pk)
+        issued = timezone.now()
+        finalized = issued + timedelta(seconds=2)
+        now = finalized + timedelta(seconds=1)
+        invoice = CommerceInvoice.objects.create(
+            order=self.order, site_key="mojprop", asset="TRX",
+            network="tron-mainnet", recipient=APPROVED_NATIVE_TRX_RECIPIENT,
+            expected_sender="TBuyerWalletProofAddress", amount_atomic="9900000",
+            total_usd=Decimal("29.90"), quote_usd_per_asset=Decimal("0.250000000000"),
+            quote_source="coinbase", quote_observed_at=issued,
+            sender_challenge_id="buyer-proof-challenge-mojprop-0001",
+            sender_signature_verified_at=issued, issued_at=issued,
+            expires_at=now + timedelta(minutes=5),
+            status=CommerceInvoice.Status.PAID,
+        )
+        tx_hash, digest = "e" * 64, "f" * 64
+        receipt = CommerceReceipt.objects.create(
+            invoice=invoice, network=invoice.network, tx_hash=tx_hash,
+            sender=invoice.expected_sender, recipient=invoice.recipient,
+            amount_atomic=invoice.amount_atomic, evidence_digest=digest,
+            backend="tron-mainnet-verified", finalized_at=finalized,
+        )
+        self.order.status = "paid"
+        self.order.save(update_fields=["status"])
+        LedgerEntry.objects.create(
+            order=self.order, payment_intent=None, entry_type="payment",
+            amount=invoice.total_usd, currency="USD",
+            reference="mpw-commerce:" + receipt.network + ":" + tx_hash,
+            metadata={"commerce_invoice_id": invoice.pk,
+                      "network": invoice.network, "tx_hash": tx_hash,
+                      "evidence_digest": digest},
+        )
+        CommerceFulfillment.objects.create(
+            item=self.item, kind="subscription", status="queued")
+        access = subscription_access(self.buyer, self.item.pk, now=now)
+        self.assertEqual(sub.site_key, "mojprop")
+        self.assertIsNotNone(access)
+        self.assertEqual(access["plan_id"], "education-monthly")
+        self.assertEqual(access["starts_at"], finalized)
+
+    def test_mojprop_subscription_rejects_mojplaywin_invoice_receipt(self):
+        self._bind_mojprop_subscription()
+        sub = snapshot_subscription(self.item.pk)
+        issued = timezone.now()
+        CommerceInvoice.objects.create(
+            order=self.order, site_key="mojplaywin", asset="TRX",
+            network="tron-mainnet", recipient=APPROVED_NATIVE_TRX_RECIPIENT,
+            expected_sender="TBuyerWalletProofAddress", amount_atomic="9900000",
+            total_usd=Decimal("29.90"), quote_usd_per_asset=Decimal("0.250000000000"),
+            quote_source="coinbase", quote_observed_at=issued,
+            sender_challenge_id="buyer-proof-challenge-tenant-mismatch",
+            sender_signature_verified_at=issued, issued_at=issued,
+            expires_at=issued + timedelta(minutes=5),
+            status=CommerceInvoice.Status.PAID,
+        )
+        self.order.status = "paid"
+        self.order.save(update_fields=["status"])
+        CommerceFulfillment.objects.create(
+            item=self.item, kind="subscription", status="queued")
+        self.assertEqual(sub.site_key, "mojprop")
         self.assertIsNone(subscription_access(self.buyer, self.item.pk))
 
     def test_digital_product_never_becomes_subscription(self):
