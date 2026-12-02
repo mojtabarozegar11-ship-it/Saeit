@@ -42,5 +42,8 @@ DATABASES = {
     "mojprop": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": _TEST_SQLITE,
+        # Share the isolated test DB through Django's supported mirror
+        # mechanism instead of registering two primary aliases to one file.
+        "TEST": {"MIRROR": "default"},
     },
 }

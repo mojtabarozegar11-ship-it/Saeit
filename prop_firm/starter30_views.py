@@ -57,6 +57,15 @@ from .starter30_live import (
     settle_invoice,
     verify_pre_invoice_configuration,
 )
+from .starter30_rate_limit import (
+    Starter30RateLimitExceeded,
+    Starter30RateLimitUnavailable,
+    consume_email_code_issue_limits,
+    consume_email_code_verify_limits,
+    consume_invoice_issue_limits,
+    consume_wallet_challenge_limits,
+    consume_wallet_verify_limits,
+)
 from .starter30_wallet_proof import (
     Starter30WalletProofRejected,
     issue_payment_wallet_challenge,
@@ -223,6 +232,10 @@ def starter30_checkout(request):
     try:
         action = request.POST.get("action")
         if action == "request_email_code":
+            consume_email_code_issue_limits(
+                remote_addr=request.META.get("REMOTE_ADDR", ""),
+                email=request.POST.get("email", ""),
+            )
             ref = request_checkout_email_code(request.POST.get("email", ""))
             request.session.pop(_EMAIL_PROOF_SESSION, None)
             request.session[_EMAIL_CHALLENGE_SESSION] = ref
@@ -234,6 +247,9 @@ def starter30_checkout(request):
                 + _email_forms(request),
             )
         if action == "verify_email_code":
+            consume_email_code_verify_limits(
+                remote_addr=request.META.get("REMOTE_ADDR", "")
+            )
             ref = request.session.get(_EMAIL_CHALLENGE_SESSION, "")
             if not ref:
                 raise Starter30PaymentRejected("request an email code before checkout")
@@ -251,6 +267,10 @@ def starter30_checkout(request):
                 + _email_forms(request),
             )
         if action == "issue":
+            consume_invoice_issue_limits(
+                remote_addr=request.META.get("REMOTE_ADDR", ""),
+                email=request.POST.get("email", ""),
+            )
             issued = issue_invoice(
                 email=request.POST.get("email", ""),
                 payer_address=(request.POST.get("payer_address") or "").strip(),
@@ -277,10 +297,16 @@ def starter30_checkout(request):
             )
         if action == "issue_wallet_challenge":
             invoice_ref = request.POST.get("invoice_ref", "").strip()
+            consume_wallet_challenge_limits(
+                remote_addr=request.META.get("REMOTE_ADDR", ""), invoice_ref=invoice_ref
+            )
             challenge = issue_payment_wallet_challenge(invoice_ref)
             return _wallet_challenge_page(request, invoice_ref, challenge)
         if action == "verify_wallet_proof":
             invoice_ref = request.POST.get("invoice_ref", "").strip()
+            consume_wallet_verify_limits(
+                remote_addr=request.META.get("REMOTE_ADDR", ""), invoice_ref=invoice_ref
+            )
             verified = verify_payment_wallet_challenge(
                 invoice_ref=invoice_ref,
                 ticket=request.POST.get("ticket", ""),
@@ -320,6 +346,14 @@ def starter30_checkout(request):
                 + _buyer_portal_link(),
             )
         raise Starter30PaymentRejected("unsupported checkout action")
+    except Starter30RateLimitExceeded as error:
+        return _page(request, "Checkout rate limit",
+            f"<h1>Checkout temporarily limited</h1><div class='warn'>{escape(str(error))}</div>"
+            "<p>No invoice or payment was created by this request. Wait and try again.</p>")
+    except Starter30RateLimitUnavailable as error:
+        return _page(request, "Checkout protection unavailable",
+            f"<h1>Checkout temporarily unavailable</h1><div class='warn'>{escape(str(error))}</div>"
+            "<p>No invoice was issued. Please try again later.</p>")
     except Starter30WalletProofRejected as error:
         invoice_ref = escape((request.POST.get("invoice_ref") or "").strip())
         if invoice_ref:

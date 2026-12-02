@@ -147,11 +147,20 @@ def verify_payment_wallet_challenge(
             now = timezone.now()
             if (
                 row is None
-                or row.consumed_at is not None
                 or now >= row.expires_at
                 or row.sender_hex41 != payment.payer_hex41
             ):
                 return False
+            if row.consumed_at is not None:
+                # Idempotent recovery is permitted only after the successful
+                # proof result was durably committed to this exact payment.
+                # The contract still revalidates the signed ticket/message and
+                # cryptographically recovers the signer on every retry.
+                return bool(
+                    payment.wallet_proof_verified_at is not None
+                    and payment.wallet_proof_sender_hex41 == payment.payer_hex41
+                    and row.message == message
+                )
             row.consumed_at = now
             row.save(using=MOJPROP_DB_ALIAS, update_fields=["consumed_at"])
             # Consume even if the durable message record differs; never allow

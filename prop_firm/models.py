@@ -362,6 +362,20 @@ class PropSimulationWalletProofNonce(models.Model):
         ]
 
 
+class PropSimulationRateLimitBucket(models.Model):
+    """Atomic fixed-window throttle shared by every MojProp worker."""
+    bucket_digest = models.CharField(max_length=64, unique=True)
+    scope = models.CharField(max_length=40)
+    window_started_at = models.DateTimeField()
+    attempts = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["scope", "window_started_at"], name="mp_sim_rate_scope_window")]
+        constraints = [models.CheckConstraint(condition=Q(attempts__gte=0), name="mp_sim_rate_attempts_nonnegative")]
+
+
 class PropSimulationPayoutCommitment(models.Model):
     """Immutable 100% profit liability recorded after an independently verified pass."""
 
