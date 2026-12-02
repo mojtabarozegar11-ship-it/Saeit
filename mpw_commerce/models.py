@@ -199,5 +199,3 @@ class SignalResearchIssue(models.Model):
         indexes = [
             models.Index(fields=["published_at"], name="mpw_signal_issue_date_idx"),
         ]
-
-[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
