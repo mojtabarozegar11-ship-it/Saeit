@@ -35,28 +35,14 @@ if os.path.exists(env_path):
                 else:
                     os.environ.setdefault(key, value)
 
-# This Passenger application serves only the MojProp domains.
+# This Passenger application serves only the MojProp domains. Replace any
+# inherited or .env host/origin lists; do not merge other applications' hosts.
 _PUBLIC_HOSTS = ("mojprop.top", "www.mojprop.top")
 _PUBLIC_ORIGINS = tuple(f"https://{host}" for host in _PUBLIC_HOSTS)
-
-
-def _append_csv_env(name: str, values: tuple[str, ...]) -> None:
-    current = [
-        item.strip()
-        for item in os.environ.get(name, "").split(",")
-        if item.strip()
-    ]
-    for value in values:
-        if value not in current:
-            current.append(value)
-    if current:
-        os.environ[name] = ",".join(current)
-
-
-_append_csv_env("ALLOWED_HOSTS", _PUBLIC_HOSTS)
-_append_csv_env("DJANGO_ALLOWED_HOSTS", _PUBLIC_HOSTS)
-_append_csv_env("CSRF_TRUSTED_ORIGINS", _PUBLIC_ORIGINS)
-_append_csv_env("DJANGO_CSRF_TRUSTED_ORIGINS", _PUBLIC_ORIGINS)
+os.environ["ALLOWED_HOSTS"] = ",".join(_PUBLIC_HOSTS)
+os.environ["DJANGO_ALLOWED_HOSTS"] = ",".join(_PUBLIC_HOSTS)
+os.environ["CSRF_TRUSTED_ORIGINS"] = ",".join(_PUBLIC_ORIGINS)
+os.environ["DJANGO_CSRF_TRUSTED_ORIGINS"] = ",".join(_PUBLIC_ORIGINS)
 
 os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
 
