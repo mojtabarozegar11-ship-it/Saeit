@@ -1,0 +1,64 @@
+from datetime import datetime, timezone
+
+import pytest
+from django.test import override_settings
+
+from mpw_commerce.buyer_wallets import challenge_message, WalletLinkRejected
+from mpw_commerce.invoicing import VerifiedBuyer, TrustedRate, reserve_order_invoice, InvoiceRejected
+from mpw_commerce.models import BuyerWalletChallenge
+from mpw_commerce.site_orders import create_mojprop_order, SiteOrderRejected
+
+
+def _challenge(site_key):
+    return BuyerWalletChallenge(
+        pk=41, site_key=site_key, asset="TRX", sender_address="TBuyerWallet",
+        order_id=71, customer_id=9, nonce="nonce-value-123456",
+        issued_at=datetime(2026, 12, 2, tzinfo=timezone.utc),
+        expires_at=datetime(2026, 12, 2, 0, 5, tzinfo=timezone.utc),
+    )
+
+
+def test_mojprop_wallet_challenge_is_cryptographically_domain_separated():
+    message = challenge_message(_challenge("mojprop"))
+    assert message.startswith("MojProp Customer Wallet Link\nDomain: mojprop.top\n")
+    assert "mojplaywin.com" not in message
+
+
+def test_mojplaywin_wallet_challenge_keeps_legacy_domain():
+    message = challenge_message(_challenge("mojplaywin"))
+    assert message.startswith("MojPlayWin Customer Wallet Link\nDomain: mojplaywin.com\n")
+    assert "mojprop.top" not in message
+
+
+def test_unknown_site_identity_is_rejected_from_wallet_challenge():
+    with pytest.raises(WalletLinkRejected):
+        challenge_message(_challenge("other-site"))
+
+
+def test_mojprop_order_service_fails_closed_by_default():
+    class Buyer:
+        is_authenticated = True
+        is_active = True
+        pk = 9
+
+    with override_settings(MPW_MOJPROP_ORDER_SERVICE_ENABLED=False):
+        with pytest.raises(SiteOrderRejected, match="disabled"):
+            create_mojprop_order(
+                buyer=Buyer(), product_id=1, quantity=1, asset="TRX",
+                request_id="123e4567-e89b-42d3-a456-426614174000",
+            )
+
+
+def test_invoice_refuses_unknown_site_even_with_valid_server_quote():
+    buyer = VerifiedBuyer(
+        sender="TBuyerWallet", challenge_id="nonce-value-123456",
+        verified_at=datetime(2026, 12, 2, tzinfo=timezone.utc),
+        site_key="other-site",
+    )
+    quote = TrustedRate(
+        usd_per_asset=1, source="coinbase",
+        observed_at=datetime(2026, 12, 2, tzinfo=timezone.utc),
+    )
+    with override_settings(MPW_COMMERCE_INVOICING_ENABLED=True):
+        with pytest.raises(InvoiceRejected, match="site identity"):
+            reserve_order_invoice(1, "TRX", buyer=buyer, quote=quote)
