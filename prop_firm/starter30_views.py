@@ -226,12 +226,12 @@ def _wallet_challenge_page(request, invoice_ref: str, challenge: dict) -> HttpRe
 
 
 @csrf_protect
-@require_http_methods(["GET", "POST"])
+@require_http_methods(["GET", "HEAD", "POST"])
 def starter30_checkout(request):
     host_redirect = _redirect_or_reject_non_mojprop_host(request)
     if host_redirect is not None:
         return host_redirect
-    if request.method == "GET":
+    if request.method in {"GET", "HEAD"}:
         try:
             from .starter30_live import release_is_open
             if not release_is_open():
@@ -407,7 +407,7 @@ def starter30_checkout(request):
         )
 
 
-@require_http_methods(["GET"])
+@require_http_methods(["GET", "HEAD"])
 def starter30_status(request):
     host_redirect = _redirect_or_reject_non_mojprop_host(request)
     if host_redirect is not None:
