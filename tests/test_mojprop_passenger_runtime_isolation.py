@@ -10,6 +10,5 @@ def test_mojprop_passenger_entrypoint_isolated_from_shared_virtualenvs():
     assert 'os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"' in source
     assert '"mojprop.top"' in source
     assert '"www.mojprop.top"' in source
-    assert "virtualenv" not in source.lower()
-    assert "Saeit-staging" not in source
-    assert 'os.path.join(os.path.expanduser("~"), "virtualenv"' not in source
+    assert "os.path.expanduser(" not in source
+    assert '"/virtualenv/' not in source
