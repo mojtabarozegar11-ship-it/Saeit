@@ -67,7 +67,7 @@ class Starter30LiveMobileAndDeliveryIntegrityTests(SimpleTestCase):
     def test_legacy_head_requests_redirect_before_invoice_or_status_logic(self):
         with patch("prop_firm.starter30_views.issue_invoice") as issue:
             with patch("prop_firm.starter30_views.invoice_status") as status:
-                    checkout = self.client.head(
+                checkout = self.client.head(
                     "/mojprop-starter30-checkout/?utm_source=legacy",
                     HTTP_HOST="mojplaywin.com",
                 )
@@ -75,7 +75,7 @@ class Starter30LiveMobileAndDeliveryIntegrityTests(SimpleTestCase):
                     "/mojprop-starter30-status/?invoice=MOJPROP30-TEST1234567890123456",
                     HTTP_HOST="mojplaywin.com",
                 )
-            self.assertEqual(checkout.status_code, 302)
+        self.assertEqual(checkout.status_code, 302)
         self.assertEqual(
             checkout["Location"],
             "https://mojprop.top/mojprop-starter30-checkout/?utm_source=legacy",
