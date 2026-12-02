@@ -14,7 +14,13 @@ from django.utils import timezone
 
 from core.crown_tron_receipts import PROVIDER, verified_walletless_credit
 from core.models import LedgerEntry, Order, OrderItem, PaymentIntent, PaymentWebhookEvent
-from mpw_commerce.models import CommerceFulfillment, CommerceInvoice, CommerceReceipt, SignalSubscription
+from mpw_commerce.models import (
+    CommerceFulfillment,
+    CommerceInvoice,
+    CommerceOrderRequest,
+    CommerceReceipt,
+    SignalSubscription,
+)
 from services.mojtaba_signal_catalog import get_signal_plan
 from services.mojtaba_tron_owner_receiver import APPROVED_NATIVE_TRX_RECIPIENT
 
@@ -41,6 +47,24 @@ def snapshot_subscription(item_id):
         meta = product.metadata if type(product.metadata) is dict else {}
         commerce = meta.get("mpw_commerce")
         plan_id = meta.get("signal_plan_id")
+        cart = CommerceOrderRequest.objects.filter(order_id=order.pk).first()
+        site_key = cart.site_key if cart is not None else "mojplaywin"
+        if cart is not None and (
+                cart.buyer_id != order.customer_id
+                or cart.requested_product_id != item.product_id):
+            raise SubscriptionRejected("Subscription cart does not match its buyer and product")
+        if site_key not in ("mojplaywin", "mojprop"):
+            raise SubscriptionRejected("Unknown subscription tenant")
+        if site_key == "mojprop":
+            if (cart is None or meta.get("site_key") != "mojprop"
+                    or type(commerce) is not dict
+                    or commerce.get("site_key") != "mojprop"):
+                raise SubscriptionRejected(
+                    "MojProp subscription must be bound to a MojProp product and cart"
+                )
+        if (site_key == "mojplaywin" and type(commerce) is dict
+                and commerce.get("site_key", "mojplaywin") != "mojplaywin"):
+            raise SubscriptionRejected("Subscription product belongs to another tenant")
         if (type(plan_id) is not str or plan_id not in TERMS or product.pk == 1467
                 or product.product_type != "subscription" or not product.active
                 or product.currency != "USD" or meta.get("rights_cleared") is not True
@@ -55,20 +79,23 @@ def snapshot_subscription(item_id):
             raise SubscriptionRejected("Order does not match the fixed plan price")
         old = SignalSubscription.objects.filter(item=item).first()
         if old is not None:
-            if (old.plan_id, old.price_usd, old.term_weeks) != (plan_id, price, TERMS[plan_id]):
+            if (old.plan_id, old.price_usd, old.term_weeks, old.site_key) != (
+                    plan_id, price, TERMS[plan_id], site_key):
                 raise SubscriptionRejected("Original plan terms differ")
             return old
         if (PaymentIntent.objects.filter(order=order).exists()
                 or CommerceInvoice.objects.filter(order=order).exists()):
             raise SubscriptionRejected("Cannot attach a new subscription to an issued invoice")
         return SignalSubscription.objects.create(
-            item=item, plan_id=plan_id, price_usd=price, term_weeks=TERMS[plan_id])
+            item=item, site_key=site_key, plan_id=plan_id,
+            price_usd=price, term_weeks=TERMS[plan_id])
 
 
 def existing_subscription_terms(item, intent):
     """Validate original pre-invoice terms for settlement, never create them."""
     sub = SignalSubscription.objects.filter(item=item).first()
-    if (sub is None or item.product_id == 1467 or sub.plan_id not in TERMS
+    if (sub is None or sub.site_key != "mojplaywin"
+            or item.product_id == 1467 or sub.plan_id not in TERMS
             or sub.term_weeks != TERMS[sub.plan_id]
             or sub.price_usd != get_signal_plan(sub.plan_id).price_usd
             or item.quantity != 1 or item.currency != "USD"
@@ -99,6 +126,22 @@ def subscription_access(customer, item_id, *, now=None):
     if sub is None:
         return None
     item, order = sub.item, sub.item.order
+    if sub.site_key not in ("mojplaywin", "mojprop"):
+        return None
+    cart = CommerceOrderRequest.objects.filter(order_id=order.pk).first()
+    if cart is not None and (
+            cart.buyer_id != order.customer_id
+            or cart.requested_product_id != item.product_id):
+        return None
+    if sub.site_key == "mojprop":
+        meta = item.product.metadata if type(item.product.metadata) is dict else {}
+        commerce = meta.get("mpw_commerce")
+        if (cart is None or cart.site_key != "mojprop"
+                or meta.get("site_key") != "mojprop"
+                or type(commerce) is not dict or commerce.get("site_key") != "mojprop"):
+            return None
+    elif cart is not None and cart.site_key != "mojplaywin":
+        return None
     if (item.product_id == 1467 or sub.plan_id not in TERMS
             or sub.term_weeks != TERMS[sub.plan_id]
             or item.quantity != 1 or item.currency != "USD"
@@ -120,6 +163,7 @@ def subscription_access(customer, item_id, *, now=None):
         except CommerceReceipt.DoesNotExist:
             return None
         if (order.status != "paid"
+                or invoice.site_key != sub.site_key
                 or invoice.status != CommerceInvoice.Status.PAID
                 or invoice.asset != "TRX"
                 or invoice.network != "tron-mainnet"
@@ -148,6 +192,8 @@ def subscription_access(customer, item_id, *, now=None):
             return None
         start = receipt.finalized_at
     else:
+        if sub.site_key != "mojplaywin":
+            return None
         intent = PaymentIntent.objects.filter(order=order, provider=PROVIDER).first()
         if intent is None or not verified_walletless_credit(order, intent):
             return None
