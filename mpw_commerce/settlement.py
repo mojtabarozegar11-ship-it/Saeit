@@ -159,5 +159,3 @@ def settle_order_invoice(invoice_id,tx_hash,*,trusted_chain_verifier):
         order.status="paid"
         order.save(update_fields=["status","updated_at"])
     return "paid"
-
-[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
