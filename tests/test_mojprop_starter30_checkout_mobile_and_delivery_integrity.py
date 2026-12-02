@@ -1,4 +1,4 @@
-""""Offline Starter30 buyer UX and truthful fulfilment event regression.
+"""Offline Starter30 buyer UX and truthful fulfilment event regression.
 
 Does not send any POST, native TRX, email, payment, customer data or DB write.
 """
