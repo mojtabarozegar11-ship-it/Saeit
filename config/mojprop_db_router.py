@@ -11,6 +11,8 @@ ISOLATED_MODEL_LABELS = frozenset({
     "prop_firm.propsimulationpayment",
     "prop_firm.propsimulationpayoutcommitment",
     "prop_firm.propsimulationstagetransition",
+    "prop_firm.propsimulationwalletproofnonce",
+    "prop_firm.propsimulationratelimitbucket",
 })
 
 

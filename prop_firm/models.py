@@ -280,10 +280,12 @@ class PropSimulationPayment(models.Model):
     product = models.CharField(max_length=48, default="MOJPROP-STARTER30")
     network = models.CharField(max_length=32, default="tron-mainnet")
     # One owner-approved receiving wallet is shared by all invoices. Invoice attribution
-    # is enforced by mandatory payer-wallet binding and unique transaction IDs.
+    # requires a cryptographically verified payer binding, collision checks and unique txids.
     recipient = models.CharField(max_length=64, unique=False)
     amount_sun = models.PositiveBigIntegerField(default=30_000_000)
     payer_hex41 = models.CharField(max_length=42, null=True, blank=True)
+    wallet_proof_verified_at = models.DateTimeField(null=True, blank=True)
+    wallet_proof_sender_hex41 = models.CharField(max_length=42, null=True, blank=True)
     issued_at = models.DateTimeField()
     expires_at = models.DateTimeField()
     terms_acceptance_ref = models.CharField(max_length=128)
@@ -315,12 +317,63 @@ class PropSimulationPayment(models.Model):
         super().clean()
         if self.amount_sun != 30_000_000:
             raise ValidationError("Starter30 payment must be exactly 30 TRX")
+        if self.wallet_proof_verified_at is not None:
+            if (
+                not self.payer_hex41
+                or self.wallet_proof_sender_hex41 != self.payer_hex41
+            ):
+                raise ValidationError("Wallet proof must match the invoice-bound payer")
+        elif self.wallet_proof_sender_hex41:
+            raise ValidationError("Wallet proof sender cannot exist without verification time")
         if self.invoice_owner_id and self.invoice_owner.settlement_verified and self.status != self.Status.PAID:
             raise ValidationError("Settled owner requires paid payment status")
 
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+
+class PropSimulationWalletProofNonce(models.Model):
+    """Durable one-use TIP-191 challenge bound to one Starter30 invoice."""
+
+    payment = models.ForeignKey(
+        PropSimulationPayment,
+        on_delete=models.PROTECT,
+        related_name="wallet_proof_nonces",
+    )
+    challenge_ref = models.CharField(max_length=96, unique=True)
+    nonce_digest = models.CharField(max_length=64, unique=True)
+    sender_hex41 = models.CharField(max_length=42)
+    message = models.TextField()
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["payment", "-created_at"],
+                name="mp_sim_wallet_nonce_payment",
+            ),
+            models.Index(
+                fields=["expires_at", "consumed_at"],
+                name="mp_sim_wallet_nonce_expiry",
+            ),
+        ]
+
+
+class PropSimulationRateLimitBucket(models.Model):
+    """Atomic fixed-window throttle shared by every MojProp worker."""
+    bucket_digest = models.CharField(max_length=64, unique=True)
+    scope = models.CharField(max_length=40)
+    window_started_at = models.DateTimeField()
+    attempts = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["scope", "window_started_at"], name="mp_sim_rate_scope_window")]
+        constraints = [models.CheckConstraint(condition=Q(attempts__gte=0), name="mp_sim_rate_attempts_nonnegative")]
 
 
 class PropSimulationPayoutCommitment(models.Model):

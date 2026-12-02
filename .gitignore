@@ -10,3 +10,5 @@ staticfiles/
 stderr.log
 tmp/
 backups/
+
+/prop_firm/tron_signature_verifier/node_modules/

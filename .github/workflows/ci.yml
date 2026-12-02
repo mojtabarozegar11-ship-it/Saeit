@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       DEBUG: "true"
-      SECRET_KEY: "ci-only-secret-key"
+      SECRET_KEY: "ci-only-secret-key-with-at-least-thirty-two-bytes-long"
       ALLOWED_HOSTS: "localhost,127.0.0.1"
     steps:
       - name: Checkout

@@ -3,7 +3,7 @@
 The route is English-only and uses only the dedicated mojprop database.
 It accepts exactly 30 TRX, verifies a submitted transaction through two
 independent SolidityNode providers, and grants a simulated account only inside
-one database transaction after both proofs agree. A payer wallet may be supplied to bind an invoice, but it is optional; when omitted, the settled sender is recorded from the verified on-chain transfer.
+one database transaction after both proofs agree. Every new invoice requires a payer wallet address and a server-verified TIP-191 signature before any transfer can be credited. All invoices use the owner's single receive-only address.
 """
 from __future__ import annotations
 
@@ -34,7 +34,6 @@ from prop_firm.starter30_receiver_pool import (
     InvoiceAttributionUnavailable,
     attested_receivers,
     require_payment_binding,
-    select_unused_receiver,
 )
 from prop_firm.simulation_policy import SIMULATION_POLICY
 from services.mojprop_starter30_tron_settlement import (
@@ -106,19 +105,6 @@ def _provider_pair() -> tuple[RpcProvider, RpcProvider]:
     return first, second
 
 
-def _require_wallet_ownership_proof() -> None:
-    """Fail closed until invoice-bound cryptographic wallet proof is available.
-
-    A public TRON address or a matching on-chain sender is not proof that the
-    customer controls that wallet. This guard must be replaced only together
-    with durable one-time challenge storage, signature verification bound to
-    the invoice/terms/amount/domain, and atomic nonce consumption.
-    """
-    raise Starter30PaymentRejected(
-        "wallet ownership proof is not available; automatic settlement is disabled"
-    )
-
-
 def _token(prefix: str) -> str:
     alphabet = string.ascii_uppercase + string.digits
     return prefix + "".join(secrets.choice(alphabet) for _ in range(20))
@@ -153,8 +139,11 @@ def verify_pre_invoice_configuration() -> None:
     require_release()
     try:
         _provider_pair()
-        _hex_recipient(approved_recipient())
-        attested_receivers()
+        # Confirm the owner's one-wallet attestation as well as its checksum.
+        receivers = attested_receivers()
+        if receivers != (approved_recipient(),):
+            raise InvoiceAttributionUnavailable("exactly one owner receiver is required")
+        _hex_recipient(receivers[0])
         # The owner has explicitly chosen not to require mailbox OTP for
         # checkout. Keep strict email syntax/digest binding below; recovery and
         # delivery must not treat an unverified address as proof of ownership.
@@ -180,41 +169,50 @@ def issue_invoice(
     *, email: str, payer_address: str | None = None,
     terms_accepted: bool, email_proof: str = "",
 ) -> IssuedStarter30Invoice:
-    """Allocate an exclusive receiving address to a syntax-valid guest email.
+    """Allocate an invoice at the single owner-approved receive-only address.
 
-    Mailbox OTP and payer-wallet prebinding are intentionally not required for
-    guest checkout. The normalized email digest binds repeat invoices and
-    records; finalized on-chain evidence binds the actual payment.
+    A payer address is mandatory. A signed TIP-191 challenge must be verified
+    after invoice issuance and before any transfer may be credited. The
+    normalized email digest binds repeat invoices and records.
 
     The email identity row is locked to make repeat issuance idempotent across
-    sessions. The DB UNIQUE recipient constraint handles concurrent *different*
-    emails competing for the same address; no exposed address is ever recycled.
+    sessions. The single receive-only address is shared; settlement attribution
+    depends on the signed payer binding, collision guard and unique txid.
     """
     require_release()
     if terms_accepted is not True:
         raise Starter30PaymentRejected("simulation disclosure must be accepted")
     verify_pre_invoice_configuration()
-    # Do not issue a new invoice (and thereby invite a customer transfer)
-    # until invoice-bound wallet ownership proof is implemented.
-    _require_wallet_ownership_proof()
-    # Guest checkout does not require a wallet connection or predeclared
-    # sender. The finalized on-chain sender is recorded during settlement;
-    # the receive address and exact amount remain mandatory.
+    # Reserve the invoice first, then require a fresh server-issued,
+    # invoice-bound signature before the page reveals payment instructions.
+    # Wallet connection/address binding is mandatory for every new invoice.
+    # The non-transfer signature is verified after invoice issuance and before
+    # the customer is instructed to send the exact amount.
     # ``email_proof`` remains in the signature for compatibility with older
     # clients, but the owner policy no longer requires mailbox OTP at checkout.
+    if type(payer_address) is not str or not payer_address.strip():
+        raise Starter30PaymentRejected(
+            "connect your TRON wallet and provide its sending address before invoice issuance"
+        )
+    payer_hex41 = _payer_hex(payer_address.strip())
+    try:
+        receivers = attested_receivers()
+        if receivers != (approved_recipient(),):
+            raise InvoiceAttributionUnavailable("exactly one owner receiver is required")
+        recipient = receivers[0]
+        _hex_recipient(recipient)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise Starter30PaymentRejected("owner-approved receive wallet is unavailable") from exc
     try:
         normalized = normalize_email(email)
         identity_id = register_identity(normalized)
     except IdentityAdapterClosed as exc:
         raise Starter30PaymentRejected("valid email is required") from exc
-    receivers = attested_receivers()
-    payer_hex41 = _payer_hex(payer_address) if payer_address and payer_address.strip() else None
     subject_key, email_digest = _identity_keys(normalized)
-    for _ in range(min(len(receivers) + 1, 8)):
+    for _ in range(1):
         try:
             with transaction.atomic(using=MOJPROP_DB_ALIAS):
-                # No get_or_create: issuing an invoice never implicitly creates
-                # a buyer identity bypassing the email OTP verification.
+                # Lock the identity so retries reuse one pending invoice.
                 identity = (
                     PropSimulationIdentity.objects.using(MOJPROP_DB_ALIAS)
                     .select_for_update()
@@ -248,7 +246,7 @@ def issue_invoice(
                         raise Starter30PaymentRejected(
                             "previous invoice has a different immutable contract; contact support"
                         )
-                    if previous.recipient not in receivers:
+                    if previous.recipient != recipient:
                         raise Starter30PaymentRejected("previous invoice requires support")
                     if (previous.payer_hex41 or None) != payer_hex41:
                         raise Starter30PaymentRejected(
@@ -261,12 +259,6 @@ def issue_invoice(
                         previous.amount_sun,
                         previous.expires_at,
                     )
-                used = set(
-                    PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS)
-                    .filter(recipient__in=receivers)
-                    .values_list("recipient", flat=True)
-                )
-                recipient = select_unused_receiver(receivers, used)
                 if payer_hex41 and payer_hex41 == _hex_recipient(recipient):
                     raise Starter30PaymentRejected("payer wallet cannot be invoice receiving wallet")
                 invoice_ref = _token("MOJPROP30-")
@@ -296,8 +288,8 @@ def issue_invoice(
                     payment_ref, invoice_ref, recipient, NATIVE_AMOUNT_SUN, expires_at
                 )
         except IntegrityError:
-            # Roll back a concurrent unique-recipient conflict, then re-read
-            # the remaining pool. Never silently double-credit one address.
+            # Roll back a concurrent identity/payment conflict. Never
+            # silently create duplicate invoice or entitlement records.
             continue
         except ValidationError as exc:
             errors = getattr(exc, "error_dict", {})
@@ -312,7 +304,7 @@ def issue_invoice(
         except InvoiceAttributionUnavailable as exc:
             raise Starter30PaymentRejected(str(exc)) from exc
     raise Starter30PaymentRejected(
-        "invoice receiver could not be exclusively allocated; retry later"
+        "invoice could not be safely committed; retry later"
     )
 
 
@@ -406,14 +398,30 @@ def _settle_verified_invoice(*, invoice_ref: str, transfer_a):
             expected_sender = hex_to_tron_address(payment.payer_hex41)
             if transfer_a.sender != expected_sender:
                 raise Starter30PaymentRejected("sender does not match the wallet bound to this invoice")
-        # P0 containment: a public payer address is not proof that the buyer
-        # controls that wallet. The current checkout has no cryptographic,
-        # invoice-bound wallet challenge/signature verifier. Do not mark an
-        # invoice paid, activate an identity, or create an account until that
-        # verifier is implemented and its durable one-time nonce is consumed
-        # atomically. This intentionally blocks new automatic settlements;
-        # historical already-paid idempotent reads above remain available.
-        _require_wallet_ownership_proof()
+        # A public address alone is not proof of wallet control. Require the
+        # server-verified TIP-191 signature and bind it to the actual sender.
+        if (
+            not payment.payer_hex41
+            or payment.wallet_proof_verified_at is None
+            or payment.wallet_proof_sender_hex41 != payment.payer_hex41
+            or _hex_recipient(transfer_a.sender) != payment.payer_hex41
+        ):
+            raise Starter30PaymentRejected(
+                "sending wallet ownership has not been cryptographically verified"
+            )
+        from prop_firm.starter30_payer_claim_guard import (
+            AmbiguousPayerClaim,
+            require_unambiguous_payer_claim,
+        )
+        try:
+            require_unambiguous_payer_claim(
+                payment_pk=payment.pk,
+                payer_hex41=payment.payer_hex41,
+                recipient=payment.recipient,
+                block_time=transfer_a.block_time,
+            )
+        except AmbiguousPayerClaim as exc:
+            raise Starter30PaymentRejected(str(exc)) from exc
         if PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).filter(txid=transfer_a.tx_hash).exists():
             raise Starter30PaymentRejected("transaction is already assigned")
         owner = payment.invoice_owner
@@ -468,9 +476,9 @@ def _paid_result(payment) -> dict:
 def invoice_status(invoice_ref: str) -> dict:
     """Report actual time-expired invoice status without a database mutation.
 
-    The old settlement path still requires a separate transactional expiry
-    persistence fix (issue #2799). This read-only customer display change
-    never credits payment, extends an invoice or activates an account.
+    Settlement persists expiry in its own transaction. This read-only
+    customer display never changes payment, extends an invoice or activates
+    an account; it also withholds the receive address until wallet proof passes.
     """
     require_release()
     payment = PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).select_related(
@@ -482,11 +490,21 @@ def invoice_status(invoice_ref: str) -> dict:
         and timezone.now() >= payment.expires_at
     ):
         effective_status = PropSimulationPayment.Status.EXPIRED
+    wallet_proof_verified = (
+        payment.wallet_proof_verified_at is not None
+        and bool(payment.payer_hex41)
+        and payment.wallet_proof_sender_hex41 == payment.payer_hex41
+    )
     return {
         "status": effective_status,
         "payment_ref": payment.payment_ref,
         "invoice_ref": invoice_ref,
-        "recipient": payment.recipient,
+        # Never reveal the receiving address before wallet control is
+        # proven; invoice status is public and the challenge is non-transfer.
+        "recipient": (
+            payment.recipient if wallet_proof_verified else None
+        ),
+        "wallet_proof_verified": wallet_proof_verified,
         "amount_sun": payment.amount_sun,
         "expires_at": payment.expires_at,
         "txid": payment.txid,

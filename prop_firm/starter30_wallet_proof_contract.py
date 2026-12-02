@@ -58,7 +58,7 @@ def _message(payload: dict) -> str:
         f"Buyer identity SHA256: {payload['buyer']}",
         f"Invoice: {payload['invoice']}",
         f"Sending wallet: {payload['sender']}",
-        f"Receiving wallet: {payload['recipient']}",
+        f"Receiving wallet SHA256: {hashlib.sha256(payload['recipient'].encode('ascii')).hexdigest()}",
         "Amount: 30000000 SUN (30 TRX)",
         f"Terms SHA256: {payload['terms']}",
         f"Nonce: {payload['nonce']}",
@@ -124,10 +124,6 @@ def verify_wallet_proof(
         raise WalletProofUnavailable("untrusted verification adapter")
     if type(ticket) is not str or not ticket or len(ticket) > 4096:
         raise WalletProofUnavailable("invalid challenge ticket")
-    if type(message) is not str or not message or len(message) > 1800:
-        raise WalletProofUnavailable("invalid signed message")
-    if type(signature) is not str or _SIGNATURE.fullmatch(signature) is None:
-        raise WalletProofUnavailable("invalid signature encoding")
     try:
         payload = signing.loads(ticket, salt=_TAG, max_age=_MAX_AGE_SECONDS)
     except signing.BadSignature as exc:
@@ -149,6 +145,20 @@ def verify_wallet_proof(
     nonce = payload.get("nonce")
     if type(nonce) is not str or not re.fullmatch(r"[a-f0-9]{64}", nonce):
         raise WalletProofUnavailable("invalid challenge nonce")
+    # Claim the durable nonce BEFORE signature/message validation. A valid,
+    # server-issued challenge is single-attempt: malformed or wrong signatures
+    # consume it too, preventing repeated guessing against the same challenge.
+    nonce_hash = hashlib.sha256((_TAG + ":" + nonce).encode("ascii")).hexdigest()
+    try:
+        consumed = claim_nonce_once(nonce_hash, expected_invoice)
+    except Exception as exc:
+        raise WalletProofUnavailable("durable nonce ledger unavailable") from exc
+    if consumed is not True:
+        raise WalletProofUnavailable("challenge already used or replay guard failed")
+    if type(message) is not str or not message or len(message) > 1800:
+        raise WalletProofUnavailable("invalid signed message")
+    if type(signature) is not str or _SIGNATURE.fullmatch(signature) is None:
+        raise WalletProofUnavailable("invalid signature encoding")
     # A signed message may never be substituted with a different invoice,
     # recipient, price, contract or random consent text.
     if not hmac.compare_digest(message, _message(payload)):
@@ -159,11 +169,4 @@ def verify_wallet_proof(
         raise WalletProofUnavailable("cryptographic signer recovery failed") from exc
     if type(recovered) is not str or not hmac.compare_digest(recovered, expected_sender):
         raise WalletProofUnavailable("wallet signature does not match invoice sender")
-    nonce_hash = hashlib.sha256((_TAG + ":" + nonce).encode("ascii")).hexdigest()
-    try:
-        consumed = claim_nonce_once(nonce_hash, expected_invoice)
-    except Exception as exc:
-        raise WalletProofUnavailable("durable nonce ledger unavailable") from exc
-    if consumed is not True:
-        raise WalletProofUnavailable("challenge already used or replay guard failed")
     return recovered

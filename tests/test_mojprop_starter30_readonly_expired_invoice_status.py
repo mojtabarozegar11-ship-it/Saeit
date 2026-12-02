@@ -51,6 +51,9 @@ def payment(status, expires_at):
         payment_ref="PAY-REFERENCETOKEN",
         recipient="T" + "A" * 33,
         amount_sun=30_000_000,
+        wallet_proof_verified_at=None,
+        payer_hex41=None,
+        wallet_proof_sender_hex41=None,
         txid=None,
         save=Mock(side_effect=AssertionError("status lookup must be read only")),
     )

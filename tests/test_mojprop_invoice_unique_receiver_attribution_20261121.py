@@ -155,20 +155,28 @@ class InvoiceReceiverAttributionTests(SimpleTestCase):
                 onchain_recipient=self.SHARED,
             ))
 
-    def test_live_issue_path_uses_unique_receiver_atomically(self):
+    def test_live_issue_path_uses_single_owner_receiver_atomically(self):
         source = inspect.getsource(starter30_live.issue_invoice)
         self.assertIn("transaction.atomic(using=MOJPROP_DB_ALIAS)", source)
-        self.assertIn("select_unused_receiver(receivers, used)", source)
+        self.assertIn("receivers = attested_receivers()", source)
+        self.assertIn("receivers != (approved_recipient(),)", source)
+        self.assertIn("payer_address", source)
         self.assertIn("recipient=recipient", source)
         self.assertIn("except IntegrityError", source)
+        self.assertNotIn("select_unused_receiver(", source)
         self.assertNotIn("recipient=approved_recipient()", source)
 
-    def test_live_settlement_requires_onchain_invoice_binding(self):
+    def test_live_settlement_requires_onchain_wallet_proof_and_collision_guard(self):
         source = inspect.getsource(starter30_live._settle_verified_invoice)
         self.assertIn("require_payment_binding(", source)
         self.assertIn("onchain_recipient=transfer_a.recipient", source)
+        self.assertIn("wallet_proof_verified_at is None", source)
+        self.assertIn("wallet_proof_sender_hex41 != payment.payer_hex41", source)
+        self.assertIn("require_unambiguous_payer_claim(", source)
         self.assertLess(source.index("require_payment_binding("), source.index("owner.settlement_verified = True"))
+        self.assertLess(source.index("require_unambiguous_payer_claim("), source.index("owner.settlement_verified = True"))
 
-    def test_preinvoice_checks_pool_before_any_invoice(self):
+    def test_preinvoice_checks_single_owner_receiver_before_any_invoice(self):
         source = inspect.getsource(starter30_live.verify_pre_invoice_configuration)
         self.assertIn("attested_receivers()", source)
+        self.assertIn("receivers != (approved_recipient(),)", source)

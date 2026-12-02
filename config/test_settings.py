@@ -13,7 +13,14 @@ from __future__ import annotations
 import os
 import tempfile
 
+# Safe defaults for local test execution; CI may supply its own test-only values.
+os.environ.setdefault("DEBUG", "True")
+os.environ.setdefault("SECRET_KEY", "local-test-secret-key-at-least-thirty-two-bytes-long")
+
 from .settings import *  # noqa: F401,F403
+
+# Stable test-only key for local and CI test runs; never imported by production.
+SECRET_KEY = "local-test-secret-key-at-least-thirty-two-bytes-long"
 
 
 # Django's test client uses this host unless a test overrides it. Keep this
@@ -42,5 +49,8 @@ DATABASES = {
     "mojprop": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": _TEST_SQLITE,
+        # Share the isolated test DB through Django's supported mirror
+        # mechanism instead of registering two primary aliases to one file.
+        "TEST": {"MIRROR": "default"},
     },
 }

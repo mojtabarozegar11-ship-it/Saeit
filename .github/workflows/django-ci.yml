@@ -70,13 +70,13 @@ jobs:
           python -m pip install --no-deps --require-hashes --target "$parser" -r .github/requirements/mpw-pdf-parser-ci.txt
       - name: Django deployment checks
         env:
-          SECRET_KEY: ci-secret-key
+          SECRET_KEY: ci-only-secret-key-with-at-least-thirty-two-bytes-long
           DEBUG: "False"
           ALLOWED_HOSTS: localhost,127.0.0.1
         run: python manage.py check --deploy
       - name: Build static manifest
         env:
-          SECRET_KEY: ci-secret-key
+          SECRET_KEY: ci-only-secret-key-with-at-least-thirty-two-bytes-long
           DEBUG: "False"
           ALLOWED_HOSTS: localhost,127.0.0.1
         run: python manage.py collectstatic --noinput
@@ -84,20 +84,20 @@ jobs:
         env:
           DJANGO_SETTINGS_MODULE: config.test_settings
           PYTHONPATH: ${{ runner.temp }}/mpw-pdf-parser
-          SECRET_KEY: ci-secret-key
+          SECRET_KEY: ci-only-secret-key-with-at-least-thirty-two-bytes-long
           DEBUG: "False"
           ALLOWED_HOSTS: localhost,127.0.0.1,testserver
           SECURE_SSL_REDIRECT: "False"
         run: python -m pytest -q
       - name: Apply migrations to CI database
         env:
-          SECRET_KEY: ci-secret-key
+          SECRET_KEY: ci-only-secret-key-with-at-least-thirty-two-bytes-long
           DEBUG: "False"
           ALLOWED_HOSTS: localhost,127.0.0.1
         run: python manage.py migrate --noinput
       - name: Verify production readiness
         env:
-          SECRET_KEY: ci-secret-key
+          SECRET_KEY: ci-only-secret-key-with-at-least-thirty-two-bytes-long
           DEBUG: "False"
           ALLOWED_HOSTS: localhost,127.0.0.1
         run: python manage.py production_gate

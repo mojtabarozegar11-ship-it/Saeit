@@ -1,4 +1,4 @@
-"""Database isolation contract for all eight explicit MOJ PROP models."""
+"""Database isolation contract for all ten explicit MOJ PROP models."""
 from django.contrib.auth import get_user_model
 
 from config.mojprop_db_router import (
@@ -15,6 +15,8 @@ from .models import (
     PropSimulationPayment,
     PropSimulationPayoutCommitment,
     PropSimulationStageTransition,
+    PropSimulationWalletProofNonce,
+    PropSimulationRateLimitBucket,
 )
 
 
@@ -27,12 +29,14 @@ ISOLATED_MODELS = (
     PropSimulationPayment,
     PropSimulationPayoutCommitment,
     PropSimulationStageTransition,
+    PropSimulationWalletProofNonce,
+    PropSimulationRateLimitBucket,
 )
 
 
-def test_exactly_eight_models_are_isolated():
+def test_exactly_ten_models_are_isolated():
     labels = {model._meta.label_lower for model in ISOLATED_MODELS}
-    assert len(labels) == 8
+    assert len(labels) == 10
     assert labels == set(ISOLATED_MODEL_LABELS)
 
 
@@ -87,16 +91,14 @@ def test_simulation_policy_contains_canonical_commercial_contract():
     assert SIMULATION_POLICY.retry_discount_pct == 40
 
 
-def test_starter30_settlement_fails_closed_without_wallet_ownership_proof():
-    from prop_firm.starter30_live import (
-        Starter30PaymentRejected,
-        _require_wallet_ownership_proof,
-    )
+def test_starter30_settlement_source_requires_verified_wallet_binding():
+    import inspect
+    from prop_firm.starter30_live import _settle_verified_invoice
 
-    import pytest
-
-    with pytest.raises(Starter30PaymentRejected, match="wallet ownership proof"):
-        _require_wallet_ownership_proof()
+    source = inspect.getsource(_settle_verified_invoice)
+    assert "wallet_proof_verified_at" in source
+    assert "wallet_proof_sender_hex41" in source
+    assert "sending wallet ownership has not been cryptographically verified" in source
 
 
 def test_starter30_invoice_issuance_fails_closed_after_preflight_before_identity_writes():
@@ -127,7 +129,7 @@ def test_starter30_invoice_issuance_fails_closed_after_preflight_before_identity
     ) as normalize, patch(
         "prop_firm.starter30_live.PropSimulationIdentity.objects"
     ) as identities:
-        with pytest.raises(Starter30PaymentRejected, match="wallet ownership proof"):
+        with pytest.raises(Starter30PaymentRejected, match="connect your TRON wallet"):
             issue_invoice(
                 email="buyer@example.com",
                 payer_address="",

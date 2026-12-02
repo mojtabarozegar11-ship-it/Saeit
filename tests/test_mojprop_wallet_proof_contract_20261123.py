@@ -73,7 +73,8 @@ class Starter30WalletProofContractTests(SimpleTestCase):
         self.assertIn("Purpose: Prove sending wallet control, not a transfer", message)
         self.assertIn(INVOICE, message)
         self.assertIn(SENDER, message)
-        self.assertIn(RECIPIENT, message)
+        self.assertNotIn(RECIPIENT, message)
+        self.assertIn(hashlib.sha256(RECIPIENT.encode("ascii")).hexdigest(), message)
         self.assertIn("This signature does not send TRX", message)
         self.assertNotIn("private_key", message)
         payload = signing.loads(
@@ -102,18 +103,25 @@ class Starter30WalletProofContractTests(SimpleTestCase):
                 with self.assertRaisesRegex(WalletProofUnavailable, "unavailable"):
                     self.verify(ticket, message, **kw)
 
-    def test_bad_or_wrong_signer_does_not_consume_nonce(self):
+    def test_bad_or_wrong_signer_consumes_one_time_nonce(self):
         ticket, message = self.issue()
         store = Mock(return_value=True)
         with self.assertRaisesRegex(WalletProofUnavailable, "does not match"):
             self.verify(ticket, message, store=store, recover=Mock(return_value=synthetic_tron_address(3)))
-        store.assert_not_called()
+        # Every attempt using a valid server challenge consumes its nonce,
+        # including a bad signature; retry requires a newly issued challenge.
+        store.assert_called_once()
 
-    def test_altered_message_fails_before_recovering_signature(self):
+    def test_altered_message_consumes_nonce_before_rejecting(self):
         ticket, message = self.issue()
         recover = Mock(return_value=SENDER)
+        store = Mock(return_value=True)
         with self.assertRaisesRegex(WalletProofUnavailable, "differs"):
-            self.verify(ticket, message.replace("30000000", "30000001"), recover=recover)
+            self.verify(
+                ticket, message.replace("30000000", "30000001"),
+                recover=recover, store=store,
+            )
+        store.assert_called_once()
         recover.assert_not_called()
 
     def test_cross_invoice_cross_buyer_cross_recipient_cross_contract_hold(self):
