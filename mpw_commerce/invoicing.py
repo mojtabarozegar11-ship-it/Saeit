@@ -131,5 +131,3 @@ def reserve_order_invoice(order_id,asset,*,buyer,quote,now=None):
             except IntegrityError:
                 continue
         raise InvoiceRejected("No unique exact-amount quote available; retry later")
-
-[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
