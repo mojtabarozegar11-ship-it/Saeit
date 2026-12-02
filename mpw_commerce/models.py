@@ -161,9 +161,11 @@ class CommerceOrderRequest(models.Model):
 class SignalSubscription(models.Model):
     """Order-bound prepaid educational research terms; not a trading account.
 
-    An existing one-time digital item must never acquire this entitlement.
-    Access is derived from the original server-settled receipt on every read.
+    Tenant identity is frozen with the plan. An existing one-time digital item
+    must never acquire this entitlement. Access is derived from the original
+    server-settled receipt on every read.
     """
+    site_key = models.CharField(max_length=24, default="mojplaywin", db_index=True)
     item = models.OneToOneField(
         "core.OrderItem", on_delete=models.PROTECT,
         related_name="mpw_signal_subscription",
