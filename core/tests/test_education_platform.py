@@ -8,7 +8,13 @@ from core.models import (
     EducationAssessment, EducationQuestion, EducationCourse, EducationEnrollment, EducationLesson,
     EducationPresentation, EducationProgress, EducationResource, EducationTrack,
     EducationCertificate, EducationBookmark, Order, OrderItem, Product,
+    LedgerEntry,
 )
+from mpw_commerce.models import CommerceInvoice, CommerceReceipt, CommerceFulfillment
+from services.mojtaba_tron_owner_receiver import approved_recipient
+from django.utils import timezone
+from datetime import timedelta
+from decimal import Decimal
 
 
 class EducationPlatformTests(TestCase):
@@ -85,20 +91,113 @@ class EducationPlatformTests(TestCase):
         enrollment.refresh_from_db()
         self.assertEqual(enrollment.status, "completed")
 
-    def test_paid_course_requires_paid_order(self):
+    def test_paid_course_requires_independently_verified_order_receipt(self):
         user = get_user_model().objects.create_user(username="buyer", password="pass")
-        product = Product.objects.create(title="محصول دوره", product_type="education", price=100, currency="IRR", active=True)
+        product = Product.objects.create(
+            title="محصول دوره", product_type="education", price=Decimal("29.90"),
+            currency="USD", active=True,
+        )
         self.course.is_free = False
         self.course.product = product
         self.course.save(update_fields=["is_free", "product"])
         self.client.force_login(user)
         response = self.client.post("/education/course/test-course/enroll/")
         self.assertEqual(response.status_code, 403)
-        order = Order.objects.create(customer=user, status="paid", total=100, currency="IRR")
-        OrderItem.objects.create(order=order, product=product, quantity=1, unit_price=100, currency="IRR")
+        # A paid flag and matching product row are not proof of settlement.
+        order = Order.objects.create(customer=user, status="paid", total=Decimal("29.90"), currency="USD")
+        item = OrderItem.objects.create(order=order, product=product, quantity=1,
+                                        unit_price=Decimal("29.90"), currency="USD")
+        response = self.client.post("/education/course/test-course/enroll/")
+        self.assertEqual(response.status_code, 403)
+
+        issued = timezone.now()
+        finalized = issued + timedelta(seconds=2)
+        invoice = CommerceInvoice.objects.create(
+            order=order, asset="TRX", network="tron-mainnet",
+            recipient=approved_recipient(), expected_sender="TBuyerWalletProofAddress",
+            amount_atomic="119600000", total_usd=Decimal("29.90"),
+            quote_usd_per_asset=Decimal("0.250000000000"), quote_source="coinbase",
+            quote_observed_at=issued, sender_challenge_id="education-wallet-challenge",
+            sender_signature_verified_at=issued, issued_at=issued,
+            expires_at=finalized + timedelta(minutes=5),
+            status=CommerceInvoice.Status.PAID,
+        )
+        tx_hash = "e" * 64
+        digest = "f" * 64
+        receipt = CommerceReceipt.objects.create(
+            invoice=invoice, network=invoice.network, tx_hash=tx_hash,
+            sender=invoice.expected_sender, recipient=invoice.recipient,
+            amount_atomic=invoice.amount_atomic, evidence_digest=digest,
+            backend="tron-mainnet-verified", finalized_at=finalized,
+        )
+        LedgerEntry.objects.create(
+            order=order, payment_intent=None, entry_type="payment",
+            amount=invoice.total_usd, currency="USD",
+            reference="mpw-commerce:" + receipt.network + ":" + tx_hash,
+            metadata={"commerce_invoice_id": invoice.pk,
+                      "evidence_digest": digest},
+        )
+        CommerceFulfillment.objects.create(
+            item=item, kind=CommerceFulfillment.Kind.DIGITAL,
+            status=CommerceFulfillment.Status.READY,
+        )
         response = self.client.post("/education/course/test-course/enroll/")
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(EducationEnrollment.objects.filter(course=self.course, user=user, source="purchase").exists())
+        self.assertTrue(EducationEnrollment.objects.filter(
+            course=self.course, user=user, source="purchase").exists())
+
+    def test_paid_course_access_is_revoked_by_refund_ledger_entry(self):
+        user = get_user_model().objects.create_user(username="refund-buyer", password="pass")
+        product = Product.objects.create(
+            title="محصول دوره برگشتی", product_type="education", price=Decimal("29.90"),
+            currency="USD", active=True,
+        )
+        self.course.is_free = False
+        self.course.product = product
+        self.course.save(update_fields=["is_free", "product"])
+        order = Order.objects.create(customer=user, status="paid", total=Decimal("29.90"), currency="USD")
+        item = OrderItem.objects.create(order=order, product=product, quantity=1,
+                                        unit_price=Decimal("29.90"), currency="USD")
+        issued = timezone.now()
+        finalized = issued + timedelta(seconds=2)
+        invoice = CommerceInvoice.objects.create(
+            order=order, asset="TRX", network="tron-mainnet",
+            recipient=approved_recipient(), expected_sender="TBuyerWalletProofAddress",
+            amount_atomic="119600000", total_usd=Decimal("29.90"),
+            quote_usd_per_asset=Decimal("0.250000000000"), quote_source="coinbase",
+            quote_observed_at=issued, sender_challenge_id="education-wallet-challenge-refund",
+            sender_signature_verified_at=issued, issued_at=issued,
+            expires_at=finalized + timedelta(minutes=5),
+            status=CommerceInvoice.Status.PAID,
+        )
+        tx_hash = "a" * 64
+        digest = "b" * 64
+        receipt = CommerceReceipt.objects.create(
+            invoice=invoice, network=invoice.network, tx_hash=tx_hash,
+            sender=invoice.expected_sender, recipient=invoice.recipient,
+            amount_atomic=invoice.amount_atomic, evidence_digest=digest,
+            backend="tron-mainnet-verified", finalized_at=finalized,
+        )
+        LedgerEntry.objects.create(
+            order=order, payment_intent=None, entry_type="payment",
+            amount=invoice.total_usd, currency="USD",
+            reference="mpw-commerce:" + receipt.network + ":" + tx_hash,
+            metadata={"commerce_invoice_id": invoice.pk,
+                      "evidence_digest": digest},
+        )
+        CommerceFulfillment.objects.create(
+            item=item, kind=CommerceFulfillment.Kind.DIGITAL,
+            status=CommerceFulfillment.Status.READY,
+        )
+        self.client.force_login(user)
+        self.assertEqual(self.client.post("/education/course/test-course/enroll/").status_code, 200)
+        LedgerEntry.objects.create(
+            order=order, payment_intent=None, entry_type="refund",
+            amount=invoice.total_usd, currency="USD", reference="refund:test-education",
+        )
+        lesson = EducationLesson.objects.create(course=self.course, title="محتوای پولی", active=True)
+        response = self.client.get(f"/education/course/test-course/lesson/{lesson.pk}/")
+        self.assertEqual(response.status_code, 403)
 
     def test_certificate_is_publicly_verifiable(self):
         user = get_user_model().objects.create_user(username="graduate", password="pass")
