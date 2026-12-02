@@ -26,5 +26,3 @@ class Migration(migrations.Migration):
             field=models.CharField(db_index=True, default='mojplaywin', max_length=24),
         ),
     ]
-
-[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
