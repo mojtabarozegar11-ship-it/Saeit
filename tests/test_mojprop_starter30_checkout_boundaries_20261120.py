@@ -20,6 +20,7 @@ OPEN = {
     "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED": True,
 }
 PATH = "/mojprop-starter30-checkout/"
+OPEN["ALLOWED_HOSTS"] = ["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com"]
 
 
 class Starter30CheckoutBoundaryTests(SimpleTestCase):
