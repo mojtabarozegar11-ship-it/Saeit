@@ -70,6 +70,7 @@ def test_paid_item_entitlement_rejects_unknown_site_scope_without_database_acces
 
 
 @pytest.mark.django_db
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com", "www.mojplaywin.com"])
 def test_mojprop_download_route_is_fail_closed_by_default():
     from django.contrib.auth import get_user_model
     from django.test import Client
@@ -89,6 +90,7 @@ def test_mojprop_download_route_is_fail_closed_by_default():
 
 
 @pytest.mark.django_db
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com", "www.mojplaywin.com"])
 def test_mojprop_download_route_rejects_non_mojprop_host():
     from django.contrib.auth import get_user_model
     from django.test import Client
@@ -108,6 +110,7 @@ def test_mojprop_download_route_rejects_non_mojprop_host():
 
 
 @pytest.mark.django_db
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com", "www.mojplaywin.com"])
 def test_mojprop_order_endpoint_is_fail_closed_by_default():
     from django.contrib.auth import get_user_model
     from django.test import Client
@@ -125,6 +128,7 @@ def test_mojprop_order_endpoint_is_fail_closed_by_default():
 
 
 @pytest.mark.django_db
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com", "www.mojplaywin.com"])
 def test_mojprop_order_endpoint_rejects_non_mojprop_host():
     from django.contrib.auth import get_user_model
     from django.test import Client
