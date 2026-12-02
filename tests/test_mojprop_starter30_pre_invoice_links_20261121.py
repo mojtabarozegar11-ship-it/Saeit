@@ -66,10 +66,26 @@ class Starter30PreInvoiceInformationTests(SimpleTestCase):
         self.assertIn("RECOVERY-EMAIL-FORM", html)
         self.assertNotIn("Invoice issued", html)
 
-    def test_non_mojprop_host_is_rejected_before_release_or_invoice_work(self):
+    def test_legacy_mojplaywin_host_redirects_before_release_or_invoice_work(self):
+        request = self.factory.get(
+            "/mojprop-starter30-checkout/?utm_source=legacy",
+            HTTP_HOST="mojplaywin.com",
+        )
+        with patch("prop_firm.starter30_live.release_is_open") as release, \
+             patch("prop_firm.starter30_views.issue_invoice") as issue:
+            response = starter30_checkout(request)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response["Location"],
+            "https://mojprop.top/mojprop-starter30-checkout/?utm_source=legacy",
+        )
+        release.assert_not_called()
+        issue.assert_not_called()
+
+    def test_unrelated_host_is_rejected_before_release_or_invoice_work(self):
         request = self.factory.get(
             "/mojprop-starter30-checkout/",
-            HTTP_HOST="mojplaywin.com",
+            HTTP_HOST="other.example",
         )
         with patch("prop_firm.starter30_live.release_is_open") as release, \
              patch("prop_firm.starter30_views.issue_invoice") as issue:
