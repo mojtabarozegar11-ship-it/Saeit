@@ -73,7 +73,7 @@ def create_mojprop_order(*, buyer, product_id, quantity, asset, request_id):
             or product.currency != "USD" or not Decimal("0.00") < product.price <= Decimal("10000.00")
             or not isinstance(sale, dict) or sale.get("enabled") is not True
             or sale.get("site_key") != "mojprop"
-            or sale.get("fulfillment") not in ("digital", "subscription", "service")
+            or sale.get("fulfillment") not in ("digital", "subscription")
             or meta.get("factory_publication_permission") is not True
             or meta.get("asset_verified") is not True
             or meta.get("quality_approved") is not True
@@ -97,4 +97,8 @@ def create_mojprop_order(*, buyer, product_id, quantity, asset, request_id):
             raise SiteOrderRejected("Product fulfillment is not ready") from exc
         cart.order = order
         cart.save(update_fields=["order"])
+        if sale["fulfillment"] == "subscription":
+            # Freeze tenant-scoped terms before any invoice can be reserved.
+            from .signal_subscriptions import snapshot_subscription
+            snapshot_subscription(item.pk)
         return SiteOrderResult(order.pk, order.status, order.total, False, "mojprop")
