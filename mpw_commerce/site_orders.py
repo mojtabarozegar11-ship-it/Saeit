@@ -66,7 +66,7 @@ def create_mojprop_order(*, buyer, product_id, quantity, asset, request_id):
 
         if Order.objects.filter(customer=buyer, status="pending").count() >= 5:
             raise SiteOrderRejected("Too many pending orders")
-        product = Product.objects.select_for_update().filter(pk=product_id).first()
+        product = Product.objects.select_for_update().select_related("knowledge_article").filter(pk=product_id).first()
         meta = product.metadata if product and isinstance(product.metadata, dict) else {}
         sale = meta.get("mpw_commerce") if isinstance(meta, dict) else None
         if (product is None or product.active is not True or product.owner_id is None
@@ -88,7 +88,8 @@ def create_mojprop_order(*, buyer, product_id, quantity, asset, request_id):
             if total != order.total:
                 raise CommercePolicyError("Order total mismatch")
             if sale["fulfillment"] == "digital":
-                if product.knowledge_article_id is None:
+                if (product.knowledge_article_id is None
+                    or product.knowledge_article.published is not True):
                     raise CommercePolicyError("Digital report needs a published knowledge article")
                 from .downloads import _private_file
                 _private_file(item)
