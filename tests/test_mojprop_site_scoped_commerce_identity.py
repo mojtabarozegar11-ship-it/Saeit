@@ -62,3 +62,8 @@ def test_invoice_refuses_unknown_site_even_with_valid_server_quote():
     with override_settings(MPW_COMMERCE_INVOICING_ENABLED=True):
         with pytest.raises(InvoiceRejected, match="site identity"):
             reserve_order_invoice(1, "TRX", buyer=buyer, quote=quote)
+
+
+def test_paid_item_entitlement_rejects_unknown_site_scope_without_database_access():
+    from mpw_commerce.entitlements import has_verified_paid_order_item
+    assert has_verified_paid_order_item(1, 9, site_key="not-a-site") is False
