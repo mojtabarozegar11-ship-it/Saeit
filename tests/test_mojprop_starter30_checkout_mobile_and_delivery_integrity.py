@@ -10,6 +10,7 @@ from prop_firm.starter30_views import _buyer_portal_link
 ROOT = Path(__file__).resolve().parents[1]
 CHECKOUT = ROOT / "prop_firm/starter30_views.py"
 OPEN = {
+    "ALLOWED_HOSTS": ["testserver", "mojprop.top"],
     "MPW_MOJPROP_DB_ALIAS_ENABLED": True,
     "MPW_MOJPROP_DEPLOYMENT_ENV": "production",
     "MPW_MOJPROP_PRODUCTION_RELEASE_APPROVED": True,
