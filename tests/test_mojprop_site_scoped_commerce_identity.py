@@ -105,3 +105,37 @@ def test_mojprop_download_route_rejects_non_mojprop_host():
             HTTP_HOST="mojplaywin.com",
         )
     assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_mojprop_order_endpoint_is_fail_closed_by_default():
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+
+    user = get_user_model().objects.create_user(username="mojprop-order-gate")
+    client = Client()
+    client.force_login(user)
+    with override_settings(MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=False,
+                           MPW_MOJPROP_ORDER_SERVICE_ENABLED=False):
+        response = client.post(
+            "/mojprop-commerce/orders/", data="{}", content_type="application/json",
+            secure=True, HTTP_HOST="mojprop.top",
+        )
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_mojprop_order_endpoint_rejects_non_mojprop_host():
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+
+    user = get_user_model().objects.create_user(username="mojprop-order-wrong-host")
+    client = Client()
+    client.force_login(user)
+    with override_settings(MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+                           MPW_MOJPROP_ORDER_SERVICE_ENABLED=True):
+        response = client.post(
+            "/mojprop-commerce/orders/", data="{}", content_type="application/json",
+            secure=True, HTTP_HOST="mojplaywin.com",
+        )
+    assert response.status_code == 403
