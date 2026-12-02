@@ -30,7 +30,7 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
                 **OPEN, key: "staging" if key.endswith("_ENV") else False
             }):
                 self.assertFalse(release_is_open())
-                response = self.client.get(PATH)
+                response = self.client.get(PATH, HTTP_HOST="mojprop.top")
                 self.assertContains(response, "Payment is not available")
                 self.assertNotContains(response, "Create 30 TRX invoice")
                 self.assertNotContains(response, "<form")
@@ -40,7 +40,7 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
         with patch("prop_firm.starter30_views.issue_invoice") as issue, \
              patch("prop_firm.starter30_views.settle_invoice") as settle, \
              patch("prop_firm.starter30_views.verify_pre_invoice_configuration") as preflight:
-            response = self.client.get(PATH)
+            response = self.client.get(PATH, HTTP_HOST="mojprop.top")
             self.assertEqual(response.status_code, 200)
             self.assertNotContains(response, "Email a one-time verification code")
             self.assertContains(response, "Create 30 TRX invoice")
@@ -72,12 +72,35 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
                 "email": "buyer@example.com",
                 "payer_address": "T" + "2" * 33,
                 "terms": "yes",
-            })
+            }, HTTP_HOST="mojprop.top")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Do not transfer TRX yet")
         self.assertContains(response, "Create wallet ownership challenge")
         self.assertNotContains(response, receiver)
         issue.assert_called_once()
+
+    @override_settings(**OPEN)
+    def test_checkout_and_status_reject_non_mojprop_hosts(self):
+        with patch("prop_firm.starter30_views.issue_invoice") as issue, \
+             patch("prop_firm.starter30_views.invoice_status") as status:
+            checkout = self.client.get(PATH, HTTP_HOST="mojplaywin.com")
+            invoice_status = self.client.get(
+                "/mojprop-starter30-status/",
+                {"invoice": "MOJPROP30-TEST1234567890123456"},
+                HTTP_HOST="mojplaywin.com",
+            )
+        self.assertEqual(checkout.status_code, 404)
+        self.assertEqual(invoice_status.status_code, 404)
+        issue.assert_not_called()
+        status.assert_not_called()
+
+    def test_www_mojprop_host_remains_valid_for_closed_checkout(self):
+        response = self.client.get(
+            PATH,
+            HTTP_HOST="www.mojprop.top",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No transfer should be sent")
 
     def test_closed_post_refuses_before_identity_or_network_access(self):
         from prop_firm.starter30_live import issue_invoice, settle_invoice, Starter30ReleaseClosed
@@ -109,7 +132,7 @@ class Starter30CheckoutBoundaryTests(SimpleTestCase):
             "prop_firm.starter30_views.verify_pre_invoice_configuration",
             side_effect=Starter30PaymentRejected("RPC config invalid"),
         ):
-            response = self.client.get(PATH)
+            response = self.client.get(PATH, HTTP_HOST="mojprop.top")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Payment is not available")
         self.assertNotContains(response, "Create 30 TRX invoice")
