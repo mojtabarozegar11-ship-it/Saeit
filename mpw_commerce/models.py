@@ -9,6 +9,7 @@ from django.db.models import Q
 
 
 class CommerceInvoice(models.Model):
+    site_key = models.CharField(max_length=24, default="mojplaywin", db_index=True)
     class Status(models.TextChoices):
         AWAITING = "awaiting", "Awaiting blockchain verification"
         PAID = "paid", "Verified payment"
@@ -114,6 +115,7 @@ class BuyerWalletChallenge(models.Model):
     This is a signed message only. It never authorizes fund transfers, spending
     allowances, merchant operations or order settlement.
     """
+    site_key = models.CharField(max_length=24, default="mojplaywin", db_index=True)
     order = models.ForeignKey(
         "core.Order", on_delete=models.PROTECT,related_name="wallet_link_challenges",
     )
@@ -139,6 +141,7 @@ class CommerceOrderRequest(models.Model):
 
     This cannot mark an order paid; all coins use separate verified invoices.
     """
+    site_key = models.CharField(max_length=24, default="mojplaywin", db_index=True)
     idempotency_key = models.UUIDField(unique=True)
     requested_product_id = models.PositiveBigIntegerField()
     buyer = models.ForeignKey(
@@ -196,3 +199,5 @@ class SignalResearchIssue(models.Model):
         indexes = [
             models.Index(fields=["published_at"], name="mpw_signal_issue_date_idx"),
         ]
+
+[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
