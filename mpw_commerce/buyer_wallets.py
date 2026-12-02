@@ -234,5 +234,3 @@ def invoice_from_verified_buyer(buyer,challenge_id,*,now=None,rate_loader=fetch_
         entry.used_at=now
         entry.save(update_fields=["used_at"])
         return invoice
-
-[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
