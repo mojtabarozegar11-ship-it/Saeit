@@ -9,6 +9,7 @@ from django.db.models import Q
 
 
 class CommerceInvoice(models.Model):
+    site_key = models.CharField(max_length=24, default="mojplaywin", db_index=True)
     class Status(models.TextChoices):
         AWAITING = "awaiting", "Awaiting blockchain verification"
         PAID = "paid", "Verified payment"
@@ -114,6 +115,7 @@ class BuyerWalletChallenge(models.Model):
     This is a signed message only. It never authorizes fund transfers, spending
     allowances, merchant operations or order settlement.
     """
+    site_key = models.CharField(max_length=24, default="mojplaywin", db_index=True)
     order = models.ForeignKey(
         "core.Order", on_delete=models.PROTECT,related_name="wallet_link_challenges",
     )
@@ -139,6 +141,7 @@ class CommerceOrderRequest(models.Model):
 
     This cannot mark an order paid; all coins use separate verified invoices.
     """
+    site_key = models.CharField(max_length=24, default="mojplaywin", db_index=True)
     idempotency_key = models.UUIDField(unique=True)
     requested_product_id = models.PositiveBigIntegerField()
     buyer = models.ForeignKey(
@@ -158,9 +161,11 @@ class CommerceOrderRequest(models.Model):
 class SignalSubscription(models.Model):
     """Order-bound prepaid educational research terms; not a trading account.
 
-    An existing one-time digital item must never acquire this entitlement.
-    Access is derived from the original server-settled receipt on every read.
+    Tenant identity is frozen with the plan. An existing one-time digital item
+    must never acquire this entitlement. Access is derived from the original
+    server-settled receipt on every read.
     """
+    site_key = models.CharField(max_length=24, default="mojplaywin", db_index=True)
     item = models.OneToOneField(
         "core.OrderItem", on_delete=models.PROTECT,
         related_name="mpw_signal_subscription",

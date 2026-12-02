@@ -62,9 +62,14 @@ def challenge_message(entry):
     if (not isinstance(entry,BuyerWalletChallenge) or
         entry.asset not in RECEIVERS):
         raise WalletLinkRejected("Invalid buyer challenge")
+    site=entry.site_key
+    if site not in ("mojplaywin", "mojprop"):
+        raise WalletLinkRejected("Unknown commerce site identity")
+    title,domain=(("MojProp Customer Wallet Link", "mojprop.top") if site=="mojprop"
+                  else ("MojPlayWin Customer Wallet Link", "mojplaywin.com"))
     return "\n".join((
-        "MojPlayWin Customer Wallet Link",
-        "Domain: mojplaywin.com",
+        title,
+        "Domain: "+domain,
         "Purpose: Verify customer wallet ONLY for checkout.",
         "This signature does NOT authorize transfers, spending or token allowances.",
         "Network: "+RECEIVERS[entry.asset][0],
@@ -78,10 +83,12 @@ def challenge_message(entry):
     ))
 
 
-def issue_buyer_wallet_challenge(order_id,buyer,asset,address,*,now=None):
+def issue_buyer_wallet_challenge(order_id,buyer,asset,address,*,site_key="mojplaywin",now=None):
     if getattr(settings,"MPW_COMMERCE_BUYER_SIGNATURE_ENABLED",False) is not True:
         raise WalletLinkRejected("Buyer wallet verification is disabled")
     customer_id=_buyer_id(buyer)
+    if site_key not in ("mojplaywin", "mojprop"):
+        raise WalletLinkRejected("Unknown commerce site identity")
     if type(order_id) is not int or order_id<=0:
         raise WalletLinkRejected("Invalid order identifier")
     address=_canonical_address(asset,address)
@@ -91,8 +98,12 @@ def issue_buyer_wallet_challenge(order_id,buyer,asset,address,*,now=None):
     ).first()
     if order is None:
         raise WalletLinkRejected("Order does not belong to buyer")
+    from .models import CommerceOrderRequest
+    cart=CommerceOrderRequest.objects.filter(order_id=order.pk).first()
+    if cart is None or cart.site_key != site_key:
+        raise WalletLinkRejected("Order belongs to another commerce site")
     try:
-        order_snapshot(order)
+        order_snapshot(order,site_key=site_key)
     except CommercePolicyError as exc:
         raise WalletLinkRejected("Order is not eligible for checkout") from exc
     with transaction.atomic():
@@ -101,7 +112,7 @@ def issue_buyer_wallet_challenge(order_id,buyer,asset,address,*,now=None):
         ).count()>=MAX_CHALLENGES_PER_10_MINUTES:
             raise WalletLinkRejected("Too many wallet challenges")
         challenge=BuyerWalletChallenge.objects.create(
-            order=order,customer_id=customer_id,asset=asset,
+            order=order,customer_id=customer_id,site_key=site_key,asset=asset,
             sender_address=address,nonce=secrets.token_urlsafe(24),
             issued_at=now,expires_at=now+CHALLENGE_LIFETIME,
         )
@@ -216,7 +227,7 @@ def invoice_from_verified_buyer(buyer,challenge_id,*,now=None,rate_loader=fetch_
             entry.order_id,entry.asset,
             buyer=VerifiedBuyer(
                 sender=entry.sender_address,challenge_id=str(entry.nonce),
-                verified_at=entry.verified_at,
+                verified_at=entry.verified_at,site_key=entry.site_key,
             ),
             quote=rate,now=now,
         )

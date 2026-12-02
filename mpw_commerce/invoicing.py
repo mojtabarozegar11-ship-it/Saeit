@@ -37,6 +37,7 @@ class VerifiedBuyer:
     sender: str
     challenge_id: str
     verified_at: object
+    site_key: str = "mojplaywin"
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,8 @@ def reserve_order_invoice(order_id,asset,*,buyer,quote,now=None):
         raise InvoiceRejected("Invalid order/asset")
     if not isinstance(buyer,VerifiedBuyer) or not isinstance(quote,TrustedRate):
         raise InvoiceRejected("Verified buyer and server-side quote are mandatory")
+    if buyer.site_key not in ("mojplaywin", "mojprop"):
+        raise InvoiceRejected("Unsupported commerce site identity")
     now=now or timezone.now()
     network,recipient,decimals=RECEIVERS[asset]
     address=buyer.sender
@@ -83,8 +86,12 @@ def reserve_order_invoice(order_id,asset,*,buyer,quote,now=None):
     with transaction.atomic():
         order=(Order.objects.select_for_update()
                .select_related("customer").get(pk=order_id))
+        from .models import CommerceOrderRequest
+        cart=CommerceOrderRequest.objects.filter(order_id=order.pk).first()
+        if cart is None or cart.site_key != buyer.site_key:
+            raise InvoiceRejected("Order belongs to another commerce site")
         try:
-            total,_=order_snapshot(order)
+            total,_=order_snapshot(order,site_key=buyer.site_key)
         except CommercePolicyError as exc:
             raise InvoiceRejected(str(exc)) from exc
         if CommerceInvoice.objects.filter(order=order).exists():
@@ -113,7 +120,7 @@ def reserve_order_invoice(order_id,asset,*,buyer,quote,now=None):
             try:
                 with transaction.atomic():
                     return CommerceInvoice.objects.create(
-                        order=order,asset=asset,network=network,recipient=recipient,
+                        order=order,site_key=buyer.site_key,asset=asset,network=network,recipient=recipient,
                         expected_sender=address,amount_atomic=smallest,total_usd=total,
                         quote_usd_per_asset=rate,quote_source=quote.source,
                         quote_observed_at=quote.observed_at,

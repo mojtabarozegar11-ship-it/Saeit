@@ -174,6 +174,21 @@ urlpatterns += [
 # Explicit merchant URLs; handlers retain host, ownership and release checks.
 urlpatterns += [path("", include("config.mpw_commerce_urls"))]
 
+# MojProp private report delivery is host-bound and remains fail-closed.
+from mpw_commerce.mojprop_downloads import download_mojprop_paid_item
+from mpw_commerce.mojprop_checkout_views import (
+    mojprop_create_order, mojprop_wallet_challenge,
+    mojprop_wallet_signature, mojprop_issue_invoice,
+)
+urlpatterns += [
+    path("mojprop-commerce/orders/", mojprop_create_order, name="mojprop_commerce_order"),
+    path("mojprop-commerce/wallet-challenge/", mojprop_wallet_challenge, name="mojprop_commerce_wallet_challenge"),
+    path("mojprop-commerce/wallet-signature/", mojprop_wallet_signature, name="mojprop_commerce_wallet_signature"),
+    path("mojprop-commerce/invoice/", mojprop_issue_invoice, name="mojprop_commerce_invoice"),
+    path("mojprop-commerce/download/<int:item_id>/", download_mojprop_paid_item,
+         name="mojprop_commerce_download"),
+]
+
 from django.conf import settings as _mojprop_settings
 
 # A source merge cannot expose the paid learner portal. All four independent

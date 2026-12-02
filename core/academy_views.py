@@ -74,6 +74,23 @@ def education(request):
     return academy(request)
 
 
+def _has_paid_course_access(course, user):
+    """Paid learning access requires a verified MojProp-compatible receipt."""
+    if course.is_free:
+        return True
+    if not getattr(user, "is_authenticated", False) or not course.product_id:
+        return False
+    from core.models import OrderItem
+    from mpw_commerce.entitlements import has_verified_paid_order_item
+    item_ids = OrderItem.objects.filter(
+        order__customer=user, product_id=course.product_id,
+        order__status="paid", order__currency="USD",
+    ).values_list("pk", flat=True)
+    return any(has_verified_paid_order_item(
+        item_id, user.pk, allowed_kinds=("digital",)
+    ) for item_id in item_ids)
+
+
 @login_required
 def education_dashboard(request):
     enrollments = list(
@@ -138,12 +155,7 @@ def education_enroll(request, slug):
         raise Http404
     course = get_object_or_404(EducationCourse, slug=slug, active=True, approved=True)
     if not course.is_free:
-        from .models import Order
-        paid = Order.objects.filter(
-            customer=request.user, status="paid",
-            items__product=course.product,
-        ).exists() if course.product_id else False
-        if not paid:
+        if not _has_paid_course_access(course, request.user):
             return JsonResponse({"ok": False, "error": "purchase_required"}, status=403)
         source = "purchase"
     else:
@@ -169,6 +181,8 @@ def education_issue_certificate(request, slug):
         raise Http404
     course = get_object_or_404(EducationCourse, slug=slug, active=True, approved=True)
     enrollment = get_object_or_404(EducationEnrollment, course=course, user=request.user, status="completed")
+    if not _has_paid_course_access(course, request.user):
+        return JsonResponse({"ok": False, "error": "purchase_required"}, status=403)
     certificate, created = EducationCertificate.objects.get_or_create(
         enrollment=enrollment,
         defaults={
@@ -191,6 +205,8 @@ def education_lesson(request, slug, lesson_id):
     next_lesson = lessons[position + 1] if position + 1 < len(lessons) else None
     bookmarked = request.user.is_authenticated and EducationBookmark.objects.filter(user=request.user, lesson=lesson).exists()
     enrollment = EducationEnrollment.objects.filter(course=course, user=request.user, status="active").first()
+    if enrollment and not _has_paid_course_access(course, request.user):
+        enrollment = None
     if not enrollment:
         if not (course.is_free and lesson.is_free_preview):
             return JsonResponse({"ok": False, "error": "enrollment_required"}, status=403)
@@ -206,6 +222,8 @@ def education_lesson_complete(request, slug, lesson_id):
     course = get_object_or_404(EducationCourse, slug=slug, active=True, approved=True)
     lesson = get_object_or_404(EducationLesson, pk=lesson_id, course=course, active=True)
     enrollment = get_object_or_404(EducationEnrollment, course=course, user=request.user, status="active")
+    if not _has_paid_course_access(course, request.user):
+        return JsonResponse({"ok": False, "error": "purchase_required"}, status=403)
     progress, _ = EducationProgress.objects.get_or_create(enrollment=enrollment, lesson=lesson)
     progress.completed = True
     progress.progress_percent = 100
@@ -238,6 +256,8 @@ def education_assessment(request, slug, assessment_id):
     course = get_object_or_404(EducationCourse, slug=slug, active=True, approved=True)
     assessment = get_object_or_404(EducationAssessment, pk=assessment_id, course=course, active=True, approved=True)
     enrollment = EducationEnrollment.objects.filter(course=course, user=request.user).exclude(status="cancelled").first()
+    if enrollment and not _has_paid_course_access(course, request.user):
+        enrollment = None
     if not enrollment:
         return JsonResponse({"ok": False, "error": "enrollment_required"}, status=403)
     questions = assessment.questions.all()
@@ -253,6 +273,8 @@ def education_assessment_submit(request, slug, assessment_id):
     enrollment = EducationEnrollment.objects.filter(course=course, user=request.user).exclude(status="cancelled").first()
     if not enrollment:
         return JsonResponse({"ok": False, "error": "enrollment_required"}, status=403)
+    if not _has_paid_course_access(course, request.user):
+        return JsonResponse({"ok": False, "error": "purchase_required"}, status=403)
     questions = list(assessment.questions.all())
     answers = request.POST
     correct = sum(1 for q in questions if str(answers.get(f"q_{q.pk}", "")) == str(q.correct_index))
