@@ -5,10 +5,24 @@ from html import escape
 import json
 
 from django.conf import settings
+from django.core.exceptions import DisallowedHost
 from django.http import Http404, HttpResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
+
+
+_MOJPROP_PUBLIC_HOSTS = frozenset({"mojprop.top", "www.mojprop.top"})
+
+
+def _is_mojprop_request(request) -> bool:
+    """Keep the shared checkout and invoice status private to MojProp hosts."""
+    try:
+        host = request.get_host().split(":", 1)[0].rstrip(".").lower()
+    except DisallowedHost:
+        return False
+    return host in _MOJPROP_PUBLIC_HOSTS
+
 
 def _record_funnel_event(request, event_name: str) -> None:
     """Best-effort first-party funnel measurement; never block checkout."""
@@ -207,6 +221,8 @@ def _wallet_challenge_page(request, invoice_ref: str, challenge: dict) -> HttpRe
 @csrf_protect
 @require_http_methods(["GET", "POST"])
 def starter30_checkout(request):
+    if not _is_mojprop_request(request):
+        raise Http404
     if request.method == "GET":
         try:
             from .starter30_live import release_is_open
@@ -385,6 +401,8 @@ def starter30_checkout(request):
 
 @require_http_methods(["GET"])
 def starter30_status(request):
+    if not _is_mojprop_request(request):
+        raise Http404
     invoice_ref = request.GET.get("invoice", "")
     try:
         result = invoice_status(invoice_ref)
