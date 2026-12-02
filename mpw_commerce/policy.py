@@ -46,14 +46,14 @@ def order_snapshot(order, *, site_key="mojplaywin"):
     return total, fulfillment
 
 
-def order_ready_for_invoice(order_id,customer_id):
+def order_ready_for_invoice(order_id,customer_id,*,site_key="mojplaywin"):
     if type(order_id) is not int or type(customer_id) is not int:
         return False
     order=Order.objects.filter(pk=order_id,customer_id=customer_id).first()
     if order is None:
         return False
     try:
-        order_snapshot(order)
+        order_snapshot(order,site_key=site_key)
     except CommercePolicyError:
         return False
     return True
