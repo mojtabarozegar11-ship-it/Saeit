@@ -20,9 +20,9 @@ OPEN = {
     "MPW_MOJPROP_DELIVERY_RECOVERY_VERIFIED": True,
 }
 PATH = "/mojprop-starter30-checkout/"
-OPEN["ALLOWED_HOSTS"] = ["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com"]
 
 
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com"])
 class Starter30CheckoutBoundaryTests(SimpleTestCase):
     def test_each_verified_release_prerequisite_is_necessary(self):
         from prop_firm.starter30_live import release_is_open
