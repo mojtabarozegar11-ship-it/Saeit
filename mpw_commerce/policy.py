@@ -57,5 +57,3 @@ def order_ready_for_invoice(order_id,customer_id):
     except CommercePolicyError:
         return False
     return True
-
-[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
