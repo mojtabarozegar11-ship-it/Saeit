@@ -17,7 +17,9 @@ class CommercePolicyError(ValueError):
     pass
 
 
-def order_snapshot(order):
+def order_snapshot(order, *, site_key="mojplaywin"):
+    if site_key not in ("mojplaywin", "mojprop"):
+        raise CommercePolicyError("Unknown commerce site identity")
     if order.status != "pending" or order.currency != "USD":
         raise CommercePolicyError("Order is not payable using USD crypto quote")
     if not order.customer_id or not order.customer.is_active:
@@ -31,6 +33,7 @@ def order_snapshot(order):
         product=item.product
         settings=product.metadata.get("mpw_commerce") if isinstance(product.metadata,dict) else None
         if (not isinstance(settings,dict) or settings.get("enabled") is not True
+            or settings.get("site_key", "mojplaywin") != site_key
             or settings.get("fulfillment") not in KINDS
             or not product.active or product.currency!="USD"
             or item.currency!="USD" or item.quantity<1 or item.quantity>MAX_QUANTITY
@@ -54,3 +57,5 @@ def order_ready_for_invoice(order_id,customer_id):
     except CommercePolicyError:
         return False
     return True
+
+[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
