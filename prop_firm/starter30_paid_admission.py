@@ -201,7 +201,9 @@ _REQUIRED_ISOLATED_MIGRATIONS = frozenset((
     "0008_simulation_stage_transition",
     "0009_single_owner_receiver",
     "0010_starter30_wallet_proof_nonce",
+    "0011_starter30_rate_limit_bucket",
 ))
+_RATE_LIMIT_TABLE = "prop_firm_propsimulationratelimitbucket"
 
 
 def _isolated_migration_lineage_defects(
@@ -224,6 +226,8 @@ def _isolated_migration_lineage_defects(
         reasons.append("isolated_native_trx_payment_table_missing")
     if ("prop_firm_propsimulationwalletproofnonce" not in physical_tables):
         reasons.append("isolated_wallet_proof_nonce_table_missing")
+    if _RATE_LIMIT_TABLE not in physical_tables:
+        reasons.append("isolated_rate_limit_bucket_table_missing")
     return tuple(reasons)
 
 
