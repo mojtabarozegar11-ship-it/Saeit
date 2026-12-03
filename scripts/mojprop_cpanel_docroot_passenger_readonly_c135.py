@@ -90,12 +90,23 @@ def _safe_docroot(value):
 
 
 
+def _passenger_app_root_token_class(app_root):
+    """Classify syntax only; never expand variables or resolve relative paths."""
+    if not isinstance(app_root, str) or not app_root.strip():
+        return "unavailable"
+    token = app_root.strip()
+    if token.startswith("/"):
+        return "absolute"
+    if token.startswith("~") or re.search(r"\\$[A-Za-z_][A-Za-z0-9_]*|\\$\\{[^}]+\\}|%[A-Za-z_][A-Za-z0-9_]*%", token):
+        return "variable-or-home-relative"
+    return "relative-literal"
+
+
 def _passenger_root_relation(docroot, app_root):
     """Compare normalized owner-local paths without emitting either path."""
     if docroot is None or not isinstance(app_root, str) or not app_root.strip():
         return "unavailable"
-    # cPanel may store PassengerAppRoot as a relative or variable-based token.
-    # Do not resolve it against an assumed base; expose only this safe class.
+    # Do not expand variables or resolve a relative token against an assumed base.
     if not app_root.startswith("/"):
         return "relative-or-variable"
     if ".." in PurePosixPath(app_root).parts:
@@ -144,6 +155,7 @@ def inspect(domain_data=None):
             "htaccess_readable": readable,
             "passenger_app_root_present": app_root is not None,
             "passenger_app_root_class": _root_label(app_root) if app_root else "absent",
+            "passenger_app_root_token_class": _passenger_app_root_token_class(app_root),
             "passenger_app_root_relation": _passenger_root_relation(docroot, app_root),
             "passenger_python_directive_present": "passengerpython" in directives,
             "passenger_startup_directive_present": "passengerstartupfile" in directives,
