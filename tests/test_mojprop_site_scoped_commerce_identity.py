@@ -217,3 +217,47 @@ def test_mojprop_order_endpoint_rejects_non_mojprop_host():
             secure=True, HTTP_HOST="mojplaywin.com",
         )
     assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_mojprop_order_endpoint_accepts_only_registered_isolated_staging_host():
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+
+    user = get_user_model().objects.create_user(username="mojprop-staging-host")
+    client = Client()
+    client.force_login(user)
+    with override_settings(
+        ALLOWED_HOSTS=["testserver", "staging.zomorodmelal.ir"],
+        MPW_MOJPROP_DEPLOYMENT_ENV="staging",
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_ORDER_SERVICE_ENABLED=True,
+    ):
+        response = client.post(
+            "/mojprop-commerce/orders/", data="{}", content_type="application/json",
+            secure=True, HTTP_HOST="staging.zomorodmelal.ir",
+        )
+    # Host passed; the deliberately malformed payload is rejected by the
+    # request contract before any order or payment side effect.
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_mojprop_staging_host_is_rejected_outside_staging_environment():
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+
+    user = get_user_model().objects.create_user(username="mojprop-staging-host-prod")
+    client = Client()
+    client.force_login(user)
+    with override_settings(
+        ALLOWED_HOSTS=["testserver", "staging.zomorodmelal.ir"],
+        MPW_MOJPROP_DEPLOYMENT_ENV="production",
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_ORDER_SERVICE_ENABLED=True,
+    ):
+        response = client.post(
+            "/mojprop-commerce/orders/", data="{}", content_type="application/json",
+            secure=True, HTTP_HOST="staging.zomorodmelal.ir",
+        )
+    assert response.status_code == 403

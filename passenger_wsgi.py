@@ -28,14 +28,18 @@ if os.path.exists(env_path):
 # Keep the public host policy consistent across the WSGI bootstrap and Django.
 # This only affects host/CSRF admission; it does not enable payments, invoices,
 # trading, deployment, or any other commercial gate.
-_PUBLIC_HOSTS = (
-    "mojplaywin.com",
-    "www.mojplaywin.com",
-    "mojtaba.bot.ai",
-    "www.mojtaba.bot.ai",
-    "mojprop.top",
-    "www.mojprop.top",
-)
+if os.environ.get("MPW_MOJPROP_DEPLOYMENT_ENV") == "staging":
+    # Isolated staging must never admit production hosts.
+    _PUBLIC_HOSTS = ("staging.zomorodmelal.ir",)
+else:
+    _PUBLIC_HOSTS = (
+        "mojplaywin.com",
+        "www.mojplaywin.com",
+        "mojtaba.bot.ai",
+        "www.mojtaba.bot.ai",
+        "mojprop.top",
+        "www.mojprop.top",
+    )
 _PUBLIC_ORIGINS = tuple(f"https://{host}" for host in _PUBLIC_HOSTS)
 
 def _append_csv_env(name, values):
