@@ -169,26 +169,31 @@ class Starter30OwnerPaidAdmissionTests(SimpleTestCase):
     def test_actual_schema_read_only_gate_rejects_missing_index(self):
         from contextlib import nullcontext
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
+        from prop_firm.models import PropSimulationPayerClaim
         fake = SimpleNamespace(
             cursor=lambda: nullcontext(object()),
             introspection=SimpleNamespace(
-                get_constraints=lambda cursor, table: {
-                    "txid_only": {"unique": True, "columns": ["txid"]},
-                },
+                get_constraints=lambda cursor, table: (
+                    {} if table == PropSimulationPayerClaim._meta.db_table
+                    else {"txid_only": {"unique": True, "columns": ["txid"]}}
+                ),
             ),
         )
         with patch("django.db.connections", {MOJPROP_DB_ALIAS: fake}):
             with self.assertRaisesRegex(
-                admission.Starter30PaidAdmissionHold, "UNIQUE receiving address"
+                admission.Starter30PaidAdmissionHold, "UNIQUE payer-claim digest index"
             ):
                 admission.require_live_unique_invoice_recipient_schema()
 
     def test_verified_unique_schema_is_only_a_read_only_prerequisite(self):
         from contextlib import nullcontext
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
+        from prop_firm.models import PropSimulationPayerClaim
         table_names = []
         def inspect(cursor, table):
             table_names.append(table)
+            if table == PropSimulationPayerClaim._meta.db_table:
+                return {"claim_digest": {"unique": True, "columns": ["claim_digest"]}}
             return {"recipient": {"unique": True, "columns": ["recipient"]}}
         fake = SimpleNamespace(
             cursor=lambda: nullcontext(object()),
@@ -196,7 +201,10 @@ class Starter30OwnerPaidAdmissionTests(SimpleTestCase):
         )
         with patch("django.db.connections", {MOJPROP_DB_ALIAS: fake}):
             self.assertIsNone(admission.require_live_unique_invoice_recipient_schema())
-        self.assertEqual(table_names, ["prop_firm_propsimulationpayment"])
+        self.assertEqual(
+            table_names,
+            ["prop_firm_propsimulationpayment", "prop_firm_propsimulationpayerclaim"],
+        )
 
     def test_pre_invoice_chain_invokes_unique_schema_check_after_contract(self):
         with (
