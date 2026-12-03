@@ -99,6 +99,24 @@ MPW_MOJPROP_LOGIN_MAX_ATTEMPTS = env.int(
     "MPW_MOJPROP_LOGIN_MAX_ATTEMPTS", default=5
 )
 
+# MojProp customer commerce switches are independent of MojPlayWin's legacy
+# commerce gates. Every switch is environment-configurable and defaults closed.
+MPW_MOJPROP_CUSTOMER_HTTP_ENABLED = env.bool(
+    "MPW_MOJPROP_CUSTOMER_HTTP_ENABLED", default=False
+)
+MPW_MOJPROP_ORDER_SERVICE_ENABLED = env.bool(
+    "MPW_MOJPROP_ORDER_SERVICE_ENABLED", default=False
+)
+MPW_MOJPROP_BUYER_SIGNATURE_ENABLED = env.bool(
+    "MPW_MOJPROP_BUYER_SIGNATURE_ENABLED", default=False
+)
+MPW_MOJPROP_INVOICING_ENABLED = env.bool(
+    "MPW_MOJPROP_INVOICING_ENABLED", default=False
+)
+MPW_MOJPROP_ORDER_STATUS_ENABLED = env.bool(
+    "MPW_MOJPROP_ORDER_STATUS_ENABLED", default=False
+)
+
 # Paid-simulation learner portal: independent four-part hold. No customer
 # emails, public account access or uploads until all owner release evidence
 # (including shared throttling and recoverability) is verified.
