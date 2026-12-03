@@ -261,3 +261,177 @@ def test_mojprop_staging_host_is_rejected_outside_staging_environment():
             secure=True, HTTP_HOST="staging.zomorodmelal.ir",
         )
     assert response.status_code == 403
+
+
+@pytest.mark.django_db
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com"])
+def test_mojprop_order_status_is_fail_closed_by_default():
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+
+    user = get_user_model().objects.create_user(username="mojprop-status-disabled")
+    client = Client()
+    client.force_login(user)
+    with override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=False,
+        MPW_MOJPROP_ORDER_STATUS_ENABLED=False,
+    ):
+        response = client.get(
+            "/mojprop-commerce/orders/1/status/", secure=True,
+            HTTP_HOST="mojprop.top",
+        )
+    assert response.status_code == 404
+    assert "no-store" in response.headers.get("Cache-Control", "")
+
+
+@pytest.mark.django_db
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top", "mojplaywin.com"])
+def test_mojprop_order_status_hides_other_buyers_and_other_tenants():
+    from decimal import Decimal
+    from uuid import uuid4
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+    from core.models import Order
+    from mpw_commerce.models import CommerceOrderRequest
+
+    owner = get_user_model().objects.create_user(username="mojprop-status-owner")
+    other = get_user_model().objects.create_user(username="mojprop-status-other")
+    order = Order.objects.create(
+        customer=owner, status="pending", total=Decimal("12.50"), currency="USD",
+    )
+    CommerceOrderRequest.objects.create(
+        site_key="mojprop", idempotency_key=uuid4(), requested_product_id=1,
+        buyer=owner, order=order, asset="TRX",
+    )
+    client = Client()
+    client.force_login(other)
+    with override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_ORDER_STATUS_ENABLED=True,
+    ):
+        response = client.get(
+            f"/mojprop-commerce/orders/{order.pk}/status/",
+            secure=True, HTTP_HOST="mojprop.top",
+        )
+    assert response.status_code == 404
+
+    client.force_login(owner)
+    with override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_ORDER_STATUS_ENABLED=True,
+    ):
+        response = client.get(
+            f"/mojprop-commerce/orders/{order.pk}/status/",
+            secure=True, HTTP_HOST="mojplaywin.com",
+        )
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top"])
+def test_mojprop_order_status_returns_buyer_owned_pending_order_without_payment_secrets():
+    from decimal import Decimal
+    from uuid import uuid4
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+    from core.models import Order
+    from mpw_commerce.models import CommerceOrderRequest
+
+    buyer = get_user_model().objects.create_user(username="mojprop-status-pending")
+    order = Order.objects.create(
+        customer=buyer, status="pending", total=Decimal("12.50"), currency="USD",
+    )
+    CommerceOrderRequest.objects.create(
+        site_key="mojprop", idempotency_key=uuid4(), requested_product_id=1,
+        buyer=buyer, order=order, asset="TRX",
+    )
+    client = Client()
+    client.force_login(buyer)
+    with override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_ORDER_STATUS_ENABLED=True,
+    ):
+        first = client.get(
+            f"/mojprop-commerce/orders/{order.pk}/status/",
+            secure=True, HTTP_HOST="mojprop.top",
+        )
+        second = client.get(
+            f"/mojprop-commerce/orders/{order.pk}/status/",
+            secure=True, HTTP_HOST="mojprop.top",
+        )
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json()
+    assert first.json()["status"] == "pending"
+    assert first.json()["invoice"] is None
+    assert first.json()["site_key"] == "mojprop"
+    assert "no-store" in first.headers.get("Cache-Control", "")
+    assert "expected_sender" not in first.content.decode()
+    assert "sender_challenge_id" not in first.content.decode()
+
+
+@pytest.mark.django_db
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top"])
+@pytest.mark.parametrize("invoice_status,order_status,receipt,expected", [
+    ("awaiting", "pending", False, "awaiting"),
+    ("expired", "pending", False, "expired"),
+    ("review", "pending", False, "review"),
+    ("paid", "paid", True, "paid"),
+    ("paid", "paid", False, "review"),
+])
+def test_mojprop_order_status_reports_invoice_state_only_with_verified_receipt(
+    invoice_status, order_status, receipt, expected,
+):
+    from datetime import timedelta
+    from decimal import Decimal
+    from uuid import uuid4
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+    from django.utils import timezone
+    from core.models import Order
+    from mpw_commerce.models import (
+        CommerceOrderRequest, CommerceInvoice, CommerceReceipt,
+    )
+
+    buyer = get_user_model().objects.create_user(
+        username=f"mojprop-status-{invoice_status}-{expected}-{int(receipt)}",
+    )
+    order = Order.objects.create(
+        customer=buyer, status=order_status, total=Decimal("12.50"), currency="USD",
+    )
+    CommerceOrderRequest.objects.create(
+        site_key="mojprop", idempotency_key=uuid4(), requested_product_id=1,
+        buyer=buyer, order=order, asset="TRX",
+    )
+    now = timezone.now()
+    invoice = CommerceInvoice.objects.create(
+        order=order, site_key="mojprop", asset="TRX",
+        network="tron-mainnet", recipient="TMerchantReceiver",
+        expected_sender="TBuyerSender", amount_atomic="12500000",
+        total_usd=Decimal("12.50"), quote_usd_per_asset=Decimal("0.000001000000"),
+        quote_source="coinbase", quote_observed_at=now,
+        sender_challenge_id="challenge-12345678",
+        sender_signature_verified_at=now, issued_at=now,
+        expires_at=now + timedelta(minutes=10), status=invoice_status,
+    )
+    if receipt:
+        CommerceReceipt.objects.create(
+            invoice=invoice, network=invoice.network, tx_hash="a" * 64,
+            sender=invoice.expected_sender, recipient=invoice.recipient,
+            amount_atomic=invoice.amount_atomic, evidence_digest="b" * 64,
+            backend="tron-mainnet-verified", finalized_at=now,
+        )
+    client = Client()
+    client.force_login(buyer)
+    with override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_ORDER_STATUS_ENABLED=True,
+    ):
+        response = client.get(
+            f"/mojprop-commerce/orders/{order.pk}/status/",
+            secure=True, HTTP_HOST="mojprop.top",
+        )
+    assert response.status_code == 200
+    assert response.json()["invoice"]["status"] == expected
+    assert response.json()["status"] == ("paid" if expected == "paid" else "pending")
+    assert "expected_sender" not in response.content.decode()
+    assert "sender_challenge_id" not in response.content.decode()
