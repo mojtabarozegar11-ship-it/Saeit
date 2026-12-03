@@ -22,6 +22,10 @@
 11. Preserve all old paid/expired invoices and recovery procedures. No backfill or rewriting historical evidence; any new required proof applies prospectively after compatible migration.
 12. Restore/test backup and check exact production source-bundle parity, independent finance reserve proof, SMTP deliverability and safe worker reload on controlled production release. No one should declare financial go-live from release flags alone.
 
+## Policy discrepancy requiring explicit resolution
+
+This acceptance document requires a verified email OTP before invoice issuance. The current checkout source and public form instead state that mailbox OTP is not required and pass an empty `email_proof`. This is a material policy/documentation mismatch, not a substitute for the independent TIP-191 wallet proof. The owner-approved policy must be reconciled in writing before production release; neither behavior is silently selected by this implementation candidate.
+
 ## Evidence gates
 - Server cryptographic recovery not client JS; independently verified v2 input string. Never mix legacy `verifyMessage` with v2 `signMessageV2`.
 - Unique index across nonce hash and across network+txid; prove concurrent claim under MariaDB.
@@ -31,8 +35,8 @@
 
 ### Technical source
 - `prop_firm/starter30_wallet_proof_contract.py` contains the canonical challenge/verification interface; fail-closed until trusted verifier and durable claim adapter are implemented.
-- `prop_firm/starter30_payer_claim_guard.py` is the separate conservative collision-query helper already merged; **not integrated** into live settlement.
-- `prop_firm/starter30_live.py` and the 12-file pinned bundle MUST NOT change until all finance release tests, backup/restore and backward-compatibility controls are proven.
+- `prop_firm/starter30_payer_claim_guard.py` is wired into the settlement path on the reviewed main revision as a historical-window defense. The isolated candidate branch adds the separate issuance-time `PropSimulationPayerClaim` row lock; see `docs/mojprop/STARTER30_PAYER_CLAIM_IMPLEMENTATION_20261203.md`. This candidate remains unmerged and undeployed.
+- The protected production release bundle must remain unchanged until all finance release tests, backup/restore and backward-compatibility controls are proven. The isolated candidate branch is unmerged and undeployed; its proposed source edits do not authorize a production bundle change.
 
 Official docs:
 - https://docs.tronlink.org/dapp/message-signing/

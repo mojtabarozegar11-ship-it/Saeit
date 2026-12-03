@@ -333,6 +333,40 @@ class PropSimulationPayment(models.Model):
         return super().save(*args, **kwargs)
 
 
+class PropSimulationPayerClaim(models.Model):
+    """Serialized active invoice claim for one payer and owner receiver pair.
+
+    The digest is an HMAC of canonical payer/receiver values; raw wallet
+    addresses are not duplicated in this coordination table. A claim row is
+    retained after expiry so concurrent first-time inserts serialize on its
+    unique key instead of relying on locking a row that does not yet exist.
+    """
+
+    claim_digest = models.CharField(max_length=64, unique=True)
+    active_payment = models.ForeignKey(
+        PropSimulationPayment,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="payer_claims",
+    )
+    active_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["active_until"], name="mp_sim_claim_active_until")]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(active_payment__isnull=True, active_until__isnull=True)
+                    | Q(active_payment__isnull=False, active_until__isnull=False)
+                ),
+                name="mp_sim_claim_active_pair",
+            ),
+        ]
+
+
 class PropSimulationWalletProofNonce(models.Model):
     """Durable one-use TIP-191 challenge bound to one Starter30 invoice."""
 

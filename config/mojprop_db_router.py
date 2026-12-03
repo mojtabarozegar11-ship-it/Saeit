@@ -9,6 +9,7 @@ ISOLATED_MODEL_LABELS = frozenset({
     "prop_firm.propsimulationloginchallenge",
     "prop_firm.propsimulationevent",
     "prop_firm.propsimulationpayment",
+    "prop_firm.propsimulationpayerclaim",
     "prop_firm.propsimulationpayoutcommitment",
     "prop_firm.propsimulationstagetransition",
     "prop_firm.propsimulationwalletproofnonce",

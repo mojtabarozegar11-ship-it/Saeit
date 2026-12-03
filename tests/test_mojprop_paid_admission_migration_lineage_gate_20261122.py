@@ -17,6 +17,7 @@ NEW = set(admission._REQUIRED_ISOLATED_MIGRATIONS)
 PAYMENT = "prop_firm_propsimulationpayment"
 NONCE = "prop_firm_propsimulationwalletproofnonce"
 RATE_LIMIT = "prop_firm_propsimulationratelimitbucket"
+PAYER_CLAIM = "prop_firm_propsimulationpayerclaim"
 ROOTS = set(admission._LEGACY_SOURCE_TABLES)
 
 
@@ -34,7 +35,7 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
     def test_01_current_new_migrations_plus_physical_payment_table_are_admissible(self):
         self.assertEqual(
             admission._isolated_migration_lineage_defects(
-                applied_names=set(NEW), physical_tables={PAYMENT, NONCE, RATE_LIMIT}
+                applied_names=set(NEW), physical_tables={PAYMENT, NONCE, RATE_LIMIT, PAYER_CLAIM}
             ), ()
         )
 
@@ -48,7 +49,7 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
         self.assertEqual(
             admission._isolated_migration_lineage_defects(
                 applied_names=NEW | {"0001_initial"},
-                physical_tables=ROOTS | {PAYMENT, NONCE, RATE_LIMIT},
+                physical_tables=ROOTS | {PAYMENT, NONCE, RATE_LIMIT, PAYER_CLAIM},
             ), ()
         )
 
@@ -84,10 +85,23 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
         )
         self.assertIn("isolated_rate_limit_bucket_table_missing", defects)
 
-    def test_05d_unapplied_rate_limit_bucket_migration_refused(self):
+    def test_05d_missing_payer_claim_table_refused(self):
+        defects = admission._isolated_migration_lineage_defects(
+            applied_names=set(NEW), physical_tables={PAYMENT, NONCE, RATE_LIMIT}
+        )
+        self.assertIn("isolated_payer_claim_table_missing", defects)
+
+    def test_05e_unapplied_payer_claim_migration_refused(self):
+        defects = admission._isolated_migration_lineage_defects(
+            applied_names=NEW - {"0012_starter30_payer_claim"},
+            physical_tables={PAYMENT, NONCE, RATE_LIMIT, PAYER_CLAIM},
+        )
+        self.assertIn("isolated_shared_receiver_migration_lineage_incomplete", defects)
+
+    def test_05f_unapplied_rate_limit_bucket_migration_refused(self):
         defects = admission._isolated_migration_lineage_defects(
             applied_names=NEW - {"0011_starter30_rate_limit_bucket"},
-            physical_tables={PAYMENT, NONCE, RATE_LIMIT},
+            physical_tables={PAYMENT, NONCE, RATE_LIMIT, PAYER_CLAIM},
         )
         self.assertIn("isolated_shared_receiver_migration_lineage_incomplete", defects)
 
@@ -101,7 +115,7 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
 
     def test_07_real_gate_reads_only_parameterized_migration_names(self):
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
-        db, cursor = make_connection(applied=NEW, tables={PAYMENT, NONCE, RATE_LIMIT})
+        db, cursor = make_connection(applied=NEW, tables={PAYMENT, NONCE, RATE_LIMIT, PAYER_CLAIM})
         with patch("django.db.connections", {MOJPROP_DB_ALIAS: db}):
             self.assertIsNone(admission.require_live_isolated_migration_lineage())
         cursor.execute.assert_called_once_with(
@@ -113,14 +127,16 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
 
     def test_07b_single_receiver_schema_rejects_unique_recipient_index(self):
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
-        from prop_firm.models import PropSimulationPayment
+        from prop_firm.models import PropSimulationPayerClaim, PropSimulationPayment
         cursor = Mock()
         fake = SimpleNamespace(
             cursor=lambda: nullcontext(cursor),
             introspection=SimpleNamespace(
-                get_constraints=lambda actual_cursor, table: {
-                    "recipient_unique": {"unique": True, "columns": ["recipient"]}
-                },
+                get_constraints=lambda actual_cursor, table: (
+                    {"claim_digest_unique": {"unique": True, "columns": ["claim_digest"]}}
+                    if table == PropSimulationPayerClaim._meta.db_table
+                    else {"recipient_unique": {"unique": True, "columns": ["recipient"]}}
+                ),
                 get_table_description=lambda actual_cursor, table: [
                     SimpleNamespace(name="payer_hex41"),
                     SimpleNamespace(name="wallet_proof_verified_at"),
@@ -138,13 +154,16 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
 
     def test_07c_single_receiver_schema_accepts_non_unique_recipient_index(self):
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
+        from prop_firm.models import PropSimulationPayerClaim
         cursor = Mock()
         fake = SimpleNamespace(
             cursor=lambda: nullcontext(cursor),
             introspection=SimpleNamespace(
-                get_constraints=lambda actual_cursor, table: {
-                    "txid_unique": {"unique": True, "columns": ["txid"]}
-                },
+                get_constraints=lambda actual_cursor, table: (
+                    {"claim_digest_unique": {"unique": True, "columns": ["claim_digest"]}}
+                    if table == PropSimulationPayerClaim._meta.db_table
+                    else {"txid_unique": {"unique": True, "columns": ["txid"]}}
+                ),
                 get_table_description=lambda actual_cursor, table: [
                     SimpleNamespace(name="payer_hex41"),
                     SimpleNamespace(name="wallet_proof_verified_at"),
@@ -158,11 +177,15 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
 
     def test_07d_single_receiver_schema_requires_wallet_proof_columns(self):
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
+        from prop_firm.models import PropSimulationPayerClaim
         cursor = Mock()
         fake = SimpleNamespace(
             cursor=lambda: nullcontext(cursor),
             introspection=SimpleNamespace(
-                get_constraints=lambda actual_cursor, table: {},
+                get_constraints=lambda actual_cursor, table: (
+                    {"claim_digest_unique": {"unique": True, "columns": ["claim_digest"]}}
+                    if table == PropSimulationPayerClaim._meta.db_table else {}
+                ),
                 get_table_description=lambda actual_cursor, table: [
                     SimpleNamespace(name="payer_hex41"),
                 ],

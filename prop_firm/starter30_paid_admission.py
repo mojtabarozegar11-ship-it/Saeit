@@ -128,6 +128,17 @@ def _has_unique_recipient_index(constraints: dict) -> bool:
     )
 
 
+def _has_unique_column_index(constraints: dict, column: str) -> bool:
+    """Require one exact unique key on a named column."""
+    if type(constraints) is not dict or type(column) is not str:
+        return False
+    return any(
+        record.get("unique") is True and record.get("columns") == [column]
+        for record in constraints.values()
+        if type(record) is dict
+    )
+
+
 def require_live_unique_invoice_recipient_schema() -> None:
     """Read-only SHOW/introspection on the EFFECTIVE isolated payment database.
 
@@ -138,12 +149,19 @@ def require_live_unique_invoice_recipient_schema() -> None:
     try:
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
         from django.db import connections
-        from prop_firm.models import PropSimulationPayment
+        from prop_firm.models import PropSimulationPayerClaim, PropSimulationPayment
 
         conn = connections[MOJPROP_DB_ALIAS]
         with conn.cursor() as cursor:
             table_name = PropSimulationPayment._meta.db_table
             constraints = conn.introspection.get_constraints(cursor, table_name)
+            claim_constraints = conn.introspection.get_constraints(
+                cursor, PropSimulationPayerClaim._meta.db_table
+            )
+            if not _has_unique_column_index(claim_constraints, "claim_digest"):
+                raise Starter30PaidAdmissionHold(
+                    "Starter30 requires a physical UNIQUE payer-claim digest index"
+                )
             if getattr(settings, "MPW_MOJPROP_SINGLE_RECEIVER_MODE", False) is True:
                 columns = {
                     column.name
@@ -177,6 +195,10 @@ def require_live_unique_invoice_recipient_schema() -> None:
         raise Starter30PaidAdmissionHold(
             "Starter30 requires a UNIQUE receiving address for every invoice"
         )
+    if not _has_unique_column_index(claim_constraints, "claim_digest"):
+        raise Starter30PaidAdmissionHold(
+            "Starter30 requires a physical UNIQUE payer-claim digest index"
+        )
 
 
 
@@ -202,8 +224,10 @@ _REQUIRED_ISOLATED_MIGRATIONS = frozenset((
     "0009_single_owner_receiver",
     "0010_starter30_wallet_proof_nonce",
     "0011_starter30_rate_limit_bucket",
+    "0012_starter30_payer_claim",
 ))
 _RATE_LIMIT_TABLE = "prop_firm_propsimulationratelimitbucket"
+_PAYER_CLAIM_TABLE = "prop_firm_propsimulationpayerclaim"
 
 
 def _isolated_migration_lineage_defects(
@@ -228,6 +252,8 @@ def _isolated_migration_lineage_defects(
         reasons.append("isolated_wallet_proof_nonce_table_missing")
     if _RATE_LIMIT_TABLE not in physical_tables:
         reasons.append("isolated_rate_limit_bucket_table_missing")
+    if _PAYER_CLAIM_TABLE not in physical_tables:
+        reasons.append("isolated_payer_claim_table_missing")
     return tuple(reasons)
 
 

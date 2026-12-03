@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
+import hashlib
+import hmac
 import secrets
 import string
 
@@ -23,6 +25,7 @@ from prop_firm.models import (
     PropSimulationIdentity,
     PropSimulationInvoiceOwner,
     PropSimulationPayment,
+    PropSimulationPayerClaim,
 )
 from prop_firm.simulation_identity_adapter import (
     IdentityAdapterClosed,
@@ -118,6 +121,102 @@ def _payer_hex(raw: str) -> str:
     if value == _hex_recipient(approved_recipient()):
         raise Starter30PaymentRejected("payer wallet must differ from the receiving wallet")
     return value
+
+
+def _payer_claim_digest(*, payer_hex41: str, recipient: str) -> str:
+    """Return a keyed digest for one canonical payer/receiver pair."""
+    secret = str(getattr(settings, "MPW_MOJPROP_IDENTITY_DIGEST_SECRET", "") or "")
+    if not secret:
+        raise Starter30PaymentRejected("payer-claim integrity key is unavailable")
+    canonical = (
+        "mojprop:starter30:payer-claim:v1:"
+        + payer_hex41.lower()
+        + ":"
+        + _hex_recipient(recipient).lower()
+    )
+    return hmac.new(secret.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _lock_payer_claim(*, payer_hex41: str, recipient: str, now, existing_payment=None):
+    """Serialize invoices for a payer/receiver pair on a durable unique row.
+
+    get_or_create handles the concurrent first insert through the unique
+    digest constraint; the subsequent SELECT FOR UPDATE serializes all
+    issuers on the row, including workers that arrived at the same time.
+    """
+    digest = _payer_claim_digest(payer_hex41=payer_hex41, recipient=recipient)
+    manager = PropSimulationPayerClaim.objects.using(MOJPROP_DB_ALIAS)
+    claim, _created = manager.get_or_create(claim_digest=digest)
+    claim = manager.select_for_update().select_related("active_payment").get(pk=claim.pk)
+    active = claim.active_payment
+    if (
+        active is not None
+        and claim.active_until is not None
+        and claim.active_until > now
+        and active.expires_at > now
+        and active.status in (
+            PropSimulationPayment.Status.AWAITING,
+            PropSimulationPayment.Status.REVIEW,
+        )
+    ):
+        if existing_payment is not None and active.pk == existing_payment.pk:
+            return claim
+        raise Starter30PaymentRejected(
+            "this sending wallet already has an active invoice; finish it or wait for expiry"
+        )
+
+    # Cover invoices created before this serialization table existed. The
+    # settlement-time overlap guard remains as a second, fail-closed defense.
+    legacy = (
+        PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS)
+        .filter(
+            payer_hex41=payer_hex41,
+            recipient=recipient,
+            status__in=(
+                PropSimulationPayment.Status.AWAITING,
+                PropSimulationPayment.Status.REVIEW,
+            ),
+            expires_at__gt=now,
+        )
+    )
+    if existing_payment is not None:
+        legacy = legacy.exclude(pk=existing_payment.pk)
+    if legacy.exists():
+        raise Starter30PaymentRejected(
+            "an earlier invoice for this sending wallet is still active; contact support if it is not yours"
+        )
+
+    if existing_payment is not None:
+        if (
+            existing_payment.payer_hex41 != payer_hex41
+            or existing_payment.recipient != recipient
+            or existing_payment.status != PropSimulationPayment.Status.AWAITING
+            or existing_payment.expires_at <= now
+        ):
+            raise Starter30PaymentRejected("existing invoice cannot hold this payer claim")
+        claim.active_payment = existing_payment
+        claim.active_until = existing_payment.expires_at
+    else:
+        claim.active_payment = None
+        claim.active_until = None
+    claim.save(using=MOJPROP_DB_ALIAS, update_fields=["active_payment", "active_until", "updated_at"])
+    return claim
+
+
+def _release_payer_claim(payment: PropSimulationPayment, *, now) -> None:
+    """Release only the claim still pointing at this exact settled invoice."""
+    if not payment.payer_hex41:
+        return
+    secret = str(getattr(settings, "MPW_MOJPROP_IDENTITY_DIGEST_SECRET", "") or "")
+    if not secret:
+        # The immutable active_until remains a safe expiry fallback.
+        return
+    digest = _payer_claim_digest(
+        payer_hex41=payment.payer_hex41, recipient=payment.recipient
+    )
+    PropSimulationPayerClaim.objects.using(MOJPROP_DB_ALIAS).filter(
+        claim_digest=digest, active_payment_id=payment.pk
+    ).update(active_payment=None, active_until=None, updated_at=now)
 
 
 @dataclass(frozen=True)
@@ -252,6 +351,12 @@ def issue_invoice(
                         raise Starter30PaymentRejected(
                             "existing invoice sending-wallet option differs; contact support"
                         )
+                    _lock_payer_claim(
+                        payer_hex41=payer_hex41,
+                        recipient=recipient,
+                        now=now,
+                        existing_payment=previous,
+                    )
                     return IssuedStarter30Invoice(
                         previous.payment_ref,
                         previous.invoice_owner.invoice_ref,
@@ -261,6 +366,11 @@ def issue_invoice(
                     )
                 if payer_hex41 and payer_hex41 == _hex_recipient(recipient):
                     raise Starter30PaymentRejected("payer wallet cannot be invoice receiving wallet")
+                payer_claim = _lock_payer_claim(
+                    payer_hex41=payer_hex41,
+                    recipient=recipient,
+                    now=now,
+                )
                 invoice_ref = _token("MOJPROP30-")
                 payment_ref = _token("PAY-")
                 expires_at = now + timedelta(hours=24)
@@ -271,7 +381,7 @@ def issue_invoice(
                     settlement_verified=False,
                     contract_version=TERMS_REF,
                 )
-                PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).create(
+                payment = PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).create(
                     invoice_owner=owner,
                     payment_ref=payment_ref,
                     product=PRODUCT,
@@ -283,6 +393,12 @@ def issue_invoice(
                     expires_at=expires_at,
                     terms_acceptance_ref=TERMS_REF,
                     status=PropSimulationPayment.Status.AWAITING,
+                )
+                payer_claim.active_payment = payment
+                payer_claim.active_until = expires_at
+                payer_claim.save(
+                    using=MOJPROP_DB_ALIAS,
+                    update_fields=["active_payment", "active_until", "updated_at"],
                 )
                 return IssuedStarter30Invoice(
                     payment_ref, invoice_ref, recipient, NATIVE_AMOUNT_SUN, expires_at
@@ -449,6 +565,7 @@ def _settle_verified_invoice(*, invoice_ref: str, transfer_a):
         payment.sender_hex41 = _hex_recipient(transfer_a.sender)
         payment.settled_at = now
         payment.save(using=MOJPROP_DB_ALIAS)
+        _release_payer_claim(payment, now=now)
         return {
             "status": "paid",
             "payment_ref": payment.payment_ref,

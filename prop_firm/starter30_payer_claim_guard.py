@@ -1,9 +1,10 @@
-"""Conservative shared-receiver payer collision check for future Starter30 billing.
+"""Settlement-time defense against ambiguous shared-receiver payer claims.
 
-This pure DB read guard is deliberately NOT a wallet-ownership verifier and
-is NOT currently wired into live settlement. Production integration must
-preserve historical paid-invoice recovery and the protected source-bundle
-release contract. Never treat absence of a collision as a buyer signature.
+Invoice issuance serializes new claims through PropSimulationPayerClaim.
+This independent historical-window check remains mandatory at settlement
+because old invoices predate the claim table and on-chain transfers can arrive
+late. It is not a wallet-ownership verifier; TIP-191 proof is checked separately.
+Never treat absence of a collision as a buyer signature.
 """
 from __future__ import annotations
 from config.mojprop_db_router import MOJPROP_DB_ALIAS
