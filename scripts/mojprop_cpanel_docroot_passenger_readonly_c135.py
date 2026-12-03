@@ -92,8 +92,12 @@ def _safe_docroot(value):
 
 def _passenger_root_relation(docroot, app_root):
     """Compare normalized owner-local paths without emitting either path."""
-    if docroot is None or not isinstance(app_root, str) or not app_root.startswith("/"):
+    if docroot is None or not isinstance(app_root, str) or not app_root.strip():
         return "unavailable"
+    # cPanel may store PassengerAppRoot as a relative or variable-based token.
+    # Do not resolve it against an assumed base; expose only this safe class.
+    if not app_root.startswith("/"):
+        return "relative-or-variable"
     if ".." in PurePosixPath(app_root).parts:
         return "unsafe"
     normalized = Path(os.path.normpath(app_root))
