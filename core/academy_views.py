@@ -1,5 +1,3 @@
-[Reading 393 lines from start (total: 393 lines, 0 remaining)]
-
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
