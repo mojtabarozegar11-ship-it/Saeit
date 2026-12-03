@@ -67,6 +67,13 @@ class EducationPlatformTests(TestCase):
         response = self.client.get("/education/course/test-course/")
         self.assertEqual(response.status_code, 404)
 
+    def test_authenticated_learner_can_open_approved_course_detail(self):
+        user = get_user_model().objects.create_user(username="course-reader", password="pass")
+        self.client.force_login(user)
+        response = self.client.get("/education/course/test-course/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.course.title)
+
     def test_education_audit_command_is_read_only(self):
         before = self.course.updated_at
         call_command("education_audit")
