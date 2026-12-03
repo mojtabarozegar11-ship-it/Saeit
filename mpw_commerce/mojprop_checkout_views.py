@@ -17,7 +17,7 @@ from .buyer_wallets import (
     invoice_from_verified_buyer, WalletLinkRejected,
 )
 from .models import CommerceOrderRequest, CommerceInvoice, CommerceReceipt, CommerceFulfillment
-from core.models import Order
+from core.models import LedgerEntry, Order
 
 MOJPROP_HOSTS = frozenset(("mojprop.top", "www.mojprop.top"))
 MOJPROP_STAGING_HOST = "staging.zomorodmelal.ir"
@@ -26,6 +26,8 @@ MOJPROP_STAGING_HOST = "staging.zomorodmelal.ir"
 def _is_mojprop_host(host: str) -> bool:
     if host in MOJPROP_HOSTS:
         return True
+    # The staging hostname is accepted only by the explicitly isolated
+    # staging deployment. It never becomes a production customer domain.
     return (
         host == MOJPROP_STAGING_HOST
         and getattr(settings, "MPW_MOJPROP_DEPLOYMENT_ENV", "") == "staging"
@@ -163,9 +165,25 @@ def mojprop_order_status(request, order_id):
     invoice_data = None
     paid_verified = False
     if invoice is not None:
-        receipt_exists = CommerceReceipt.objects.filter(invoice_id=invoice.pk).exists()
+        receipt = CommerceReceipt.objects.filter(invoice_id=invoice.pk).first()
+        ledger_exists = bool(receipt) and LedgerEntry.objects.filter(
+            order=order, entry_type="payment", currency="USD",
+            amount=invoice.total_usd,
+            reference=f"mpw-commerce:{invoice.network}:{receipt.tx_hash}",
+            metadata__commerce_invoice_id=invoice.pk,
+            metadata__evidence_digest=receipt.evidence_digest,
+        ).exists()
+        receipt_matches_invoice = bool(receipt) and (
+            receipt.network == invoice.network
+            and receipt.sender == invoice.expected_sender
+            and receipt.recipient == invoice.recipient
+            and receipt.amount_atomic == invoice.amount_atomic
+            and receipt.backend == invoice.network + "-verified"
+            and len(receipt.evidence_digest) == 64
+        )
         paid_verified = (
-            invoice.status == CommerceInvoice.Status.PAID and receipt_exists
+            invoice.status == CommerceInvoice.Status.PAID
+            and receipt_matches_invoice and ledger_exists
             and order.status == "paid"
         )
         invoice_status = invoice.status
