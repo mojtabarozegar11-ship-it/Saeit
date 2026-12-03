@@ -1,0 +1,176 @@
+"""MariaDB integration test for shared-receiver Starter30 payer serialization.
+
+Run against an isolated MariaDB test database. SQLite is intentionally skipped:
+its write-lock semantics do not establish MariaDB SELECT FOR UPDATE behavior.
+"""
+from __future__ import annotations
+
+import hashlib
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from unittest import skipUnless
+
+from django.db import close_old_connections, connections, transaction
+from django.test import TransactionTestCase, override_settings
+from django.utils import timezone
+
+from config.mojprop_db_router import MOJPROP_DB_ALIAS
+from prop_firm.models import (
+    PropSimulationIdentity,
+    PropSimulationInvoiceOwner,
+    PropSimulationPayment,
+    PropSimulationPayerClaim,
+)
+from prop_firm.simulation_policy import SIMULATION_POLICY
+from prop_firm.starter30_live import (
+    Starter30PaymentRejected,
+    _lock_payer_claim,
+    _payer_claim_digest,
+    _release_payer_claim,
+)
+from services.mojtaba_tron_owner_receiver import approved_recipient
+
+
+@override_settings(MPW_MOJPROP_IDENTITY_DIGEST_SECRET="mariadb-payer-claim-test-secret-2026")
+class Starter30PayerClaimMariaDBTests(TransactionTestCase):
+    databases = {MOJPROP_DB_ALIAS}
+
+    @skipUnless(
+        connections[MOJPROP_DB_ALIAS].vendor == "mysql",
+        "MariaDB row-lock semantics must be tested on MariaDB, not SQLite",
+    )
+    def test_concurrent_first_claim_allows_only_one_active_invoice(self):
+        suffix = uuid.uuid4().hex
+        payer = "41" + hashlib.sha1(suffix.encode()).hexdigest()[:40]
+        recipient = approved_recipient()
+        now = timezone.now()
+        expires = now + timedelta(hours=2)
+        digest = _payer_claim_digest(payer_hex41=payer, recipient=recipient)
+        other_payer = "41" + hashlib.sha1((suffix + "-other").encode()).hexdigest()[:40]
+        other_digest = _payer_claim_digest(payer_hex41=other_payer, recipient=recipient)
+        first_has_claim = threading.Event()
+        second_attempting = threading.Event()
+
+        def first_issuer():
+            close_old_connections()
+            try:
+                with transaction.atomic(using=MOJPROP_DB_ALIAS):
+                    claim = _lock_payer_claim(
+                        payer_hex41=payer, recipient=recipient, now=now
+                    )
+                    first_has_claim.set()
+                    if not second_attempting.wait(timeout=10):
+                        raise AssertionError("second issuer did not start")
+                    time.sleep(0.35)
+                    email_digest = hashlib.sha256((suffix + "-one").encode()).hexdigest()
+                    identity = PropSimulationIdentity.objects.using(MOJPROP_DB_ALIAS).create(
+                        provider="email",
+                        subject_key="claim-test-one-" + suffix,
+                        email_digest=email_digest,
+                    )
+                    owner = PropSimulationInvoiceOwner.objects.using(MOJPROP_DB_ALIAS).create(
+                        identity=identity,
+                        invoice_ref="MOJPROP30-CLAIM-" + suffix[:16].upper(),
+                        buyer_email_digest=email_digest,
+                        contract_version=SIMULATION_POLICY.contract_version,
+                    )
+                    payment = PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).create(
+                        invoice_owner=owner,
+                        payment_ref="PAY-CLAIM-" + suffix[:16].upper(),
+                        product="MOJPROP-STARTER30",
+                        network="tron-mainnet",
+                        recipient=recipient,
+                        amount_sun=30_000_000,
+                        payer_hex41=payer,
+                        issued_at=now,
+                        expires_at=expires,
+                        terms_acceptance_ref=SIMULATION_POLICY.contract_version,
+                        status=PropSimulationPayment.Status.AWAITING,
+                    )
+                    claim.active_payment = payment
+                    claim.active_until = expires
+                    claim.save(
+                        using=MOJPROP_DB_ALIAS,
+                        update_fields=["active_payment", "active_until", "updated_at"],
+                    )
+                return "issued"
+            finally:
+                close_old_connections()
+
+        def second_issuer():
+            close_old_connections()
+            try:
+                if not first_has_claim.wait(timeout=10):
+                    raise AssertionError("first issuer did not establish the claim")
+                with transaction.atomic(using=MOJPROP_DB_ALIAS):
+                    second_attempting.set()
+                    try:
+                        _lock_payer_claim(
+                            payer_hex41=payer, recipient=recipient, now=now
+                        )
+                    except Starter30PaymentRejected:
+                        return "blocked"
+                    return "unexpectedly-issued"
+            finally:
+                close_old_connections()
+
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(first_issuer)
+                second = pool.submit(second_issuer)
+                self.assertEqual(first.result(timeout=20), "issued")
+                self.assertEqual(second.result(timeout=20), "blocked")
+            self.assertEqual(
+                PropSimulationPayerClaim.objects.using(MOJPROP_DB_ALIAS)
+                .filter(claim_digest=digest)
+                .count(),
+                1,
+            )
+            claim = PropSimulationPayerClaim.objects.using(MOJPROP_DB_ALIAS).get(
+                claim_digest=digest
+            )
+            payment = claim.active_payment
+            self.assertIsNotNone(payment)
+            self.assertEqual(payment.payer_hex41, payer)
+            self.assertEqual(payment.status, PropSimulationPayment.Status.AWAITING)
+
+            # The same invoice can be recovered idempotently; another payer
+            # gets a different key and cannot collide with this active claim.
+            with transaction.atomic(using=MOJPROP_DB_ALIAS):
+                same = _lock_payer_claim(
+                    payer_hex41=payer,
+                    recipient=recipient,
+                    now=now,
+                    existing_payment=payment,
+                )
+                self.assertEqual(same.pk, claim.pk)
+                other = _lock_payer_claim(
+                    payer_hex41=other_payer,
+                    recipient=recipient,
+                    now=now,
+                )
+                self.assertNotEqual(other.pk, claim.pk)
+
+            # Settlement releases only the exact invoice's active claim.
+            with transaction.atomic(using=MOJPROP_DB_ALIAS):
+                _release_payer_claim(payment, now=timezone.now())
+            claim.refresh_from_db(using=MOJPROP_DB_ALIAS)
+            self.assertIsNone(claim.active_payment_id)
+            self.assertIsNone(claim.active_until)
+        finally:
+            # Remove only this test's rows; never touch existing staging records.
+            PropSimulationPayerClaim.objects.using(MOJPROP_DB_ALIAS).filter(
+                claim_digest__in=(digest, other_digest)
+            ).delete()
+            PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).filter(
+                payment_ref="PAY-CLAIM-" + suffix[:16].upper()
+            ).delete()
+            PropSimulationInvoiceOwner.objects.using(MOJPROP_DB_ALIAS).filter(
+                invoice_ref="MOJPROP30-CLAIM-" + suffix[:16].upper()
+            ).delete()
+            PropSimulationIdentity.objects.using(MOJPROP_DB_ALIAS).filter(
+                subject_key="claim-test-one-" + suffix
+            ).delete()

@@ -13,6 +13,7 @@ from .models import (
     PropSimulationInvoiceOwner,
     PropSimulationLoginChallenge,
     PropSimulationPayment,
+    PropSimulationPayerClaim,
     PropSimulationPayoutCommitment,
     PropSimulationStageTransition,
     PropSimulationWalletProofNonce,
@@ -27,6 +28,7 @@ ISOLATED_MODELS = (
     PropSimulationLoginChallenge,
     PropSimulationEvent,
     PropSimulationPayment,
+    PropSimulationPayerClaim,
     PropSimulationPayoutCommitment,
     PropSimulationStageTransition,
     PropSimulationWalletProofNonce,
@@ -34,9 +36,9 @@ ISOLATED_MODELS = (
 )
 
 
-def test_exactly_ten_models_are_isolated():
+def test_exactly_eleven_models_are_isolated():
     labels = {model._meta.label_lower for model in ISOLATED_MODELS}
-    assert len(labels) == 10
+    assert len(labels) == 11
     assert labels == set(ISOLATED_MODEL_LABELS)
 
 
