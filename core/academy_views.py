@@ -136,7 +136,6 @@ def education_course_detail(request, slug):
         enrollment = EducationEnrollment.objects.filter(course=course, user=request.user, status="active").first()
         if enrollment:
             progress_map = {p.lesson_id: p for p in enrollment.progress.all()}
-        bookmarked = EducationBookmark.objects.filter(user=request.user, lesson=lesson).exists()
     lesson_rows = [{"lesson": lesson, "progress": progress_map.get(lesson.id)} for lesson in lessons]
     return render(request, "core/education_course_detail.html", {
         "course": course,
