@@ -1,5 +1,3 @@
-[Reading 379 lines from start (total: 379 lines, 0 remaining)]
-
 from pathlib import Path
 
 try:
