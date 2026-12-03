@@ -10,11 +10,14 @@ from core.models import (
     EducationCertificate, EducationBookmark, Order, OrderItem, Product,
     LedgerEntry,
 )
-from mpw_commerce.models import CommerceInvoice, CommerceReceipt, CommerceFulfillment
+from mpw_commerce.models import (
+    CommerceInvoice, CommerceReceipt, CommerceFulfillment, CommerceOrderRequest,
+)
 from services.mojtaba_tron_owner_receiver import approved_recipient
 from django.utils import timezone
 from datetime import timedelta
 from decimal import Decimal
+from uuid import uuid4
 
 
 class EducationPlatformTests(TestCase):
@@ -111,6 +114,9 @@ class EducationPlatformTests(TestCase):
         product = Product.objects.create(
             title="محصول دوره", product_type="education", price=Decimal("29.90"),
             currency="USD", active=True,
+            metadata={"mpw_commerce": {
+                "enabled": True, "site_key": "mojprop", "fulfillment": "digital",
+            }},
         )
         self.course.is_free = False
         self.course.product = product
@@ -122,13 +128,17 @@ class EducationPlatformTests(TestCase):
         order = Order.objects.create(customer=user, status="paid", total=Decimal("29.90"), currency="USD")
         item = OrderItem.objects.create(order=order, product=product, quantity=1,
                                         unit_price=Decimal("29.90"), currency="USD")
+        CommerceOrderRequest.objects.create(
+            site_key="mojprop", idempotency_key=uuid4(), requested_product_id=product.pk,
+            buyer=user, order=order, asset="TRX",
+        )
         response = self.client.post("/education/course/test-course/enroll/")
         self.assertEqual(response.status_code, 403)
 
         issued = timezone.now()
         finalized = issued + timedelta(seconds=2)
         invoice = CommerceInvoice.objects.create(
-            order=order, asset="TRX", network="tron-mainnet",
+            site_key="mojprop", order=order, asset="TRX", network="tron-mainnet",
             recipient=approved_recipient(), expected_sender="TBuyerWalletProofAddress",
             amount_atomic="119600000", total_usd=Decimal("29.90"),
             quote_usd_per_asset=Decimal("0.250000000000"), quote_source="coinbase",
@@ -161,11 +171,31 @@ class EducationPlatformTests(TestCase):
         self.assertTrue(EducationEnrollment.objects.filter(
             course=self.course, user=user, source="purchase").exists())
 
+        # Every persisted tenant identity must agree before paid course access is granted.
+        from core.academy_views import _has_paid_course_access
+        cart = CommerceOrderRequest.objects.get(order=order)
+        cart.site_key = "mojplaywin"
+        cart.save(update_fields=["site_key"])
+        self.assertFalse(_has_paid_course_access(self.course, user))
+        cart.site_key = "mojprop"
+        cart.save(update_fields=["site_key"])
+        invoice.site_key = "mojplaywin"
+        invoice.save(update_fields=["site_key"])
+        self.assertFalse(_has_paid_course_access(self.course, user))
+        invoice.site_key = "mojprop"
+        invoice.save(update_fields=["site_key"])
+        product.metadata["mpw_commerce"]["site_key"] = "mojplaywin"
+        product.save(update_fields=["metadata"])
+        self.assertFalse(_has_paid_course_access(self.course, user))
+
     def test_paid_course_access_is_revoked_by_refund_ledger_entry(self):
         user = get_user_model().objects.create_user(username="refund-buyer", password="pass")
         product = Product.objects.create(
             title="محصول دوره برگشتی", product_type="education", price=Decimal("29.90"),
             currency="USD", active=True,
+            metadata={"mpw_commerce": {
+                "enabled": True, "site_key": "mojprop", "fulfillment": "digital",
+            }},
         )
         self.course.is_free = False
         self.course.product = product
@@ -173,10 +203,14 @@ class EducationPlatformTests(TestCase):
         order = Order.objects.create(customer=user, status="paid", total=Decimal("29.90"), currency="USD")
         item = OrderItem.objects.create(order=order, product=product, quantity=1,
                                         unit_price=Decimal("29.90"), currency="USD")
+        CommerceOrderRequest.objects.create(
+            site_key="mojprop", idempotency_key=uuid4(), requested_product_id=product.pk,
+            buyer=user, order=order, asset="TRX",
+        )
         issued = timezone.now()
         finalized = issued + timedelta(seconds=2)
         invoice = CommerceInvoice.objects.create(
-            order=order, asset="TRX", network="tron-mainnet",
+            site_key="mojprop", order=order, asset="TRX", network="tron-mainnet",
             recipient=approved_recipient(), expected_sender="TBuyerWalletProofAddress",
             amount_atomic="119600000", total_usd=Decimal("29.90"),
             quote_usd_per_asset=Decimal("0.250000000000"), quote_source="coinbase",

@@ -87,7 +87,7 @@ def _has_paid_course_access(course, user):
         order__status="paid", order__currency="USD",
     ).values_list("pk", flat=True)
     return any(has_verified_paid_order_item(
-        item_id, user.pk, allowed_kinds=("digital",)
+        item_id, user.pk, allowed_kinds=("digital",), site_key="mojprop"
     ) for item_id in item_ids)
 
 
