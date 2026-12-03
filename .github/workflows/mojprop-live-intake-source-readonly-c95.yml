@@ -77,7 +77,7 @@ jobs:
           test ! -L scripts/mojprop_cpanel_docroot_passenger_readonly_c135.py
           test "$(git hash-object -- scripts/mojprop_cpanel_docroot_passenger_readonly_c135.py)" = "5c63722023b41c7a5507b7e14a2204c72ce61561"
           test ! -L tests/test_mojprop_cpanel_docroot_passenger_readonly_c135.py
-          test "$(git hash-object -- tests/test_mojprop_cpanel_docroot_passenger_readonly_c135.py)" = "82cb18ef0c859e195b1a2185772d13185610b39c"
+          test "$(git hash-object -- tests/test_mojprop_cpanel_docroot_passenger_readonly_c135.py)" = "6bac9b3619c67c0bf6668a1f2e284696242a95a8"
           test ! -L scripts/mojprop_live_intake_source_drift_readonly_c95.py
           test "$(git hash-object -- scripts/mojprop_live_intake_source_drift_readonly_c95.py)" = "c37b1e9dcafdeaf774382f5807984954f91bef9c"
       - name: Connect only through pinned factory runner to the existing cPanel
