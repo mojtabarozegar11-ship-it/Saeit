@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 import hashlib
 import os
 import stat
+import tempfile
 from uuid import uuid4
 
 from .models import (
@@ -223,22 +224,34 @@ def education_private_asset_download(request, asset_id):
         return JsonResponse({"ok": False, "error": "purchase_required"}, status=403)
 
     configured_root = str(getattr(settings, "MPW_MOJPROP_PRIVATE_EDUCATION_ROOT", "") or "").strip()
-    if not configured_root:
+    configured_document_root = str(getattr(settings, "MPW_MOJPROP_DOCUMENT_ROOT", "") or "").strip()
+    if not configured_root or not configured_document_root:
         return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
     root = Path(configured_root)
-    if not root.is_absolute():
+    document_root = Path(configured_document_root)
+    if not root.is_absolute() or not document_root.is_absolute():
         return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
     try:
         root = root.resolve(strict=True)
-        if not root.is_dir():
+        document_root = document_root.resolve(strict=True)
+        base_root = Path(settings.BASE_DIR).resolve()
+        if not root.is_dir() or not document_root.is_dir():
             return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
-        # Never permit a private store inside the application/document root.
-        root.relative_to(Path(settings.BASE_DIR).resolve())
-    except ValueError:
-        pass
+        # The private store must be disjoint from BOTH the application root and
+        # the explicitly configured cPanel domain document root. Reject either
+        # nesting direction, not merely a private path beneath the app directory.
+        for public_root in (base_root, document_root):
+            try:
+                root.relative_to(public_root)
+                return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+            except ValueError:
+                pass
+            try:
+                public_root.relative_to(root)
+                return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+            except ValueError:
+                pass
     except OSError:
-        return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
-    else:
         return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
 
     if asset.file_size <= 0 or asset.file_size > 100 * 1024 * 1024:
@@ -254,35 +267,53 @@ def education_private_asset_download(request, asset_id):
         or any(part in ("", ".", "..") for part in relative.parts)
     ):
         raise Http404
-    stream = None
+    source_stream = None
+    snapshot = None
     try:
         target = root.joinpath(*relative.parts).resolve(strict=True)
         target.relative_to(root)
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
         descriptor = os.open(str(target), flags)
-        stream = os.fdopen(descriptor, "rb")
-        file_stat = os.fstat(stream.fileno())
+        source_stream = os.fdopen(descriptor, "rb")
+        file_stat = os.fstat(source_stream.fileno())
         if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_size != asset.file_size:
             raise Http404
+        # Snapshot exactly the bytes whose digest is checked. The response never
+        # streams from the mutable source inode after verification.
+        snapshot = tempfile.SpooledTemporaryFile(
+            max_size=8 * 1024 * 1024, mode="w+b", dir=str(root)
+        )
         digest = hashlib.sha256()
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        copied = 0
+        for chunk in iter(lambda: source_stream.read(1024 * 1024), b""):
+            copied += len(chunk)
+            if copied > asset.file_size:
+                raise Http404
             digest.update(chunk)
-        if not asset.sha256 or digest.hexdigest().lower() != asset.sha256.lower():
+            snapshot.write(chunk)
+        if copied != asset.file_size or not asset.sha256 or digest.hexdigest().lower() != asset.sha256.lower():
             raise Http404
-        stream.seek(0)
+        snapshot.seek(0)
     except (OSError, ValueError):
-        if stream is not None:
-            stream.close()
+        if source_stream is not None:
+            source_stream.close()
+        if snapshot is not None:
+            snapshot.close()
         raise Http404
     except Http404:
-        if stream is not None:
-            stream.close()
+        if source_stream is not None:
+            source_stream.close()
+        if snapshot is not None:
+            snapshot.close()
         raise
+    finally:
+        if source_stream is not None and not source_stream.closed:
+            source_stream.close()
 
     EducationPrivateAssetAccess.objects.create(asset=asset, user=request.user)
     safe_filename = (asset.file_name or "download").replace("\\", "/").rsplit("/", 1)[-1] or "download"
     response = FileResponse(
-        stream,
+        snapshot,
         as_attachment=True,
         filename=safe_filename,
         content_type=(asset.content_type if "\r" not in asset.content_type and "\n" not in asset.content_type else "application/octet-stream"),
