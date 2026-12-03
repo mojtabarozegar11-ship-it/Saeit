@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from unittest import skipUnless
 
+from django.conf import settings
 from django.db import close_old_connections, connections, transaction
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
@@ -34,12 +35,21 @@ from prop_firm.starter30_live import (
 from services.mojtaba_tron_owner_receiver import approved_recipient
 
 
+# CI may not configure the isolated MojProp database alias at all. Avoid
+# resolving that connection during pytest collection; only MariaDB runs this
+# integration test. SQLite and alias-less CI skip it cleanly.
+_HAS_MOJPROP_DB = MOJPROP_DB_ALIAS in settings.DATABASES
+_MOJPROP_IS_MARIADB = (
+    _HAS_MOJPROP_DB and connections[MOJPROP_DB_ALIAS].vendor == "mysql"
+)
+
+
 @override_settings(MPW_MOJPROP_IDENTITY_DIGEST_SECRET="mariadb-payer-claim-test-secret-2026")
 class Starter30PayerClaimMariaDBTests(TransactionTestCase):
-    databases = {MOJPROP_DB_ALIAS}
+    databases = {MOJPROP_DB_ALIAS} if _HAS_MOJPROP_DB else {"default"}
 
     @skipUnless(
-        connections[MOJPROP_DB_ALIAS].vendor == "mysql",
+        _MOJPROP_IS_MARIADB,
         "MariaDB row-lock semantics must be tested on MariaDB, not SQLite",
     )
     def test_concurrent_first_claim_allows_only_one_active_invoice(self):
