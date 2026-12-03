@@ -1,5 +1,3 @@
-[Reading 559 lines from start (total: 559 lines, 0 remaining)]
-
 from django.contrib import admin
 from django.contrib.admin import ModelAdmin
 from django.http import HttpResponse, HttpResponseRedirect
