@@ -133,8 +133,6 @@ def education_course_detail(request, slug):
     progress_map = {}
     bookmarked = False
     if request.user.is_authenticated:
-        enrollment = None
-    if request.user.is_authenticated:
         enrollment = EducationEnrollment.objects.filter(course=course, user=request.user, status="active").first()
         if enrollment:
             progress_map = {p.lesson_id: p for p in enrollment.progress.all()}
@@ -205,7 +203,9 @@ def education_lesson(request, slug, lesson_id):
     previous_lesson = lessons[position - 1] if position > 0 else None
     next_lesson = lessons[position + 1] if position + 1 < len(lessons) else None
     bookmarked = request.user.is_authenticated and EducationBookmark.objects.filter(user=request.user, lesson=lesson).exists()
-    enrollment = EducationEnrollment.objects.filter(course=course, user=request.user, status="active").first()
+    enrollment = None
+    if request.user.is_authenticated:
+        enrollment = EducationEnrollment.objects.filter(course=course, user=request.user, status="active").first()
     if enrollment and not _has_paid_course_access(course, request.user):
         enrollment = None
     if not enrollment:
