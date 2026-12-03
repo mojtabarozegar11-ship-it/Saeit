@@ -46,11 +46,10 @@ jobs:
           printf 'Host cpanel\n HostName zohal.pws-dns.net\n User zomorod2\n Port 1396\n IdentityFile %s/key\n UserKnownHostsFile %s/known\n StrictHostKeyChecking yes\n IdentitiesOnly yes\n BatchMode yes\n ConnectTimeout 10\n ConnectionAttempts 1\n ForwardAgent no\n RequestTTY no\n' "$d" "$d" > "$d/config"
           chmod 600 "$d/config"
 
-          timeout 45s ssh -T -F "$d/config" cpanel bash -s -- "$CANDIDATE_ID" "$EXPECTED_CANDIDATE_SHA" "$GITHUB_RUN_ID" <<'REMOTE'
+          timeout 45s ssh -T -F "$d/config" cpanel bash -s -- "$CANDIDATE_ID" "$EXPECTED_CANDIDATE_SHA" <<'REMOTE'
           set -euo pipefail
           candidate_id="$1"
           expected_sha="$2"
-          run_id="$3"
           root="/home/zomorod2/.codex-change-candidates"
           candidate="$root/$candidate_id/candidate.tar.gz"
           test ! -L "$root"
@@ -88,52 +87,55 @@ jobs:
               echo "PRIVATE_RESTORE_EVIDENCE_DIR=absent"
               echo "PRIVATE_RESTORE_EVIDENCE_CASE_COUNT=0"
           fi
+          root_index=0
           for remote_root in \
             /home/zomorod2/separated-backups \
             /home/zomorod2/.mojplaywin-moj-prop-backups \
             /home/zomorod2/MojPlayWin_Private_Assets; do
+              root_index=$((root_index + 1))
               if test -d "$remote_root" && test ! -L "$remote_root"; then
-                  echo "BACKUP_CANDIDATE_DIR=$remote_root"
-                  echo "BACKUP_CANDIDATE_FILE_COUNT=$(find "$remote_root" -maxdepth 3 -type f | wc -l | tr -d ' ')"
-                  echo "BACKUP_CANDIDATE_BYTES=$(du -sb "$remote_root" | awk '{print $1}')"
-                  find "$remote_root" -maxdepth 3 -type f -printf '%P\\t%s\\n' 2>/dev/null | sort | head -50 | while IFS= read -r item; do
-                      echo "BACKUP_CANDIDATE_FILE=$item"
-                  done
+                  echo "BACKUP_CANDIDATE_ROOT_${root_index}=present"
+                  echo "BACKUP_CANDIDATE_ROOT_${root_index}_FILE_COUNT=$(find "$remote_root" -maxdepth 3 -type f | wc -l | tr -d ' ')"
+                  echo "BACKUP_CANDIDATE_ROOT_${root_index}_BYTES=$(du -sb "$remote_root" | awk '{print $1}')"
               else
-                  echo "BACKUP_CANDIDATE_DIR=$remote_root absent"
+                  echo "BACKUP_CANDIDATE_ROOT_${root_index}=absent"
               fi
           done
           echo "BACKUP_CANDIDATE_ARCHIVE_CHECKS_BEGIN=true"
+          archive_index=0
           for archive in \
             /home/zomorod2/separated-backups/20261121/mojprop-isolated-db-consistent-20261121.sql.gz \
             /home/zomorod2/separated-backups/20261121/mojprop-independent-db-1159017f96/mojprop-full-logical.sql.gz \
             /home/zomorod2/separated-backups/20261121/mojprop-preflight-v2849/mojprop-full-logical.sql.gz \
             /home/zomorod2/separated-backups/20261121/mojprop-preflight-v2849/mojprop-target-neutral.sql.gz \
             /home/zomorod2/separated-backups/20261121/mojprop-db-security-20261121/mojprop-dedicated-20261121.sql.gz; do
+              archive_index=$((archive_index + 1))
               if test -f "$archive"; then
                   if gzip -t "$archive" >/dev/null 2>&1; then
-                      echo "BACKUP_CANDIDATE_GZIP_OK=$archive"
-                      echo "BACKUP_CANDIDATE_GZIP_SIZE=$(stat -c '%s' "$archive")"
-                      echo "BACKUP_CANDIDATE_GZIP_SHA256=$(sha256sum "$archive" | awk '{print $1}')"
+                      echo "BACKUP_CANDIDATE_GZIP_${archive_index}=OK"
+                      echo "BACKUP_CANDIDATE_GZIP_${archive_index}_SIZE=$(stat -c '%s' "$archive")"
+                      echo "BACKUP_CANDIDATE_GZIP_${archive_index}_SHA256=$(sha256sum "$archive" | awk '{print $1}')"
                   else
-                      echo "BACKUP_CANDIDATE_GZIP_OK=$archive false"
+                      echo "BACKUP_CANDIDATE_GZIP_${archive_index}=INVALID"
                   fi
               else
-                  echo "BACKUP_CANDIDATE_ARCHIVE_ABSENT=$archive"
+                  echo "BACKUP_CANDIDATE_GZIP_${archive_index}=ABSENT"
               fi
           done
+          tar_index=0
           for archive in \
             /home/zomorod2/separated-backups/20261119/mojplaywin-store-code-20261119.tar.gz \
             /home/zomorod2/separated-backups/20261119/catalog-scoped-recovery-20261120/catalog-and-private-assets.tar.gz \
             /home/zomorod2/separated-backups/20261122/mojprop-two-page-static-parity/two-original-static-pages.tar.gz; do
+              tar_index=$((tar_index + 1))
               if test -f "$archive"; then
                   if tar -tzf "$archive" >/dev/null 2>&1; then
-                      echo "BACKUP_CANDIDATE_TAR_OK=$archive"
+                      echo "BACKUP_CANDIDATE_TAR_${tar_index}=OK"
                   else
-                      echo "BACKUP_CANDIDATE_TAR_OK=$archive false"
+                      echo "BACKUP_CANDIDATE_TAR_${tar_index}=INVALID"
                   fi
               else
-                  echo "BACKUP_CANDIDATE_ARCHIVE_ABSENT=$archive"
+                  echo "BACKUP_CANDIDATE_TAR_${tar_index}=ABSENT"
               fi
           done
           echo "BACKUP_CANDIDATE_ARCHIVE_CHECKS_END=true"
