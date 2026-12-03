@@ -18,6 +18,19 @@ from .buyer_wallets import (
 )
 
 MOJPROP_HOSTS = frozenset(("mojprop.top", "www.mojprop.top"))
+MOJPROP_STAGING_HOST = "staging.zomorodmelal.ir"
+
+
+def _is_mojprop_host(host: str) -> bool:
+    if host in MOJPROP_HOSTS:
+        return True
+    # The staging hostname is accepted only by the explicitly isolated
+    # staging deployment. It never becomes a production customer domain.
+    return (
+        host == MOJPROP_STAGING_HOST
+        and getattr(settings, "MPW_MOJPROP_DEPLOYMENT_ENV", "") == "staging"
+        and host in getattr(settings, "ALLOWED_HOSTS", ())
+    )
 
 
 def _buyer_and_host(request, feature_flag):
@@ -25,7 +38,7 @@ def _buyer_and_host(request, feature_flag):
         or getattr(settings, feature_flag, False) is not True):
         return JsonResponse({"error": "Checkout unavailable"}, status=404)
     if (not request.is_secure()
-        or request.get_host().split(":")[0].lower() not in MOJPROP_HOSTS):
+        or not _is_mojprop_host(request.get_host().split(":")[0].lower())):
         return HttpResponseForbidden("Secure MojProp domain required")
     if (not getattr(request.user, "is_authenticated", False)
         or getattr(request.user, "is_active", False) is not True):
