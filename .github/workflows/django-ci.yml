@@ -142,4 +142,4 @@ jobs:
           MOJPROP_CI_DB_PASSWORD: ci-only-root-password
           MOJPROP_CI_DB_HOST: 127.0.0.1
           MOJPROP_CI_DB_PORT: "3306"
-        run: python -m pytest -q test_mojprop_mariadb_integration.py
+        run: python -m pytest -q mariadb_integration_contract.py
