@@ -55,6 +55,9 @@ jobs:
             mpw_commerce/signal_subscriptions.py \
             mpw_commerce/signal_research_delivery.py \
             mpw_commerce/migrations/0005_align_weekly_signal_terms.py \
+            mpw_commerce/migrations/0006_site_scoped_commerce_identity.py \
+            mpw_commerce/migrations/0007_signal_subscription_site_identity.py \
+            tests/test_signal_site_identity_migrations_20261203.py \
             services/mojtaba_signal_catalog.py \
             services/mojtaba_signal_policy.py \
             services/mojtaba_signal_entitlement.py \
@@ -69,6 +72,7 @@ jobs:
           python manage.py test \
             tests.test_signal_weekly_term_consistency_20261126 \
             tests.test_signal_subscription_persistent_terms_20261125 \
+            tests.test_signal_site_identity_migrations_20261203 \
             tests.test_mojtaba_signal_catalog_20261115 \
             tests.test_mojtaba_signal_entitlement_20261115 \
             tests.test_signal_runtime_preflight_source_20261126 \
