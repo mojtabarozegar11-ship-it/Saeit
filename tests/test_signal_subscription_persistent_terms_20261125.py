@@ -37,8 +37,15 @@ class SignalSubscriptionTests(TestCase):
                                              currency="USD")
 
     def test_terms_snapshot_is_idempotent_and_unpaid_access_denied(self):
+        from uuid import uuid4
+        cart = CommerceOrderRequest.objects.create(
+            idempotency_key=uuid4(), requested_product_id=self.product.pk,
+            buyer=self.buyer, order=self.order, asset="TRX",
+        )
+        self.assertEqual(cart.site_key, "mojplaywin")
         sub = snapshot_subscription(self.item.pk)
         self.assertEqual(sub.term_weeks, 4)
+        self.assertEqual(sub.site_key, "mojplaywin")
         self.assertEqual(snapshot_subscription(self.item.pk).pk, sub.pk)
         self.assertIsNone(subscription_access(self.buyer, self.item.pk))
 
