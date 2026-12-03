@@ -7,26 +7,19 @@ PAYMENT = Path(__file__).resolve().parents[1] / "templates/moj-prop/payment/inde
 class MojPropPaymentLiveTruthTests(unittest.TestCase):
     def test_seo_and_schema_repeat_conditional_checkout_status(self):
         text = PAYMENT.read_text(encoding="utf-8")
-        phrase = (
-            "The Starter30 checkout form is visible, but invoice issuance requires "
-            "independent customer, receiving-wallet and reward-funding validation;"
-        )
+        phrase = "Starter30 paid admission and new invoice issuance are currently closed."
         self.assertEqual(text.count(phrase), 4)
-        self.assertIn(
-            "no transfer should be sent without a server-issued invoice.", text
-        )
+        self.assertIn("Do not send TRX.", text)
 
     def test_checkout_review_link_requires_server_invoice(self):
         text = PAYMENT.read_text(encoding="utf-8")
-        self.assertIn('href="/mojprop-starter30-checkout/"', text)
-        self.assertIn("never transfer TRX before a server-issued invoice", text)
+        self.assertNotIn('href="/mojprop-starter30-checkout/"', text)
+        self.assertIn("closed payment status", text.lower())
 
     def test_visible_payment_status_never_claims_unconditional_collectability(self):
         text = PAYMENT.read_text(encoding="utf-8")
         self.assertIn(
-            "Current status:</b> The Starter30 checkout form is visible, "
-            "but invoice issuance requires independent customer, "
-            "receiving-wallet and reward-funding validation.", text
+            "Starter30 paid admission and new invoice issuance are currently closed.", text
         )
         for stale in (
             "Starter30 secure checkout is open after email and payer-wallet verification.",

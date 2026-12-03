@@ -13,6 +13,24 @@ on:
       - "tests/test_mojprop_owner_local_archive_readonly_c120.py"
       - "scripts/mojprop_starter30_public_presence_readonly_c122.py"
       - "tests/test_mojprop_starter30_public_presence_readonly_c122.py"
+      - "scripts/mojprop_addon_domain_passenger_readonly_c140.py"
+      - "tests/test_mojprop_addon_domain_passenger_readonly_c140.py"
+      - "scripts/mojprop_signal_project_root_readonly_c142.py"
+      - "scripts/mojprop_passenger_context_readonly_c144.py"
+      - "scripts/mojprop_cpanel_runtime_registry_readonly_c145.py"
+      - "scripts/mojprop_pr_head_source_parity_readonly_c146.py"
+      - "scripts/mojprop_docroot_ast_drift_readonly_c147.py"
+      - "scripts/mojprop_url_route_split_readonly_c148.py"
+      - "scripts/mojprop_critical_routes_readonly_c149.py"
+      - "tests/test_mojprop_critical_routes_readonly_c149.py"
+      - "tests/test_mojprop_url_route_split_readonly_c148.py"
+      - "tests/test_mojprop_docroot_ast_drift_readonly_c147.py"
+      - "tests/test_mojprop_pr_head_source_parity_readonly_c146.py"
+      - "tests/test_mojprop_cpanel_runtime_registry_readonly_c145.py"
+      - "tests/test_mojprop_passenger_context_readonly_c144.py"
+      - "scripts/mpw_signal_runtime_preflight_20261126.py"
+      - "scripts/mpw_signal_product_runtime_preflight_20261126.py"
+      - "tests/test_mojprop_signal_preflight_workflow_c141.py"
 
 permissions:
   contents: read
@@ -25,7 +43,7 @@ jobs:
       github.event.pull_request.user.login == 'mojtabarozegar11-ship-it' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, factory-vps]
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - name: Checkout exact owner-authored PR head
         uses: actions/checkout@v4
@@ -46,6 +64,52 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_owner_local_archive_readonly_c120 -q
           python3 -B -m py_compile scripts/mojprop_starter30_public_presence_readonly_c122.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_starter30_public_presence_readonly_c122 -q
+          python3 -B -m py_compile scripts/mojprop_addon_domain_passenger_readonly_c140.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_addon_domain_passenger_readonly_c140 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_context_readonly_c144.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_context_readonly_c144 -q
+          python3 -B -m py_compile scripts/mojprop_cpanel_runtime_registry_readonly_c145.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_cpanel_runtime_registry_readonly_c145 -q
+          python3 -B -m py_compile scripts/mojprop_pr_head_source_parity_readonly_c146.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_pr_head_source_parity_readonly_c146 -q
+          python3 -B -m py_compile scripts/mojprop_docroot_ast_drift_readonly_c147.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_docroot_ast_drift_readonly_c147 -q
+          python3 -B -m py_compile scripts/mojprop_url_route_split_readonly_c148.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_url_route_split_readonly_c148 -q
+          python3 -B -m py_compile scripts/mojprop_critical_routes_readonly_c149.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_critical_routes_readonly_c149 -q
+          python3 -B -m py_compile scripts/mojprop_signal_project_root_readonly_c142.py
+          python3 -B -m py_compile scripts/mpw_signal_runtime_preflight_20261126.py
+          python3 -B -m py_compile scripts/mpw_signal_product_runtime_preflight_20261126.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_signal_preflight_workflow_c141 -q
+          test ! -L scripts/mojprop_signal_project_root_readonly_c142.py
+          test ! -L scripts/mpw_signal_runtime_preflight_20261126.py
+          test ! -L scripts/mpw_signal_product_runtime_preflight_20261126.py
+          test ! -L scripts/mojprop_passenger_context_readonly_c144.py
+          test "$(git hash-object -- scripts/mojprop_passenger_context_readonly_c144.py)" = "27fcc22c1839ac3e4920ba64c5cdabfce5a89281"
+          test ! -L scripts/mojprop_cpanel_runtime_registry_readonly_c145.py
+          test "$(git hash-object -- scripts/mojprop_cpanel_runtime_registry_readonly_c145.py)" = "c54491f4b169106a8be50a1989d81a3c252c30dd"
+          test ! -L tests/test_mojprop_cpanel_runtime_registry_readonly_c145.py
+          test "$(git hash-object -- tests/test_mojprop_cpanel_runtime_registry_readonly_c145.py)" = "ddd31245bf322df5a061afbe54e898f5975da825"
+          test ! -L scripts/mojprop_pr_head_source_parity_readonly_c146.py
+          test "$(git hash-object -- scripts/mojprop_pr_head_source_parity_readonly_c146.py)" = "730386af7799a5c2c067f001c1eb7e8d59b95895"
+          test ! -L tests/test_mojprop_pr_head_source_parity_readonly_c146.py
+          test "$(git hash-object -- tests/test_mojprop_pr_head_source_parity_readonly_c146.py)" = "0cbcb5df866db22aa941a8aef1b1920fd6bb4a67"
+          test ! -L scripts/mojprop_docroot_ast_drift_readonly_c147.py
+          test "$(git hash-object -- scripts/mojprop_docroot_ast_drift_readonly_c147.py)" = "bdcdccbdf6c0a6a9b2f90783bd1e754229094446"
+          test ! -L tests/test_mojprop_docroot_ast_drift_readonly_c147.py
+          test "$(git hash-object -- tests/test_mojprop_docroot_ast_drift_readonly_c147.py)" = "ab96870e3582501eecd1d9ad8fa4ae2fb1764cb6"
+          test ! -L scripts/mojprop_url_route_split_readonly_c148.py
+          test "$(git hash-object -- scripts/mojprop_url_route_split_readonly_c148.py)" = "47f462b0c13142af731e44b54cd2c902abba1301"
+          test ! -L tests/test_mojprop_url_route_split_readonly_c148.py
+          test "$(git hash-object -- tests/test_mojprop_url_route_split_readonly_c148.py)" = "362a7d41e03f192bedad868c63d68d2877339095"
+          test ! -L scripts/mojprop_critical_routes_readonly_c149.py
+          test "$(git hash-object -- scripts/mojprop_critical_routes_readonly_c149.py)" = "768deb6c7cc338a1d03d4e87ec8bcf6e8a5bc811"
+          test ! -L tests/test_mojprop_critical_routes_readonly_c149.py
+          test "$(git hash-object -- tests/test_mojprop_critical_routes_readonly_c149.py)" = "0a49ea043af017b7f5b3a01f3a3162682aa48a1d"
+          test ! -L tests/test_mojprop_passenger_context_readonly_c144.py
+          test "$(git hash-object -- tests/test_mojprop_passenger_context_readonly_c144.py)" = "43ab755d3c9a402a858153dbae76b0e85574677d"
+          test ! -L scripts/mojprop_addon_domain_passenger_readonly_c140.py
           test ! -L scripts/mojprop_starter30_public_presence_readonly_c122.py
           test "$(git hash-object -- scripts/mojprop_starter30_public_presence_readonly_c122.py)" = "6e7fb0c7d7f96f9af10c67201f267b7cbc58a09a"
           test ! -L scripts/mojprop_owner_local_archive_readonly_c120.py
@@ -125,6 +189,116 @@ jobs:
             < scripts/mojprop_starter30_public_presence_readonly_c122.py \
             | python3 -c 'import json,sys; raw=sys.stdin.read(6000); prefix="MOJPROP_C122_STATIC_OWNER_READONLY="; rows=[s for s in raw.splitlines() if s.startswith(prefix)]; assert len(rows)==1,"MISSING_SANITIZED_C122"; d=json.loads(rows[0][len(prefix):]); assert d["schema"]=="mojprop.owner_starter30_public_static.readonly.c122.v1" and d["read_only"] is True and d["owner_identity_verified"] is True and d["no_payment_scope"] is True; assert set(d["assets"])=={"index.html","journal-template.csv","journal-guide.txt"}; assert all(v in ("reviewed_exact","unreviewed_bytes","missing","unsafe","unavailable") for v in d["assets"].values()); assert all(d[k] is False for k in ("http_public_delivery_proven","email_lead_received","database_accessed","customer_data_accessed","trx_payment_collected","funded_prop_challenge_available","production_deployment_authorized","new_cost_incurred")); assert not set(d).intersection({"email","customer_id","file_path","file_content","secret","trx_address"}); print(rows[0])'
           echo 'MOJPROP_C122_PUBLIC_ASSET_DISK_IDENTITY_READONLY=COMPLETE_NOT_HTTP_OR_PAYMENT' >> "$GITHUB_STEP_SUMMARY"
+      - name: Discover the exact MojProp addon-domain docroot and Passenger wiring — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 60s ssh -T -F "$work/config" cpanel \
+            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
+            < scripts/mojprop_addon_domain_passenger_readonly_c140.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C140_ADDON_DOMAIN_READONLY="; lines=[x for x in sys.stdin.read(9000).splitlines() if x.startswith(p)]; assert len(lines)==1,"MISSING_C140_DIAGNOSTIC"; d=json.loads(lines[0][len(p):]); assert d["schema"]=="mojprop.addon_domain_passenger.readonly.c140.v1" and d["read_only"] is True and d["domain"]=="mojprop.top" and d["release_permitted"] is False and d["financial_writes"] is False and d["customer_data_accessed"] is False and d["database_accessed"] is False and d["files_modified"] is False and d["passenger_restarted"] is False; assert d["domain_mapping"] in ("found","not_found","ambiguous","uapi_binary_missing","uapi_output_too_large","uapi_command_failed","uapi_invalid_json","uapi_invalid_response","uapi_timeout","uapi_execution_error","missing_docroot_field","wrong_owner","probe_error"); assert d["docroot_state"] in ("safe","missing","outside_home","unsafe","unavailable"); p=d["passenger"]; assert type(p["app_root_directive_count"]) is int and 0<=p["app_root_directive_count"]<=8; assert type(p["app_root_unique_value_count"]) is int and 0<=p["app_root_unique_value_count"]<=8; assert type(p["app_root_all_same"]) is bool; assert type(p["startup_file_count"]) is int and 0<=p["startup_file_count"]<=8; assert type(p["startup_file_unique_value_count"]) is int and 0<=p["startup_file_unique_value_count"]<=8; assert type(p["uapi_apps_available"]) is bool and type(p["uapi_apps_readable"]) is bool; assert type(p["uapi_mojprop_domain_record_count"]) is int and 0<=p["uapi_mojprop_domain_record_count"]<=8; print(lines[0])'
+          echo 'MOJPROP_C140_ADDON_DOMAIN_PASSENGER_READONLY=COMPLETE_NOT_DEPLOY_PROOF' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Classify Passenger directive block contexts for MojProp — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 60s ssh -T -F "$work/config" cpanel \
+            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
+            < scripts/mojprop_passenger_context_readonly_c144.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C144_PASSENGER_CONTEXT_READONLY="; rows=[x for x in sys.stdin.read(9000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C144_DIAGNOSTIC"; d=json.loads(rows[0][len(p):]);
+          if "error_class" in d:
+              print("MOJPROP_C144_DIAGNOSTIC_ERROR_CLASS="+str(d["error_class"])+"_"+str(d.get("error_code","unknown"))); raise SystemExit(2)
+          assert d["schema"]=="mojprop.passenger_context.readonly.c144.v1" and d["read_only"] is True; assert all(d[k] is False for k in ("customer_data_accessed","database_accessed","files_modified","passenger_restarted","email_sent","payment_created","release_permitted")); assert type(d["passenger_app_root"]["count"]) is int and 0<=d["passenger_app_root"]["count"]<=8; assert type(d["passenger_app_root"]["unique_context_count"]) is int; assert type(d["passenger_python"]["count"]) is int and 0<=d["passenger_python"]["count"]<=8; assert type(d["passenger_python"]["unique_value_count"]) is int; assert d["block_structure_valid"] is True; assert all(x["kind"] in ("passengerapproot","passengerpython","passengerstartupfile") for x in d["directives"]); assert not any(k in d for k in ("docroot","absolute_path","file_path","token","secret")); print(rows[0])'
+          echo 'MOJPROP_C144_PASSENGER_CONTEXT_READONLY=COMPLETE_NO_CHANGE' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Read the authoritative cPanel Passenger and Web Apps registries — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 60s ssh -T -F "$work/config" cpanel \
+            'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' \
+            < scripts/mojprop_cpanel_runtime_registry_readonly_c145.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C145_CPANEL_RUNTIME_REGISTRY_READONLY="; rows=[x for x in sys.stdin.read(9000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C145_DIAGNOSTIC"; d=json.loads(rows[0][len(p):]); assert d.get("error_class") is None,"C145_"+str(d.get("error_class","unknown")); assert d["schema"]=="mojprop.cpanel_runtime_registry.readonly.c145.v1" and d["domain"]=="mojprop.top" and d["docroot_state"]=="safe" and d["read_only"] is True; assert all(d[k] is False for k in ("customer_data_accessed","database_accessed","environment_variable_values_read","application_files_modified","dependencies_installed","passenger_restarted","email_sent","payment_created","release_permitted")); assert type(d["passenger_apps"]["record_count"]) is int and 0<=d["passenger_apps"]["record_count"]<=8; assert type(d["web_apps"]["domain_owned_by_webapp"]) is bool; assert type(d["passenger_config_cli"]["available"]) is bool and type(d["ea_passenger_runtime_settings_cli"]["available"]) is bool; assert type(d["cpanel_default_python"]["available"]) is bool; assert not any(k in d for k in ("absolute_path","file_path","token","secret","envvars")); print(rows[0])'
+          echo 'MOJPROP_C145_CPANEL_RUNTIME_REGISTRY_READONLY=COMPLETE_NO_CHANGE' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare live MojProp docroot source to exact checked-out PR blobs — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          manifest_b64="$(python3 - <<'PY'
+          import base64, json, subprocess
+          paths = (
+              "passenger_wsgi.py",
+              "config/wsgi.py",
+              "config/urls.py",
+              "config/settings.py",
+              "core/mojprop_views.py",
+              "core/mojprop_accessible_intake.py",
+              "core/mojprop_receipts.py",
+              "core/management/commands/mojprop_sales_action_queue.py",
+              "core/models.py",
+          )
+          manifest = {
+              path: subprocess.check_output(
+                  ["git", "hash-object", "--", path], text=True
+              ).strip()
+              for path in paths
+          }
+          print(base64.b64encode(
+              json.dumps(manifest, sort_keys=True).encode("utf-8")
+          ).decode("ascii"))
+          PY
+          )"
+          case "$manifest_b64" in *[!A-Za-z0-9+/=]*) echo "Unsafe source manifest encoding" >&2; exit 65;; esac
+          remote_cmd="MOJPROP_SOURCE_MANIFEST_B64='$manifest_b64' PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -"
+          timeout 60s ssh -T -F "$work/config" cpanel "$remote_cmd" \
+            < scripts/mojprop_pr_head_source_parity_readonly_c146.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C146_PR_HEAD_SOURCE_PARITY_READONLY="; rows=[x for x in sys.stdin.read(9000).splitlines() if x.startswith(p) and p+"{" in x]; assert len(rows)==1,"MISSING_C146_DIAGNOSTIC"; d=json.loads(rows[0][rows[0].index(p)+len(p):]); assert d["schema"]=="mojprop.pr_head_source_parity.readonly.c146.v1" and d["domain"]=="mojprop.top" and d["docroot_state"]=="safe" and d["read_only"] is True; assert all(d[k] is False for k in ("customer_data_accessed","database_accessed","source_text_emitted","filesystem_paths_emitted","environment_values_emitted","files_modified","passenger_restarted","email_sent","payment_created","release_permitted")); expected={"passenger_wsgi.py","config/wsgi.py","config/urls.py","config/settings.py","core/mojprop_views.py","core/mojprop_accessible_intake.py","core/mojprop_receipts.py","core/management/commands/mojprop_sales_action_queue.py","core/models.py"}; assert set(d["source_identity"])==expected; assert all(v in ("matches_pr_head","drifted","missing","unsafe","unavailable") for v in d["source_identity"].values()); assert sum(d["counts"].values())==len(expected); print(rows[0])'
+          echo 'MOJPROP_C146_PR_HEAD_SOURCE_PARITY_READONLY=COMPLETE_NO_CHANGE' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare redacted live source AST signatures to PR symbols — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          manifest_b64="$(MOJPROP_C147_BUILD_MANIFEST=1 python3 scripts/mojprop_docroot_ast_drift_readonly_c147.py)"
+          case "$manifest_b64" in *[!A-Za-z0-9+/=]*) echo "Unsafe AST manifest encoding" >&2; exit 65;; esac
+          remote_cmd="MOJPROP_AST_MANIFEST_B64='$manifest_b64' PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -"
+          timeout 60s ssh -T -F "$work/config" cpanel "$remote_cmd" \
+            < scripts/mojprop_docroot_ast_drift_readonly_c147.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C147_DOCROOT_AST_DRIFT_READONLY="; rows=[x for x in sys.stdin.read(12000).splitlines() if x.startswith(p) and p+"{" in x]; assert len(rows)==1,"MISSING_C147_DIAGNOSTIC"; d=json.loads(rows[0][d.index(p)+len(p):]) if False else json.loads(rows[0][rows[0].index(p)+len(p):]); assert d["schema"]=="mojprop.docroot_ast_drift.readonly.c147.v1" and d["domain"]=="mojprop.top" and d["docroot_state"]=="safe" and d["read_only"] is True; assert all(d[k] is False for k in ("customer_data_accessed","database_accessed","source_text_emitted","setting_values_emitted","symbol_names_emitted","filesystem_paths_emitted","files_modified","passenger_restarted","email_sent","payment_created","release_permitted")); expected={"passenger_wsgi.py","config/urls.py","config/settings.py","core/mojprop_accessible_intake.py","core/mojprop_views.py"}; assert set(d["files"])==expected; assert all(x["state"] in ("parsed","missing","unsafe","unavailable","parse_error") for x in d["files"].values()); print(rows[0])'
+          echo 'MOJPROP_C147_DOCROOT_AST_DRIFT_READONLY=COMPLETE_NO_CHANGE' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Split MojProp URL pattern and view-target drift — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          manifest_b64="$(MOJPROP_C148_BUILD_MANIFEST=1 python3 scripts/mojprop_url_route_split_readonly_c148.py)"
+          case "$manifest_b64" in *[!A-Za-z0-9+/=]*) echo "Unsafe route manifest encoding" >&2; exit 65;; esac
+          remote_cmd="MOJPROP_URL_MANIFEST_B64='$manifest_b64' PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -"
+          timeout 60s ssh -T -F "$work/config" cpanel "$remote_cmd" \
+            < scripts/mojprop_url_route_split_readonly_c148.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C148_URL_ROUTE_SPLIT_READONLY="; rows=[x for x in sys.stdin.read(9000).splitlines() if x.startswith(p) and p+"{" in x]; assert len(rows)==1,"MISSING_C148_DIAGNOSTIC"; d=json.loads(rows[0][rows[0].index(p)+len(p):]); assert d["schema"]=="mojprop.url_route_split.readonly.c148.v1" and d["domain"]=="mojprop.top" and d["docroot_state"]=="safe" and d["read_only"] is True; assert all(d[k] is False for k in ("customer_data_accessed","database_accessed","source_text_emitted","route_strings_emitted","view_names_emitted","filesystem_paths_emitted","files_modified","passenger_restarted","email_sent","payment_created","release_permitted")); assert d["route_pattern_name"]["expected_count"]<=2000 and d["route_view_target"]["expected_count"]<=2000; assert type(d["route_kinds"]["exact_match"]) is bool; print(rows[0])'
+          echo 'MOJPROP_C148_URL_ROUTE_SPLIT_READONLY=COMPLETE_NO_CHANGE' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify critical MojProp public route bindings in live docroot — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          manifest_b64="$(MOJPROP_C149_BUILD_MANIFEST=1 python3 scripts/mojprop_critical_routes_readonly_c149.py)"
+          case "$manifest_b64" in *[!A-Za-z0-9+/=]*) echo "Unsafe critical-route manifest encoding" >&2; exit 65;; esac
+          remote_cmd="MOJPROP_CRITICAL_ROUTES_B64='$manifest_b64' PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -"
+          timeout 60s ssh -T -F "$work/config" cpanel "$remote_cmd" \
+            < scripts/mojprop_critical_routes_readonly_c149.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C149_CRITICAL_ROUTES_READONLY="; rows=[x for x in sys.stdin.read(10000).splitlines() if x.startswith(p) and p+"{" in x]; assert len(rows)==1,"MISSING_C149_DIAGNOSTIC"; d=json.loads(rows[0][rows[0].index(p)+len(p):]); assert d["schema"]=="mojprop.critical_routes.readonly.c149.v1" and d["domain"]=="mojprop.top" and d["docroot_state"]=="safe" and d["read_only"] is True; assert all(d[k] is False for k in ("customer_data_accessed","database_accessed","source_text_emitted","route_strings_emitted","view_names_emitted","filesystem_paths_emitted","files_modified","passenger_restarted","email_sent","payment_created","release_permitted")); assert d["critical_route_count"]==11; assert all(type(x["present"]) is bool and type(x["full_match"]) is bool for x in d["critical_routes"].values()); print(rows[0])'
+          echo 'MOJPROP_C149_CRITICAL_ROUTES_READONLY=COMPLETE_NO_CHANGE' >> "$GITHUB_STEP_SUMMARY"
       - name: Verify separate owner-local store and email archives without extraction or transfer
         shell: bash
         run: |
@@ -161,6 +335,123 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/mojprop-source-c95"
           timeout 100s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B - inspect' < scripts/mpw_public_passenger_runtime_readonly_20261102.py | python3 -c 'import json,sys; d=json.loads(sys.stdin.read(20000)); assert d["files_modified"] is False and d["release_permitted"] is False; print("MPW_PASSENGER_READONLY="+json.dumps(d,sort_keys=True))'
+      - name: Resolve exact MojProp project root for read-only Signal preflights
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          root="$(timeout 40s ssh -T -F "$work/config" cpanel 'PYTHONDONTWRITEBYTECODE=1 /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -' < scripts/mojprop_signal_project_root_readonly_c142.py)"
+          case "$root" in /home/zomorod2/*) ;; *) echo "Signal project root resolution rejected" >&2; exit 65;; esac
+          case "$root" in *[!A-Za-z0-9_./-]*|*/../*|*/..) echo "Signal project root resolution rejected" >&2; exit 65;; esac
+          printf '%s\n' "$root" > "$work/mojprop-signal-project-root"
+          chmod 600 "$work/mojprop-signal-project-root"
+          echo 'MOJPROP_SIGNAL_PROJECT_ROOT=RESOLVED_OWNER_SCOPED_NO_PATH_LOGGED' >> "$GITHUB_STEP_SUMMARY"
+      - name: Preflight paid Signal Desk schema and feature flags — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          set +e
+          signal_root="$(cat "$work/mojprop-signal-project-root")"
+          case "$signal_root" in /home/zomorod2/*) ;; *) echo "Signal preflight project root rejected" >&2; exit 65;; esac
+          case "$signal_root" in *[!A-Za-z0-9_./-]*|*/../*|*/..) echo "Signal preflight project root rejected" >&2; exit 65;; esac
+          remote_cmd="set -e; test \"\$(id -un)\" = \"zomorod2\"; cd '$signal_root'; test -f manage.py; test -f config/settings.py; export PYTHONPATH='$signal_root'; export PYTHONDONTWRITEBYTECODE=1; exec /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -"
+          timeout 70s ssh -T -F "$work/config" cpanel "$remote_cmd" \
+            < scripts/mpw_signal_runtime_preflight_20261126.py > "$work/signal-runtime.json"
+          rc=$?
+          set -e
+          python3 - "$work/signal-runtime.json" "$rc" <<'PY'
+          import json,sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as f:
+                  d=json.load(f)
+              valid=d.get("read_only") is True
+          except (OSError, UnicodeError, ValueError, TypeError):
+              d={}
+              valid=False
+          required=("runtime_source_ready","signal_subscription_table_exists",
+                    "weekly_terms_migration_applied","terms_match_expected",
+                    "catalog_plan_ids_match_terms","catalog_prices_usd","payment_flags")
+          ready=(valid and d.get("runtime_source_ready") is True
+                 and all(key in d for key in required))
+          if not ready:
+              missing=d.get("runtime_import_error")
+              if not isinstance(missing,str) or not missing or not all(part.isidentifier() for part in missing.split(".")):
+                  missing=None
+              summary={"read_only":True,"available":False,
+                       "runtime_source_ready":d.get("runtime_source_ready") is True,
+                       "import_error_present":bool(missing),
+                       "missing_module":missing,
+                       "probe_exit":int(sys.argv[2])}
+          else:
+              flags=d.get("payment_flags") if isinstance(d.get("payment_flags"),dict) else {}
+              prices=d.get("catalog_prices_usd") if isinstance(d.get("catalog_prices_usd"),dict) else {}
+              summary={
+                  "read_only":True,"available":True,"runtime_source_ready":True,
+                  "database_alias":d.get("database_alias"),
+                  "signal_subscription_table_exists":d.get("signal_subscription_table_exists") is True,
+                  "weekly_terms_migration_applied":d.get("weekly_terms_migration_applied") is True,
+                  "terms_match_expected":d.get("terms_match_expected") is True,
+                  "catalog_plan_ids_match_terms":d.get("catalog_plan_ids_match_terms") is True,
+                  "catalog_prices_usd":{k:prices.get(k) for k in ("education-weekly","education-monthly","education-quarterly")},
+                  "payment_flags":{k:flags.get(k) is True for k in (
+                      "MPW_WALLETLESS_TRX_PUBLIC_ENABLED",
+                      "MPW_WALLETLESS_TRX_MERCHANT_CANARY_PASSED",
+                      "MPW_COMMERCE_RELEASE_READY")},
+                  "public_signal_subscription_enabled":False,
+                  "probe_exit":int(sys.argv[2]),
+              }
+          print("MOJPROP_SIGNAL_SCHEMA_PREFLIGHT=" + json.dumps(summary,sort_keys=True))
+          PY
+          echo 'MOJPROP_SIGNAL_SCHEMA_PREFLIGHT=READ_ONLY_NO_MIGRATION_NO_PAYMENT' >> "$GITHUB_STEP_SUMMARY"
+      - name: Inventory paid Signal Desk product records without customer rows — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          set +e
+          signal_root="$(cat "$work/mojprop-signal-project-root")"
+          case "$signal_root" in /home/zomorod2/*) ;; *) echo "Signal preflight project root rejected" >&2; exit 65;; esac
+          case "$signal_root" in *[!A-Za-z0-9_./-]*|*/../*|*/..) echo "Signal preflight project root rejected" >&2; exit 65;; esac
+          remote_cmd="set -e; test \"\$(id -un)\" = \"zomorod2\"; cd '$signal_root'; test -f manage.py; test -f config/settings.py; export PYTHONPATH='$signal_root'; export PYTHONDONTWRITEBYTECODE=1; exec /home/zomorod2/virtualenv/Saeit-staging/3.11/bin/python -B -"
+          timeout 70s ssh -T -F "$work/config" cpanel "$remote_cmd" \
+            < scripts/mpw_signal_product_runtime_preflight_20261126.py > "$work/signal-products.json"
+          rc=$?
+          set -e
+          python3 - "$work/signal-products.json" "$rc" <<'PY'
+          import json,sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as f:
+                  d=json.load(f)
+              valid=d.get("schema")=="mojtaba.signal.product_runtime_preflight.v1" and d.get("read_only") is True
+          except (OSError,UnicodeError,ValueError,TypeError):
+              d={}
+              valid=False
+          ready=valid and d.get("runtime_source_ready") is True and isinstance(d.get("plans"),dict)
+          if not ready:
+              missing=d.get("missing_module") if isinstance(d.get("missing_module"),str) else None
+              error_type=d.get("runtime_error_type") if isinstance(d.get("runtime_error_type"),str) else None
+              summary={"read_only":True,"available":False,"runtime_source_ready":False,
+                  "missing_module":missing,"runtime_error_type":error_type,
+                  "public_sale_changed":False,"public_signal_subscription_enabled":False,
+                  "probe_exit":int(sys.argv[2])}
+          else:
+              plans=d.get("plans") if isinstance(d.get("plans"),dict) else {}
+              summary={"read_only":True,"available":True,"runtime_source_ready":True,
+                  "public_sale_changed":False,"public_signal_subscription_enabled":False,
+                  "plans":{},"all_expected_products_present":d.get("all_expected_products_present") is True,
+                  "note":"No customer records queried; counts and readiness booleans only."}
+              for key in ("education-weekly","education-monthly","education-quarterly"):
+                  row=plans.get(key) if isinstance(plans.get(key),dict) else {}
+                  summary["plans"][key]={
+                      "expected_price_usd":row.get("expected_price_usd"),
+                      "candidate_count":row.get("candidate_count") if type(row.get("candidate_count")) is int else 0,
+                      "exact_active_product_count":row.get("exact_active_product_count") if type(row.get("exact_active_product_count")) is int else 0,
+                      "ready_for_adapter":row.get("ready_for_adapter") is True}
+              summary["probe_exit"]=int(sys.argv[2])
+          print("MOJPROP_SIGNAL_PRODUCT_PREFLIGHT=" + json.dumps(summary,sort_keys=True))
+          PY
+          echo 'MOJPROP_SIGNAL_PRODUCT_PREFLIGHT=READ_ONLY_PRODUCT_METADATA_ONLY' >> "$GITHUB_STEP_SUMMARY"
       - name: Classify store database backup scope and local free space without dumping
         shell: bash
         run: |
@@ -172,4 +463,7 @@ jobs:
         shell: bash
         run: |
           work="$RUNNER_TEMP/mojprop-source-c95"
-          if test -d "$work"; then rm -f "$work/host.key" "$work/known" "$work/config"; rmdir "$work"; fi
+          if test -d "$work"; then
+            rm -f "$work/host.key" "$work/known" "$work/config" "$work/signal-runtime.json" "$work/signal-products.json" "$work/mojprop-signal-project-root"
+            rmdir "$work"
+          fi

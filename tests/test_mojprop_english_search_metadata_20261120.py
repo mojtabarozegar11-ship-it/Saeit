@@ -53,17 +53,34 @@ def test_v4_catalog_release_search_metadata():
         "samples/educational-signal/", "samples/commercial-gate-audit/"))
 
 
+def test_v4_home_renders_mojprop_top_canonical_metadata():
+    from django.template import Context, Template
+
+    source = (ROOT.with_name("moj-prop-v4") / "index.html").read_text(encoding="utf-8")
+    rendered = Template(source).render(Context({"canonical_url": "https://mojprop.top/"}))
+    parser = HeadParser()
+    parser.feed(rendered.split("</head>", 1)[0])
+
+    assert parser.canonical == ["https://mojprop.top/"]
+    assert parser.meta["og:url"] == ["https://mojprop.top/"]
+    webpage = [item for item in parser.schemas if item.get("@type") == "WebPage"]
+    assert len(webpage) == 1
+    assert webpage[0]["url"] == "https://mojprop.top/"
+    assert webpage[0]["isPartOf"]["url"] == "https://mojprop.top/"
+
+
 def check_pages(root, pages):
     titles, descriptions = set(), set()
     for slug in pages:
         parser = HeadParser()
         page = (root / slug / "index.html").read_text(encoding="utf-8")
-        parser.feed(page.split("</head>", 1)[0])
         url = "https://mojplaywin.com/moj-prop/" + slug
         if root.name == "moj-prop-v4" and not slug:
-            assert parser.canonical == ["{{ canonical_url }}", "https://mojplaywin.com/moj-prop/"]
-        else:
-            assert parser.canonical == [url]
+            # Render the Django host-specific canonical branch before parsing.
+            from django.template import Context, Template
+            page = Template(page).render(Context({"canonical_url": url}))
+        parser.feed(page.split("</head>", 1)[0])
+        assert parser.canonical == [url]
         assert len(parser.titles) == 1
         title = parser.titles[0]
         assert 20 <= len(title) <= 75

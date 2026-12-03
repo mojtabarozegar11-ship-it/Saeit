@@ -94,3 +94,5 @@ jobs:
             < scripts/mojprop_vps_restore_capacity_readonly_c114.py |
             python3 -c 'import json,sys;lines=sys.stdin.read(6000).splitlines();pre="MOJPROP_C114_VPS_RESTORE_SCREEN=";matches=[x for x in lines if x.startswith(pre)];assert len(matches)==1,"VPS_SCREEN_MISSING";p=json.loads(matches[0][len(pre):]);assert p["schema"]=="mojprop.vps.restore_screen.readonly.v1" and p["read_only"] is True and p["live_services_modified"] is False and p["files_created_or_deleted"] is False and p["restoration_test_performed"] is False and p["production_release_authorized"] is False;print(matches[0])'
           echo 'C114: existing VPS size screen only; no DB transfer, restore, billing or production changes.' >> "$GITHUB_STEP_SUMMARY"
+
+# PR3024_READONLY_C114_TRIGGER: re-run the existing pinned, read-only C94/C113/C114 capacity screens; no production writes.

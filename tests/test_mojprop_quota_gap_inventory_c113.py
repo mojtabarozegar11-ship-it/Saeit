@@ -222,5 +222,56 @@ class MojPropQuotaGapInventoryTests(unittest.TestCase):
         self.assertEqual(denied["count_band"], "unknown")
 
 
+    def test_22_main_reports_capacity_shortfall_without_writes_or_exact_values(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import Mock
+        import sys
+
+        db_bytes = 64 * 1024 * 1024
+        quota_bytes = 2 * db_bytes + probe.HEADROOM - 1
+        original_path = list(probe.sys.path)
+        django_module = SimpleNamespace(setup=Mock())
+        output = StringIO()
+        with patch.object(probe.pwd, "getpwuid",
+                          return_value=SimpleNamespace(pw_name=probe.OWNER)), \
+             patch.object(probe, "_safe_root", return_value=True), \
+             patch.object(probe.os, "chdir") as change_dir, \
+             patch.object(probe, "_db_estimate", return_value=db_bytes), \
+             patch.object(probe, "_db_metadata_profile",
+                          return_value={"status": "metadata_only"}), \
+             patch.object(probe, "_quota_bytes", return_value=quota_bytes), \
+             patch.object(probe, "category_usage",
+                          return_value=("counted", "1-64")), \
+             patch.object(probe, "_backup_inventory_readonly",
+                          return_value={"status": "empty_list_not_host_backup_proof"}), \
+             patch.object(probe, "_jetbackup_inventory_readonly",
+                          return_value={"status": "cli_unavailable"}), \
+             patch.dict(sys.modules, {"django": django_module}), \
+             patch.dict(probe.os.environ, {}, clear=False), \
+             redirect_stdout(output):
+            probe.main()
+        probe.sys.path[:] = original_path
+
+        prefix = "MOJPROP_C113_QUOTA_GAP="
+        rows = [line for line in output.getvalue().splitlines()
+                if line.startswith(prefix)]
+        self.assertEqual(len(rows), 1)
+        report = json.loads(rows[0][len(prefix):])
+        self.assertEqual(report["probe_stage"], "completed")
+        self.assertFalse(report["combined_quota_capacity_sufficient"])
+        self.assertEqual(len(report["category_usage"]), 8)
+        self.assertFalse(report["database_dump_created"])
+        self.assertFalse(report["isolated_restore_executed"])
+        self.assertFalse(report["customer_records_accessed"])
+        self.assertFalse(report["files_deleted_or_modified"])
+        self.assertFalse(report["production_deploy_authorized"])
+        self.assertFalse(report["payment_collected"])
+        self.assertNotIn(str(db_bytes), rows[0])
+        self.assertNotIn(str(quota_bytes), rows[0])
+        change_dir.assert_called_once_with(probe.APP)
+        django_module.setup.assert_called_once_with()
+
+
 if __name__ == "__main__":
     unittest.main()

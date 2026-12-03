@@ -167,13 +167,22 @@ class Starter30PublicStaticOwnerEvidenceTests(unittest.TestCase):
         from scripts import mojprop_starter30_static_release as release
         root = Path(__file__).resolve().parents[1] / "templates/moj-prop-v4/starter-30-trx"
         expected = {
-            "index.html": "7f49075e7b48dce6a67997ef5d01db616f869ce4",
+            "index.html": "0cb2a2407d7e2bec46dc02530f84a5162b0e64d8",
             "journal-template.csv": "2d732321f1c1f431685e514789cf26bf2a977d84",
             "journal-guide.txt": "1e02213de4bed3fc9211e388b3f8b135ef2c0f0a",
             "checkout-attribution.js": "dbf6035a9cfeb65dd92995d1302081123ebfbe5c",
         }
+        historical_live_pins = {
+            "index.html": "c4185051020aa66405da8a9d8aaae3b22b90f7f6",
+            "journal-template.csv": "2d732321f1c1f431685e514789cf26bf2a977d84",
+            "journal-guide.txt": "7a8978ca6f3db31064552a41b2bdfb6c7de56036",
+        }
         self.assertEqual(release.REVIEWED_GIT_BLOBS, expected)
+        # C122 records the older files actually observed in the MojPlayWin
+        # document root. Keep that evidence separate from current Git source pins.
+        self.assertEqual(mod.REVIEWED_BLOBS, historical_live_pins)
         for name, blob in expected.items():
             with self.subTest(name=name):
                 self.assertEqual(mod.git_blob_sha((root / name).read_bytes()), blob)
-        self.assertNotEqual(expected["index.html"], mod.REVIEWED_BLOBS["index.html"])
+        # The current closed-payment source is reviewed independently; the
+        # historical C122 host inventory remains immutable.

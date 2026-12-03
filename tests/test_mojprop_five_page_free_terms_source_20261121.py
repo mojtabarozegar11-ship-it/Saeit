@@ -20,12 +20,12 @@ EDUCATIONAL = (
 class EnglishFreeTermsSourceParityTests(unittest.TestCase):
     def test_product_does_not_invite_unverified_invoice_or_trx_payment(self):
         content = PRODUCT.read_text(encoding="utf-8")
-        self.assertIn("Get written Starter30 conditions — free", content)
-        self.assertIn("Checkout uses a valid email for the receipt and account recovery; no email code or wallet connection is required to begin.", content)
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", content)
+        self.assertIn("Request written Starter30 conditions — no payment", content)
+        self.assertIn("payment status: closed.", content.lower())
+        self.assertIn("New paid admissions and invoice issuance are currently closed.", content)
         self.assertIn(FREE, content)
-        self.assertIn(">Review 30 TRX checkout requirements</a>", content)
-        self.assertIn('href="/mojprop-starter30-checkout/"', content)
+        self.assertNotIn(">Review 30 TRX checkout requirements</a>", content)
+        self.assertNotIn('href="/mojprop-starter30-checkout/"', content)
         self.assertNotIn("payment admission under independent verification", content)
 
     def test_starter30_canonical_product_has_exact_fourteen_virtual_levels(self):
@@ -64,15 +64,15 @@ class EnglishFreeTermsSourceParityTests(unittest.TestCase):
             with self.subTest(path=path.name):
                 txt = path.read_text(encoding="utf-8")
                 self.assertIn('<link rel="canonical"', txt)
-                self.assertIn("mojplaywin.com/moj-prop/", txt)
+                self.assertIn("mojprop.top/moj-prop/starter-30-trx/", txt) if path == PRODUCT else self.assertIn("mojplaywin.com/moj-prop/", txt)
 
 
     def test_english_home_primary_free_terms_cta_matches_public_release(self):
         page = ROOT / "templates/moj-prop-v4/index.html"
         text = page.read_text(encoding="utf-8")
         self.assertIn("Request written terms — free", text)
-        self.assertIn("listed entry fee 30 TRX", text)
-        self.assertIn("real company-funded reward-settlement controls", text)
+        self.assertIn("indicative listed price 30 TRX", text)
+        self.assertIn("receiver ownership, reward reserve, settlement and delivery controls", text)
         self.assertIn(FREE, text)
         self.assertNotIn('>Open secure 30 TRX checkout</a>', text)
         self.assertNotIn('>Go to secure 30 TRX checkout</a>', text)

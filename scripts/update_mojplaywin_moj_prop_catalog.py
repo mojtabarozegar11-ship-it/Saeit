@@ -149,21 +149,24 @@ def source_root(run_id: str) -> Path:
         doc = html[str(sample)]
         if "<title>" not in doc or "Sample" not in doc:
             raise RuntimeError("Staged commercial sample invalid: " + str(sample))
-    # The static publisher must NOT announce an already chargeable checkout
-    # while the distinct backend admission, receiver, reserve and payout gates
-    # are unverified. The only current entry is a free written-terms request.
-    # No invoice, fee, account or migration is created by this script.
+    # Current Starter30 source is deliberately request-only. The catalog
+    # publisher must reject any page that restores checkout, invoice collection,
+    # POST payment fields or a wallet-send instruction while paid admission is
+    # closed. No invoice, fee, account or migration is created by this script.
     starter = html["starter-30-trx/index.html"]
     if (not all(mark in starter for mark in (
-            "MOJPROP-STARTER30", "Checkout uses a valid email for the receipt and account recovery; no email code or wallet connection is required to begin.",
-            "Review 30 TRX checkout requirements", 'href="/mojprop-starter30-checkout/"',
-            "./journal-template.csv", "./journal-guide.txt",
-            "30 TRX", "No real funded account",
-            "server-issued invoice",
-            "100% of every profit earned",
-            "connecting a wallet or declaring a sending address is optional."))
+            "MOJPROP-STARTER30", "Payment status: closed.",
+            "New paid admissions and invoice issuance are currently closed.",
+            "Do not send TRX.", "./journal-template.csv", "./journal-guide.txt",
+            "30 TRX", "No real funded account", "No customer capital is accepted",
+            "server-issued invoice", "100% of every profit earned",
+            '<form action="/mojprop-starter30-status/" method="get"'))
+            or 'href="/mojprop-starter30-checkout/"' in starter
+            or 'method="post"' in starter.lower()
+            or 'name="txid"' in starter
+            or 'name="payer_address"' in starter
             or "Payment is currently unavailable" in starter):
-        raise RuntimeError("Starter30 page is missing its live checkout and ethical delivery boundary")
+        raise RuntimeError("Starter30 page is not a verified closed-payment information page")
     guide = (path / STARTER30_FILES[1]).read_text(encoding="utf-8")
     if not all(mark in guide for mark in (
             "60-day simulated educational journal", "Exactly 10 valid journal entries",

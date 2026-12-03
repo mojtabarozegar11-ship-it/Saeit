@@ -34,13 +34,22 @@ class PublicReachabilityDiagnosticTests(unittest.TestCase):
         self.assertNotRegex(source, r"(?m)^\s+(?:curl|wget)\s+.*(?:-X\s+POST|--data|--form)")
         self.assertIn("NO_POST_NO_PAYMENT_NO_RELEASE=true", source)
 
-    def test_five_public_routes_are_read_with_tight_timeouts(self):
+    def test_legacy_and_addon_domain_routes_are_read_with_tight_timeouts(self):
         source = self.content
         for path in (
             "https://mojplaywin.com/moj-prop/",
             "https://mojplaywin.com/moj-prop/catalog/",
             "https://mojplaywin.com/moj-prop-intake/",
             "https://mojplaywin.com/moj-prop/signals/",
+            "https://mojprop.top/",
+            "https://mojprop.top/moj-prop/starter-30-trx/",
+            "https://mojprop.top/moj-prop/payment/",
+            "https://mojprop.top/moj-prop/contact/",
+            "https://mojprop.top/moj-prop-intake/?format=html",
+            "https://mojprop.top/moj-prop/catalog/",
+            "https://mojprop.top/moj-prop/signals/",
+            "https://mojprop.top/moj-prop/rules/",
+            "https://mojprop.top/moj-signal-free-subscribe/",
             "https://mojtaba.bot.ai/",
         ):
             self.assertIn(path, source)
@@ -48,6 +57,21 @@ class PublicReachabilityDiagnosticTests(unittest.TestCase):
         self.assertIn("--tlsv1.2", source)
         self.assertIn("--connect-timeout 6 --max-time 15", source)
         self.assertIn("--max-redirs 1", source)
+        self.assertIn("mojprop_top_unhealthy", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_GATE=DEGRADED", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_UNHEALTHY_ROUTE_COUNT=", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_STARTER_CLOSED_COPY=", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_PAYMENT_HOLD_COPY=", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_STARTER_STALE_COPY=", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_COPY_GATE=DEGRADED", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_COPY_ISSUE_COUNT=", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_SIGNAL_FREE_API_CONTRACT=", source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_SIGNAL_FREE_FLAG=", source)
+        self.assertIn('"paid_entitlement") is False', source)
+        self.assertIn("PUBLIC_MOJPROP_TOP_LEGACY_PAID_CTA=", source)
+        self.assertIn("Buy the 9.90 USD Educational Weekly Brief", source)
+        self.assertIn("wallet connection is optional", source)
+        self.assertIn("secure checkout opens after the customer confirms", source)
 
     def test_http000_is_labeled_by_curl_exit_not_claimed_to_be_http_response(self):
         source = self.content

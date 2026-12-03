@@ -47,9 +47,13 @@ class Starter30PublicOwnerPolicyParityTests(unittest.TestCase):
         import hashlib
         raw = STATIC_PAGE.read_bytes()
         blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-        self.assertEqual(blob, "7f49075e7b48dce6a67997ef5d01db616f869ce4")
+        self.assertEqual(blob, "0cb2a2407d7e2bec46dc02530f84a5162b0e64d8")
+        from scripts import mojprop_starter30_static_release as release
+        self.assertEqual(release.REVIEWED_GIT_BLOBS["index.html"], "0cb2a2407d7e2bec46dc02530f84a5162b0e64d8")
+        self.assertEqual(blob, release.REVIEWED_GIT_BLOBS["index.html"])
         self.assertNotIn('id="profit-reward-schedule"', self.page)
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", self.page.lower())
+        self.assertIn("New paid admissions and invoice issuance are currently closed.", self.page)
+        self.assertIn("Do not send TRX.", self.page)
 
     def test_04_guide_discloses_policy_not_actual_paid_reward(self):
         t = self.guide.lower()
@@ -61,7 +65,8 @@ class Starter30PublicOwnerPolicyParityTests(unittest.TestCase):
 
     def test_05_no_direct_wallet_or_paid_fee_collection_created(self):
         self.assertIn('action="/mojprop-starter30-status/"', self.page)
-        self.assertIn("connecting a wallet or declaring a sending address is optional.", self.page.lower())
+        self.assertIn("New paid admissions and invoice issuance are currently closed.", self.page)
+        self.assertIn("Do not send TRX.", self.page)
         self.assertIn("unique server-issued invoice", self.guide.lower())
         self.assertIn("no customer capital is accepted", self.page.lower())
         self.assertNotIn('action="/mojprop-starter30-checkout/" method="post"', self.page)
