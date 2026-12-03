@@ -190,3 +190,130 @@ class Starter30PayerClaimMariaDBTests(TransactionTestCase):
             PropSimulationIdentity.objects.using(MOJPROP_DB_ALIAS).filter(
                 subject_key__in=("claim-test-one-" + suffix, "claim-test-two-" + suffix)
             ).delete()
+
+
+    @skipUnless(
+        _MOJPROP_IS_MARIADB,
+        "MariaDB row-lock semantics must be tested on MariaDB, not SQLite",
+    )
+    def test_expired_claim_is_reclaimed_and_stale_release_cannot_clear_new_invoice(self):
+        suffix = uuid.uuid4().hex
+        payer = "41" + hashlib.sha1((suffix + "-payer").encode()).hexdigest()[:40]
+        recipient = approved_recipient()
+        now = timezone.now()
+        digest = _payer_claim_digest(payer_hex41=payer, recipient=recipient)
+        old_identity = None
+        new_identity = None
+        old_owner = None
+        new_owner = None
+        old_payment = None
+        new_payment = None
+        claim = None
+
+        try:
+            old_email_digest = hashlib.sha256((suffix + "-old").encode()).hexdigest()
+            old_identity = PropSimulationIdentity.objects.using(MOJPROP_DB_ALIAS).create(
+                provider="email",
+                subject_key="claim-expired-old-" + suffix,
+                email_digest=old_email_digest,
+            )
+            old_owner = PropSimulationInvoiceOwner.objects.using(MOJPROP_DB_ALIAS).create(
+                identity=old_identity,
+                invoice_ref="MOJPROP30-OLD-" + suffix[:16].upper(),
+                buyer_email_digest=old_email_digest,
+                contract_version=SIMULATION_POLICY.contract_version,
+            )
+            old_payment = PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).create(
+                invoice_owner=old_owner,
+                payment_ref="PAY-OLD-" + suffix[:16].upper(),
+                product="MOJPROP-STARTER30",
+                network="tron-mainnet",
+                recipient=recipient,
+                amount_sun=30_000_000,
+                payer_hex41=payer,
+                issued_at=now - timedelta(hours=2),
+                expires_at=now - timedelta(minutes=1),
+                terms_acceptance_ref=SIMULATION_POLICY.contract_version,
+                status=PropSimulationPayment.Status.AWAITING,
+            )
+            claim = PropSimulationPayerClaim.objects.using(MOJPROP_DB_ALIAS).create(
+                claim_digest=digest,
+                active_payment=old_payment,
+                active_until=old_payment.expires_at,
+            )
+
+            # An expired invoice must not permanently reserve the payer/receiver pair.
+            with transaction.atomic(using=MOJPROP_DB_ALIAS):
+                reclaimed = _lock_payer_claim(
+                    payer_hex41=payer, recipient=recipient, now=now
+                )
+            self.assertEqual(reclaimed.pk, claim.pk)
+            self.assertIsNone(reclaimed.active_payment_id)
+            self.assertIsNone(reclaimed.active_until)
+
+            new_email_digest = hashlib.sha256((suffix + "-new").encode()).hexdigest()
+            new_identity = PropSimulationIdentity.objects.using(MOJPROP_DB_ALIAS).create(
+                provider="email",
+                subject_key="claim-expired-new-" + suffix,
+                email_digest=new_email_digest,
+            )
+            new_owner = PropSimulationInvoiceOwner.objects.using(MOJPROP_DB_ALIAS).create(
+                identity=new_identity,
+                invoice_ref="MOJPROP30-NEW-" + suffix[:16].upper(),
+                buyer_email_digest=new_email_digest,
+                contract_version=SIMULATION_POLICY.contract_version,
+            )
+            new_payment = PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).create(
+                invoice_owner=new_owner,
+                payment_ref="PAY-NEW-" + suffix[:16].upper(),
+                product="MOJPROP-STARTER30",
+                network="tron-mainnet",
+                recipient=recipient,
+                amount_sun=30_000_000,
+                payer_hex41=payer,
+                issued_at=now,
+                expires_at=now + timedelta(hours=2),
+                terms_acceptance_ref=SIMULATION_POLICY.contract_version,
+                status=PropSimulationPayment.Status.AWAITING,
+            )
+            claim.active_payment = new_payment
+            claim.active_until = new_payment.expires_at
+            claim.save(
+                using=MOJPROP_DB_ALIAS,
+                update_fields=["active_payment", "active_until", "updated_at"],
+            )
+
+            # A delayed release for the expired invoice must not clear its successor.
+            with transaction.atomic(using=MOJPROP_DB_ALIAS):
+                _release_payer_claim(old_payment, now=timezone.now())
+            claim.refresh_from_db(using=MOJPROP_DB_ALIAS)
+            self.assertEqual(claim.active_payment_id, new_payment.pk)
+            self.assertEqual(claim.active_until, new_payment.expires_at)
+        finally:
+            PropSimulationPayerClaim.objects.using(MOJPROP_DB_ALIAS).filter(
+                claim_digest=digest
+            ).delete()
+            if old_payment is not None:
+                PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).filter(
+                    pk=old_payment.pk
+                ).delete()
+            if new_payment is not None:
+                PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).filter(
+                    pk=new_payment.pk
+                ).delete()
+            if old_owner is not None:
+                PropSimulationInvoiceOwner.objects.using(MOJPROP_DB_ALIAS).filter(
+                    pk=old_owner.pk
+                ).delete()
+            if new_owner is not None:
+                PropSimulationInvoiceOwner.objects.using(MOJPROP_DB_ALIAS).filter(
+                    pk=new_owner.pk
+                ).delete()
+            if old_identity is not None:
+                PropSimulationIdentity.objects.using(MOJPROP_DB_ALIAS).filter(
+                    pk=old_identity.pk
+                ).delete()
+            if new_identity is not None:
+                PropSimulationIdentity.objects.using(MOJPROP_DB_ALIAS).filter(
+                    pk=new_identity.pk
+                ).delete()
