@@ -67,7 +67,7 @@ jobs:
           test ! -L tests/test_mojprop_passenger_appgroup_worker_binding_readonly_c132.py
           test "$(git hash-object -- tests/test_mojprop_passenger_appgroup_worker_binding_readonly_c132.py)" = "91bdd90fa8f548051a35c6aa65256a274e4f9d96"
           test ! -L scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py
-          test "$(git hash-object -- scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py)" = "9e9317d266a0a2fb5dba1042e488dc26fac34df3"
+          test "$(git hash-object -- scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py)" = "eaf2ddcc0972f561cf3f81c40499e306c4103904"
           test ! -L tests/test_mojprop_cpanel_domain_passenger_registration_readonly_c134.py
           test "$(git hash-object -- tests/test_mojprop_cpanel_domain_passenger_registration_readonly_c134.py)" = "ceb178d9a0be34d3360bd54495111868a7796499"
           test ! -L scripts/mojprop_live_intake_source_drift_readonly_c95.py
