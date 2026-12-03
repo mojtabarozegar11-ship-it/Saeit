@@ -442,3 +442,39 @@ def test_mojprop_order_status_reports_invoice_state_only_with_verified_receipt(
     assert response.json()["status"] == ("paid" if expected == "paid" else "pending")
     assert "expected_sender" not in response.content.decode()
     assert "sender_challenge_id" not in response.content.decode()
+
+
+def test_mojprop_wallet_signature_gate_is_independent_from_legacy_commerce():
+    from mpw_commerce.buyer_wallets import issue_buyer_wallet_challenge
+
+    class Buyer:
+        is_authenticated = True
+        is_active = True
+        pk = 9
+
+    with override_settings(
+        MPW_MOJPROP_BUYER_SIGNATURE_ENABLED=False,
+        MPW_COMMERCE_BUYER_SIGNATURE_ENABLED=True,
+    ):
+        with pytest.raises(WalletLinkRejected, match="disabled"):
+            issue_buyer_wallet_challenge(
+                1, Buyer(), "TRX", "TBuyerWallet", site_key="mojprop",
+            )
+
+
+def test_mojprop_invoice_gate_is_independent_from_legacy_commerce():
+    buyer = VerifiedBuyer(
+        sender="TBuyerWallet", challenge_id="nonce-value-123456",
+        verified_at=datetime(2026, 12, 2, tzinfo=timezone.utc),
+        site_key="mojprop",
+    )
+    quote = TrustedRate(
+        usd_per_asset=1, source="coinbase",
+        observed_at=datetime(2026, 12, 2, tzinfo=timezone.utc),
+    )
+    with override_settings(
+        MPW_MOJPROP_INVOICING_ENABLED=False,
+        MPW_COMMERCE_INVOICING_ENABLED=True,
+    ):
+        with pytest.raises(InvoiceRejected, match="site-specific"):
+            reserve_order_invoice(1, "TRX", buyer=buyer, quote=quote)
