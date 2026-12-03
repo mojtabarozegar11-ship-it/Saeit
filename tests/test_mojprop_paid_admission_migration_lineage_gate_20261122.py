@@ -127,14 +127,16 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
 
     def test_07b_single_receiver_schema_rejects_unique_recipient_index(self):
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
-        from prop_firm.models import PropSimulationPayment
+        from prop_firm.models import PropSimulationPayerClaim, PropSimulationPayment
         cursor = Mock()
         fake = SimpleNamespace(
             cursor=lambda: nullcontext(cursor),
             introspection=SimpleNamespace(
-                get_constraints=lambda actual_cursor, table: {
-                    "recipient_unique": {"unique": True, "columns": ["recipient"]}
-                },
+                get_constraints=lambda actual_cursor, table: (
+                    {"claim_digest_unique": {"unique": True, "columns": ["claim_digest"]}}
+                    if table == PropSimulationPayerClaim._meta.db_table
+                    else {"recipient_unique": {"unique": True, "columns": ["recipient"]}}
+                ),
                 get_table_description=lambda actual_cursor, table: [
                     SimpleNamespace(name="payer_hex41"),
                     SimpleNamespace(name="wallet_proof_verified_at"),
@@ -152,13 +154,16 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
 
     def test_07c_single_receiver_schema_accepts_non_unique_recipient_index(self):
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
+        from prop_firm.models import PropSimulationPayerClaim
         cursor = Mock()
         fake = SimpleNamespace(
             cursor=lambda: nullcontext(cursor),
             introspection=SimpleNamespace(
-                get_constraints=lambda actual_cursor, table: {
-                    "txid_unique": {"unique": True, "columns": ["txid"]}
-                },
+                get_constraints=lambda actual_cursor, table: (
+                    {"claim_digest_unique": {"unique": True, "columns": ["claim_digest"]}}
+                    if table == PropSimulationPayerClaim._meta.db_table
+                    else {"txid_unique": {"unique": True, "columns": ["txid"]}}
+                ),
                 get_table_description=lambda actual_cursor, table: [
                     SimpleNamespace(name="payer_hex41"),
                     SimpleNamespace(name="wallet_proof_verified_at"),
@@ -172,11 +177,15 @@ class MojPropPaidAdmissionMigrationLineageTests(SimpleTestCase):
 
     def test_07d_single_receiver_schema_requires_wallet_proof_columns(self):
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
+        from prop_firm.models import PropSimulationPayerClaim
         cursor = Mock()
         fake = SimpleNamespace(
             cursor=lambda: nullcontext(cursor),
             introspection=SimpleNamespace(
-                get_constraints=lambda actual_cursor, table: {},
+                get_constraints=lambda actual_cursor, table: (
+                    {"claim_digest_unique": {"unique": True, "columns": ["claim_digest"]}}
+                    if table == PropSimulationPayerClaim._meta.db_table else {}
+                ),
                 get_table_description=lambda actual_cursor, table: [
                     SimpleNamespace(name="payer_hex41"),
                 ],
