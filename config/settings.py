@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "core",
+    "mojprop_education.apps.MojPropEducationConfig",
     # Historical MojPlayWin commerce schema; all public/payment gates remain fail-closed.
     "mpw_commerce.apps.MpwCommerceConfig",
     "farnaz.apps.FarnazConfig",
