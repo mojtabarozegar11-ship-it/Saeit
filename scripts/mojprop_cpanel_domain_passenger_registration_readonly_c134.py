@@ -14,7 +14,11 @@ from urllib.parse import urlsplit
 
 DOMAINS = {"mojprop.top", "www.mojprop.top"}
 ROOTS = {
+    "/home/zomorod2/Saeit-mojprop-candidate-20261122": "mojprop-candidate",
+    "/home/zomorod2/Saeit-mojprop-runtime-20261127": "mojprop-runtime",
+    "/home/zomorod2/Saeit-mojprop-live-20261127": "mojprop-live",
     "/home/zomorod2/Saeit-staging": "saeit-staging",
+    "/home/zomorod2/Saeit": "saeit-main",
     "/home/zomorod2/mojplaywin.com": "mojplaywin-public",
 }
 HOST_KEYS = {"domain", "domain_name", "app_uri", "base_uri", "url", "uri"}
@@ -45,7 +49,9 @@ def _walk_records(node, depth=0):
             else:
                 for root in roots[:3]:
                     normalized = root.strip().rstrip("/")
-                    yield ROOTS.get(normalized, "other")
+                    label = next((name for known, name in sorted(ROOTS.items(), key=lambda item: len(item[0]), reverse=True)
+                                  if normalized == known or normalized.startswith(known + "/")), "other")
+                    yield label
         for value in list(node.values())[:100]:
             if isinstance(value, (dict, list)):
                 yield from _walk_records(value, depth + 1)
