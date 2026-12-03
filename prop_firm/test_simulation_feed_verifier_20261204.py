@@ -1,0 +1,128 @@
+"""Pure cryptographic contract tests for the MojProp quote boundary."""
+import base64
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+import unittest
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from prop_firm.simulation_feed import (
+    Ed25519FeedVerifier, FeedVerificationError, SignedQuoteEnvelope,
+    TrustedProviderKey,
+)
+
+NOW = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+NOW_TEXT = NOW.isoformat()
+
+
+class FeedVerifierTests(unittest.TestCase):
+    def setUp(self):
+        self.private = Ed25519PrivateKey.generate()
+        public = self.private.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        self.trusted = TrustedProviderKey(
+            provider_id="provider-fixture", key_id="key-fixture-1",
+            public_key_b64=base64.b64encode(public).decode("ascii"),
+            license_reference="license-fixture", licensed_symbols=("EURUSD",),
+            valid_from=(NOW - timedelta(days=1)).isoformat(),
+            valid_until=(NOW + timedelta(days=1)).isoformat(),
+        )
+        self.verifier = Ed25519FeedVerifier((self.trusted,), first_sequence=10)
+
+    def envelope(self, **changes):
+        values = dict(
+            provider_id="provider-fixture", key_id="key-fixture-1",
+            license_reference="license-fixture", symbol="EURUSD",
+            bid="1.10000", ask="1.10010", observed_at=NOW.isoformat(),
+            sequence=10, issued_at=(NOW - timedelta(seconds=1)).isoformat(),
+            expires_at=(NOW + timedelta(seconds=30)).isoformat(),
+            previous_digest=None, signature_b64="",
+        )
+        values.update(changes)
+        unsigned = SignedQuoteEnvelope(**values)
+        values["signature_b64"] = base64.b64encode(
+            self.private.sign(unsigned.canonical_payload())
+        ).decode("ascii")
+        return SignedQuoteEnvelope(**values)
+
+    def test_valid_signature_returns_verified_quote_and_advances_chain(self):
+        result = self.verifier.verify(self.envelope(), now=NOW_TEXT)
+        self.assertTrue(result.signature_verified)
+        self.assertEqual(result.provider_id, "provider-fixture")
+        self.assertEqual(result.bid, Decimal("1.10000"))
+        self.assertEqual(result.sequence, 10)
+        self.assertEqual(len(result.envelope_digest), 64)
+
+    def test_tampered_price_rejected_without_advancing_sequence(self):
+        envelope = self.envelope()
+        tampered = SignedQuoteEnvelope(**{**envelope.__dict__, "ask": "1.10100"})
+        with self.assertRaisesRegex(FeedVerificationError, "signature_invalid"):
+            self.verifier.verify(tampered, now=NOW_TEXT)
+        self.assertEqual(self.verifier._next_sequence, 10)
+
+    def test_unknown_or_revoked_key_rejected(self):
+        unknown = self.envelope(key_id="attacker-key")
+        with self.assertRaisesRegex(FeedVerificationError, "key_not_trusted"):
+            self.verifier.verify(unknown, now=NOW_TEXT)
+        revoked = TrustedProviderKey(**{**self.trusted.__dict__, "revoked": True})
+        verifier = Ed25519FeedVerifier((revoked,), first_sequence=10)
+        with self.assertRaisesRegex(FeedVerificationError, "key_revoked"):
+            verifier.verify(self.envelope(), now=NOW_TEXT)
+
+    def test_wrong_provider_license_or_symbol_rejected(self):
+        for changes in (
+            {"provider_id": "other"},
+            {"license_reference": "other"},
+            {"symbol": "BTCUSDT"},
+        ):
+            with self.subTest(changes=changes):
+                with self.assertRaisesRegex(FeedVerificationError, "license_scope"):
+                    self.verifier.verify(self.envelope(**changes), now=NOW_TEXT)
+
+    def test_stale_and_expired_envelopes_rejected(self):
+        stale = self.envelope(observed_at=(NOW - timedelta(seconds=20)).isoformat())
+        with self.assertRaisesRegex(FeedVerificationError, "stale_or_future"):
+            self.verifier.verify(stale, now=NOW_TEXT)
+        expired = self.envelope(expires_at=(NOW - timedelta(seconds=1)).isoformat())
+        with self.assertRaisesRegex(FeedVerificationError, "time_invalid"):
+            self.verifier.verify(expired, now=NOW_TEXT)
+
+    def test_sequence_gap_and_replay_rejected(self):
+        with self.assertRaisesRegex(FeedVerificationError, "sequence_gap"):
+            self.verifier.verify(self.envelope(sequence=11), now=NOW_TEXT)
+        first = self.verifier.verify(self.envelope(), now=NOW_TEXT)
+        with self.assertRaisesRegex(FeedVerificationError, "sequence_gap"):
+            self.verifier.verify(self.envelope(), now=NOW_TEXT)
+        second = self.envelope(sequence=11, previous_digest=first.envelope_digest)
+        self.assertEqual(self.verifier.verify(second, now=NOW_TEXT).sequence, 11)
+
+    def test_chain_break_rejected(self):
+        with self.assertRaisesRegex(FeedVerificationError, "chain_break"):
+            self.verifier.verify(self.envelope(previous_digest="a" * 64), now=NOW_TEXT)
+        self.assertEqual(self.verifier._next_sequence, 10)
+
+    def test_crossed_and_excessive_spread_rejected(self):
+        crossed = self.envelope(bid="1.2", ask="1.1")
+        with self.assertRaisesRegex(FeedVerificationError, "crossed_quote"):
+            self.verifier.verify(crossed, now=NOW_TEXT)
+        wide = self.envelope(bid="1.0", ask="1.2")
+        with self.assertRaisesRegex(FeedVerificationError, "spread_outside"):
+            self.verifier.verify(wide, now=NOW_TEXT)
+
+    def test_duplicate_trusted_key_id_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unique key IDs"):
+            Ed25519FeedVerifier((self.trusted, self.trusted), first_sequence=10)
+
+    def test_forged_signature_is_rejected(self):
+        with self.assertRaisesRegex(FeedVerificationError, "signature_invalid"):
+            self.verifier.verify(
+                self.envelope(signature_b64=base64.b64encode(b"x" * 64).decode()),
+                now=NOW_TEXT,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
