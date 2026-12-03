@@ -138,7 +138,9 @@ class EducationPlatformTests(TestCase):
         user = get_user_model().objects.create_user(username="unpaid-file-reader", password="pass")
         self.client.force_login(user)
         asset = self._make_private_asset()
-        with TemporaryDirectory() as root, override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root):
+        with TemporaryDirectory() as root, TemporaryDirectory() as docroot, override_settings(
+            MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root, MPW_MOJPROP_DOCUMENT_ROOT=docroot
+        ):
             response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
         self.assertEqual(response.status_code, 403)
         self.assertEqual(EducationPrivateAssetAccess.objects.count(), 0)
@@ -157,8 +159,26 @@ class EducationPlatformTests(TestCase):
         user = get_user_model().objects.create_user(username="public-root-reader", password="pass")
         self.client.force_login(user)
         asset = self._make_private_asset()
-        with TemporaryDirectory(dir=settings.BASE_DIR) as root:
-            with override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root):
+        with TemporaryDirectory(dir=settings.BASE_DIR) as root, TemporaryDirectory() as docroot:
+            with override_settings(
+                MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root, MPW_MOJPROP_DOCUMENT_ROOT=docroot
+            ):
+                with patch("core.academy_views._has_paid_course_access", return_value=True):
+                    response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(EducationPrivateAssetAccess.objects.count(), 0)
+
+    def test_private_education_download_rejects_private_root_inside_document_root(self):
+        user = get_user_model().objects.create_user(username="public-html-reader", password="pass")
+        self.client.force_login(user)
+        asset = self._make_private_asset()
+        with TemporaryDirectory() as docroot:
+            private_root = Path(docroot) / "private-assets"
+            private_root.mkdir()
+            with override_settings(
+                MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=str(private_root),
+                MPW_MOJPROP_DOCUMENT_ROOT=docroot,
+            ):
                 with patch("core.academy_views._has_paid_course_access", return_value=True):
                     response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
         self.assertEqual(response.status_code, 503)
@@ -179,7 +199,9 @@ class EducationPlatformTests(TestCase):
         user = get_user_model().objects.create_user(username="path-traversal-reader", password="pass")
         self.client.force_login(user)
         asset = self._make_private_asset(storage_key="../outside.pdf")
-        with TemporaryDirectory() as root, override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root):
+        with TemporaryDirectory() as root, TemporaryDirectory() as docroot, override_settings(
+            MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root, MPW_MOJPROP_DOCUMENT_ROOT=docroot
+        ):
             with patch("core.academy_views._has_paid_course_access", return_value=True):
                 response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
         self.assertEqual(response.status_code, 404)
@@ -190,7 +212,9 @@ class EducationPlatformTests(TestCase):
         self.client.force_login(user)
         payload = b"verified paid MojProp education file"
         asset = self._make_private_asset(payload=payload)
-        with TemporaryDirectory() as root, override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root):
+        with TemporaryDirectory() as root, TemporaryDirectory() as docroot, override_settings(
+            MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root, MPW_MOJPROP_DOCUMENT_ROOT=docroot
+        ):
             target = Path(root) / "course" / "lesson.pdf"
             target.parent.mkdir(parents=True)
             target.write_bytes(payload)
@@ -208,7 +232,9 @@ class EducationPlatformTests(TestCase):
         self.client.force_login(user)
         payload = b"original bytes"
         asset = self._make_private_asset(payload=payload)
-        with TemporaryDirectory() as root, override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root):
+        with TemporaryDirectory() as root, TemporaryDirectory() as docroot, override_settings(
+            MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root, MPW_MOJPROP_DOCUMENT_ROOT=docroot
+        ):
             target = Path(root) / "course" / "lesson.pdf"
             target.parent.mkdir(parents=True)
             target.write_bytes(b"tampered bytes")
