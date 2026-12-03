@@ -1,13 +1,15 @@
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from scripts.mojprop_cpanel_docroot_passenger_readonly_c135 import inspect
+from scripts import mojprop_cpanel_docroot_passenger_readonly_c135 as c135
 
 
 class MojPropCPanelDocrootPassengerC135Tests(unittest.TestCase):
     def test_exact_domain_docroot_is_classified_without_paths(self):
-        with patch("scripts.mojprop_cpanel_docroot_passenger_readonly_c135._safe_docroot", return_value=None):
-            report = inspect({"addon_domains": [
+        with patch.object(c135, "_safe_docroot", return_value=None):
+            report = c135.inspect({"addon_domains": [
                 {"domain": "mojprop.top", "documentroot": "/home/zomorod2/Saeit-mojprop-candidate-20261122"},
                 {"domain": "other.test", "documentroot": "/home/zomorod2/other"},
             ]})
@@ -17,21 +19,47 @@ class MojPropCPanelDocrootPassengerC135Tests(unittest.TestCase):
         self.assertFalse(report["htaccess_content_emitted"])
 
     def test_www_domain_and_unknown_root_are_not_guessed(self):
-        with patch("scripts.mojprop_cpanel_docroot_passenger_readonly_c135._safe_docroot", return_value=None):
-            report = inspect({"addon_domains": [
+        with patch.object(c135, "_safe_docroot", return_value=None):
+            report = c135.inspect({"addon_domains": [
                 {"domain": "www.mojprop.top", "documentroot": "/home/zomorod2/unmapped"},
             ]})
         self.assertEqual(report["domains"][0]["docroot_class"], "other")
         self.assertEqual(report["domains"][0]["passenger_app_root_class"], "absent")
 
+    def test_actual_docroot_htaccess_directives_are_classified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "docroot"
+            root.mkdir()
+            (root / ".htaccess").write_text(
+                "PassengerAppRoot /home/zomorod2/Saeit-mojprop-candidate-20261122\n"
+                "PassengerPython /home/zomorod2/venv/bin/python\n"
+                "PassengerStartupFile passenger_wsgi.py\n",
+                encoding="utf-8",
+            )
+            with patch.object(c135, "HOME", Path(tmp)), patch.object(
+                c135, "ROOTS", {str(root): "mojprop-candidate"}
+            ):
+                report = c135.inspect({"domains": [
+                    {"domain": "mojprop.top", "documentroot": str(root)}
+                ]})
+        item = report["domains"][0]
+        self.assertTrue(item["htaccess_readable"])
+        self.assertEqual(item["passenger_app_root_class"], "mojprop-candidate")
+        self.assertTrue(item["passenger_python_directive_present"])
+        self.assertTrue(item["passenger_startup_directive_present"])
+        self.assertTrue(item["docroot_matches_passenger_root"])
+
     def test_missing_domain_data_is_unavailable_not_success(self):
-        report = inspect(None)
+        with patch.object(c135, "_uapi_domains_data", return_value=None):
+            report = c135.inspect(None)
         self.assertFalse(report["uapi_query_completed"])
         self.assertEqual(report["matching_domain_records"], 0)
 
     def test_read_only_contract_is_explicit(self):
-        with patch("scripts.mojprop_cpanel_docroot_passenger_readonly_c135._safe_docroot", return_value=None):
-            report = inspect({"domains": [{"domain": "mojprop.top", "documentroot": "/home/zomorod2/x"}]})
+        with patch.object(c135, "_safe_docroot", return_value=None):
+            report = c135.inspect({"domains": [
+                {"domain": "mojprop.top", "documentroot": "/home/zomorod2/x"}
+            ]})
         for key in ("database_accessed", "customer_data_accessed", "files_modified",
                     "service_restarted", "payment_created", "email_sent",
                     "deployment_authorized", "cost_incurred"):
