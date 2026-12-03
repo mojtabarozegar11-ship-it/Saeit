@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from prop_firm.simulation_feed import (
     Ed25519FeedVerifier, FeedVerificationError, SignedQuoteEnvelope,
-    TrustedProviderKey,
+    TrustedProviderKey, VerifiedQuote,
 )
 
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
@@ -51,11 +51,21 @@ class FeedVerifierTests(unittest.TestCase):
 
     def test_valid_signature_returns_verified_quote_and_advances_chain(self):
         result = self.verifier.verify(self.envelope(), now=NOW_TEXT)
-        self.assertTrue(result.signature_verified)
+        self.assertIsInstance(result, VerifiedQuote)
         self.assertEqual(result.provider_id, "provider-fixture")
         self.assertEqual(result.bid, Decimal("1.10000"))
         self.assertEqual(result.sequence, 10)
         self.assertEqual(len(result.envelope_digest), 64)
+
+    def test_verified_quote_cannot_be_forged_by_direct_construction(self):
+        with self.assertRaisesRegex(ValueError, "created by Ed25519FeedVerifier"):
+            VerifiedQuote(
+                provider_id="provider-fixture", key_id="key-fixture-1",
+                license_reference="license-fixture", symbol="EURUSD",
+                bid=Decimal("1.1"), ask=Decimal("1.1001"),
+                observed_at=NOW, sequence=10, envelope_digest="a" * 64,
+                previous_digest=None, _verification_token=object(),
+            )
 
     def test_tampered_price_rejected_without_advancing_sequence(self):
         envelope = self.envelope()
