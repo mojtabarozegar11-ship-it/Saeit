@@ -1,5 +1,3 @@
-[Reading 836 lines from start (total: 836 lines, 0 remaining)]
-
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
