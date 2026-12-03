@@ -43,9 +43,10 @@ class FeedVerifierTests(unittest.TestCase):
         )
         values.update(changes)
         unsigned = SignedQuoteEnvelope(**values)
-        values["signature_b64"] = base64.b64encode(
-            self.private.sign(unsigned.canonical_payload())
-        ).decode("ascii")
+        if not values["signature_b64"]:
+            values["signature_b64"] = base64.b64encode(
+                self.private.sign(unsigned.canonical_payload())
+            ).decode("ascii")
         return SignedQuoteEnvelope(**values)
 
     def test_valid_signature_returns_verified_quote_and_advances_chain(self):
