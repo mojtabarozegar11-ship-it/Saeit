@@ -14,8 +14,8 @@ from .models import (
     EducationTrack, EducationCourse, EducationResource, EducationLesson,
     EducationEnrollment, EducationProgress, EducationBookmark,
     EducationAssessment, EducationQuestion, EducationAttempt, EducationCertificate,
-    EducationPrivateAsset, EducationPrivateAssetAccess,
 )
+from mojprop_education.models import EducationPrivateAsset, EducationPrivateAssetAccess
 
 
 def academy(request):
