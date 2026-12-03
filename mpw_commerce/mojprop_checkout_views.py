@@ -86,7 +86,7 @@ def mojprop_create_order(request):
 @csrf_protect
 @require_POST
 def mojprop_wallet_challenge(request):
-    blocked = _buyer_and_host(request, "MPW_COMMERCE_BUYER_SIGNATURE_ENABLED")
+    blocked = _buyer_and_host(request, "MPW_MOJPROP_BUYER_SIGNATURE_ENABLED")
     if blocked:
         return blocked
     try:
@@ -126,7 +126,7 @@ def mojprop_wallet_signature(request):
 @csrf_protect
 @require_POST
 def mojprop_issue_invoice(request):
-    blocked = _buyer_and_host(request, "MPW_COMMERCE_INVOICING_ENABLED")
+    blocked = _buyer_and_host(request, "MPW_MOJPROP_INVOICING_ENABLED")
     if blocked:
         return blocked
     try:
