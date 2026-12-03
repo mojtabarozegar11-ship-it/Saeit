@@ -6,7 +6,7 @@ separately approved provider-key registry. Boolean claims never authenticate.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import base64
@@ -116,6 +116,9 @@ class SignedQuoteEnvelope:
         ).encode("ascii")
 
 
+_VERIFIED_QUOTE_TOKEN = object()
+
+
 @dataclass(frozen=True)
 class VerifiedQuote:
     provider_id: str
@@ -128,7 +131,11 @@ class VerifiedQuote:
     sequence: int
     envelope_digest: str
     previous_digest: Optional[str]
-    signature_verified: bool = True
+    _verification_token: object = field(repr=False, compare=False)
+
+    def __post_init__(self):
+        if self._verification_token is not _VERIFIED_QUOTE_TOKEN:
+            raise ValueError("VerifiedQuote must be created by Ed25519FeedVerifier")
 
 
 class Ed25519FeedVerifier:
@@ -227,6 +234,7 @@ class Ed25519FeedVerifier:
             license_reference=key.license_reference, symbol=envelope.symbol,
             bid=bid, ask=ask, observed_at=observed, sequence=envelope.sequence,
             envelope_digest=digest, previous_digest=envelope.previous_digest,
+            _verification_token=_VERIFIED_QUOTE_TOKEN,
         )
         self._next_sequence += 1
         self._last_digest = digest
