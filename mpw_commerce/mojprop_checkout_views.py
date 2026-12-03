@@ -107,7 +107,7 @@ def mojprop_wallet_challenge(request):
 @csrf_protect
 @require_POST
 def mojprop_wallet_signature(request):
-    blocked = _buyer_and_host(request, "MPW_COMMERCE_BUYER_SIGNATURE_ENABLED")
+    blocked = _buyer_and_host(request, "MPW_MOJPROP_BUYER_SIGNATURE_ENABLED")
     if blocked:
         return blocked
     try:
