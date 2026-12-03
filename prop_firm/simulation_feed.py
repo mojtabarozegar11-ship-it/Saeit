@@ -201,6 +201,10 @@ class Ed25519FeedVerifier:
         key_end = _aware(key.valid_until, "key_valid_until")
         if not key_start <= current < key_end:
             raise FeedVerificationError("provider_key_outside_validity")
+        # A currently valid key must not authenticate an attestation whose
+        # claimed issuance or expiry escapes that key's licensed validity.
+        if not key_start <= issued < key_end or expires > key_end:
+            raise FeedVerificationError("attestation_outside_key_validity")
         if issued > current + self._future_skew or expires <= current or expires <= issued:
             raise FeedVerificationError("attestation_time_invalid")
         if expires - issued > timedelta(minutes=5):
