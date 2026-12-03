@@ -31,7 +31,7 @@ class MojPropCPanelDocrootPassengerC135Tests(unittest.TestCase):
             root = Path(tmp) / "docroot"
             root.mkdir()
             (root / ".htaccess").write_text(
-                "PassengerAppRoot /home/zomorod2/Saeit-mojprop-candidate-20261122\n"
+                f"PassengerAppRoot {root}\n"
                 "PassengerPython /home/zomorod2/venv/bin/python\n"
                 "PassengerStartupFile passenger_wsgi.py\n",
                 encoding="utf-8",
