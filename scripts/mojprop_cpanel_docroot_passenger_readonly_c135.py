@@ -97,7 +97,7 @@ def _passenger_app_root_token_class(app_root):
     token = app_root.strip()
     if token.startswith("/"):
         return "absolute"
-    if token.startswith("~") or re.search(r"\\$[A-Za-z_][A-Za-z0-9_]*|\\$\\{[^}]+\\}|%[A-Za-z_][A-Za-z0-9_]*%", token):
+    if token.startswith("~") or re.search(r"\$[A-Za-z_][A-Za-z0-9_]*|\$\{[^}]+\}|%[A-Za-z_][A-Za-z0-9_]*%", token):
         return "variable-or-home-relative"
     return "relative-literal"
 
