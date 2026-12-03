@@ -1,0 +1,154 @@
+name: MojProp cPanel database catalog — owner-only read-only
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/mojprop-cpanel-database-catalog-readonly-20261201.yml"
+      - "scripts/mojprop_cpanel_database_catalog_readonly_20261201.py"
+      - "tests/test_mojprop_cpanel_database_catalog_readonly_20261201.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mojprop-cpanel-database-catalog-readonly
+  cancel-in-progress: false
+
+jobs:
+  owner_cpanel_readonly_catalog:
+    if: >-
+      github.repository == 'mojtabarozegar11-ship-it/Saeit' &&
+      github.actor == 'mojtabarozegar11-ship-it' &&
+      github.event.pull_request.user.login == 'mojtabarozegar11-ship-it' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, factory-vps]
+    timeout-minutes: 8
+    steps:
+      - name: Checkout exact owner-authored PR head without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Validate source and sanitization tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -L scripts/mojprop_cpanel_database_catalog_readonly_20261201.py
+          python3 -B -m py_compile scripts/mojprop_cpanel_database_catalog_readonly_20261201.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_cpanel_database_catalog_readonly_20261201 -q
+
+      - name: Prepare fingerprint-pinned VPS to cPanel SSH relay
+        shell: bash
+        env:
+          VPS_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          HOST_KEY: ${{ secrets.SAEIT_HOST_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${VPS_KEY:?}"
+          : "${HOST_KEY:?}"
+          umask 077
+          d="$RUNNER_TEMP/mojprop-cpanel-catalog"
+          install -d -m 700 "$d"
+          printf '%s' "$VPS_KEY" | python3 -c 'import sys;s=sys.stdin.read();sys.stdout.write(s.replace("\r\n","\n").replace("\r","").replace("\\n","\n").rstrip()+"\n")' > "$d/vps.key"
+          printf '%s' "$HOST_KEY" | python3 -c 'import sys;s=sys.stdin.read();sys.stdout.write(s.replace("\r\n","\n").replace("\r","").replace("\\n","\n").rstrip()+"\n")' > "$d/host.key"
+          chmod 600 "$d/vps.key" "$d/host.key"
+          ssh-keygen -y -P '' -f "$d/vps.key" >/dev/null
+          ssh-keygen -y -P '' -f "$d/host.key" >/dev/null
+          ssh-keyscan -T 10 -t rsa 127.0.0.1 > "$d/vps.known" 2>/dev/null
+          test -s "$d/vps.known"
+          test "$(ssh-keygen -lf "$d/vps.known" -E sha256 | awk '{print $2}' | sort -u)" = "SHA256:AYdzF3K5uSwAXElE1w/dKo04iT2BbMGwHbRA2Cu4rrs"
+          cat > "$d/config" <<EOF
+          Host saeit-vps
+            HostName 127.0.0.1
+            User githubops
+            Port 22
+            IdentityFile $d/vps.key
+            UserKnownHostsFile $d/vps.known
+          Host saeit-cpanel
+            HostName zohal.pws-dns.net
+            User zomorod2
+            Port 1396
+            IdentityFile $d/host.key
+            UserKnownHostsFile $d/host.known
+            ProxyJump saeit-vps
+          Host *
+            StrictHostKeyChecking yes
+            IdentitiesOnly yes
+            BatchMode yes
+            ConnectTimeout 15
+            ConnectionAttempts 1
+            ForwardAgent no
+            RequestTTY no
+          EOF
+          chmod 600 "$d/config"
+          scan="$(ssh -F "$d/config" saeit-vps 'timeout 15s ssh-keyscan -T 8 -p 1396 -t ed25519 zohal.pws-dns.net' 2>/dev/null)"
+          test -n "$scan"
+          printf '%s\n' "$scan" > "$d/host.candidate"
+          test "$(ssh-keygen -lf "$d/host.candidate" -E sha256 | awk '{print $2}' | sort -u)" = "SHA256:7gQbDdrCVLFQRVdY6DAw8lF70jvlPfbJQslYn787E04"
+          cp "$d/host.candidate" "$d/host.known"
+          echo "CPANEL_PINNED_RELAY=verified"
+
+      - name: Read cPanel database catalog and user grants via read-only UAPI
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/mojprop-cpanel-catalog"
+          timeout 90s ssh -T -F "$d/config" saeit-cpanel \
+            'test "$(id -un)" = zomorod2 && exec python3 -B -' \
+            < scripts/mojprop_cpanel_database_catalog_readonly_20261201.py \
+            | tee "$RUNNER_TEMP/mojprop-cpanel-catalog-$GITHUB_RUN_ID.log"
+
+      - name: Validate sanitized result and retain short-lived evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/mojprop-cpanel-catalog-$GITHUB_RUN_ID.log" <<'PY'
+          import json, sys
+          prefix = "MOJPROP_CPANEL_DATABASE_CATALOG_READONLY="
+          lines = [x for x in open(sys.argv[1], encoding="utf-8") if x.startswith(prefix)]
+          assert len(lines) == 1, "MISSING_OR_DUPLICATE_RESULT"
+          data = json.loads(lines[0][len(prefix):])
+          assert data["schema"] == "mojprop.cpanel.database_catalog.readonly.v1"
+          assert data["read_only"] is True
+          assert data["account_identity_verified"] is True
+          assert data["uapi_query_completed"] is True
+          assert data["database_catalog_recognized"] is True
+          assert data["grant_inspection_complete"] is True
+          assert data["candidate_database_count"] == data["mojprop_candidate_count"]
+          assert data["inspected_user_count"] == (
+              data["read_only_user_count"] +
+              data["write_capable_user_count"] +
+              data["no_privilege_user_count"]
+          )
+          assert data["no_database_usernames_disclosed"] is True
+          assert data["no_database_names_disclosed"] is True
+          assert data["no_database_credentials_read"] is True
+          assert data["no_database_connection_opened"] is True
+          assert data["no_application_rows_read"] is True
+          assert data["sql_changes"] == 0
+          assert data["files_created"] == 0 and data["files_deleted"] == 0
+          assert data["backup_or_restore_performed"] is False
+          assert data["production_release_authorized"] is False
+          assert data["error_category"] == "NONE"
+          print(lines[0], end="")
+          PY
+          echo "cPanel database catalog checked using read-only UAPI only; names and credentials withheld." >> "$GITHUB_STEP_SUMMARY"
+          echo "No DB connection, SQL query, DDL, backup, restore, or production mutation." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload sanitized database catalog evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mojprop-cpanel-catalog-${{ github.run_id }}
+          path: ${{ runner.temp }}/mojprop-cpanel-catalog-${{ github.run_id }}.log
+          if-no-files-found: error
+          retention-days: 2
+
+      - name: Remove runner-only keys and evidence
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/mojprop-cpanel-catalog"
+          rm -f -- "$RUNNER_TEMP/mojprop-cpanel-catalog-$GITHUB_RUN_ID.log"
