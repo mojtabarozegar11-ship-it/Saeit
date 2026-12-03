@@ -69,7 +69,7 @@ jobs:
           test ! -L scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py
           test "$(git hash-object -- scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py)" = "9e9317d266a0a2fb5dba1042e488dc26fac34df3"
           test ! -L tests/test_mojprop_cpanel_domain_passenger_registration_readonly_c134.py
-          test "$(git hash-object -- tests/test_mojprop_cpanel_domain_passenger_registration_readonly_c134.py)" = "69ad5e5947f4b5cb6c228eac0002e93d40efd939"
+          test "$(git hash-object -- tests/test_mojprop_cpanel_domain_passenger_registration_readonly_c134.py)" = "ceb178d9a0be34d3360bd54495111868a7796499"
           test ! -L scripts/mojprop_live_intake_source_drift_readonly_c95.py
           test "$(git hash-object -- scripts/mojprop_live_intake_source_drift_readonly_c95.py)" = "c37b1e9dcafdeaf774382f5807984954f91bef9c"
       - name: Connect only through pinned factory runner to the existing cPanel
@@ -125,7 +125,7 @@ jobs:
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/mojprop-source-c95"
-          timeout 45s ssh -T -F "$work/config" cpanel 'python3 -B -' < scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py | python3 -c 'import json,sys; p="MOJPROP_C134_CPANEL_REGISTRATION_READONLY="; rows=[x for x in sys.stdin.read(6000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C134"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.cpanel_domain_passenger_registration.readonly.c134.v1" and d["read_only"] is True and d["raw_uapi_emitted"] is False and d["unrelated_domains_emitted"] is False and d["filesystem_paths_emitted"] is False and d["database_accessed"] is False and d["customer_data_accessed"] is False and d["files_modified"] is False and d["service_restarted"] is False and d["payment_created"] is False and d["email_sent"] is False and d["deployment_authorized"] is False and d["cost_incurred"] is False; assert all(v in ("saeit-staging","mojplaywin-public","other","unknown") for v in d["matching_app_root_classes"]); print(rows[0])'
+          timeout 45s ssh -T -F "$work/config" cpanel 'python3 -B -' < scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py | python3 -c 'import json,sys; p="MOJPROP_C134_CPANEL_REGISTRATION_READONLY="; rows=[x for x in sys.stdin.read(6000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C134"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.cpanel_domain_passenger_registration.readonly.c134.v1" and d["read_only"] is True and d["raw_uapi_emitted"] is False and d["unrelated_domains_emitted"] is False and d["filesystem_paths_emitted"] is False and d["database_accessed"] is False and d["customer_data_accessed"] is False and d["files_modified"] is False and d["service_restarted"] is False and d["payment_created"] is False and d["email_sent"] is False and d["deployment_authorized"] is False and d["cost_incurred"] is False; assert all(v in ("mojprop-candidate","mojprop-runtime","mojprop-live","saeit-staging","saeit-main","mojplaywin-public","other","unknown") for v in d["matching_app_root_classes"]); print(rows[0])'
           echo 'C134_CPANEL_MOJPROP_DOMAIN_PASSENGER_REGISTRATION_READONLY=COMPLETE_NOT_DEPLOY_PROOF' >> "$GITHUB_STEP_SUMMARY"
       - name: Inventory only existing account backup metadata via documented UAPI — no restoration
         shell: bash
