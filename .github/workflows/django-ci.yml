@@ -112,6 +112,7 @@ jobs:
           MARIADB_USER: mojprop_ci
           MARIADB_PASSWORD: ci-only-mojprop-password
           MARIADB_ROOT_PASSWORD: ci-only-root-password
+          MARIADB_ROOT_HOST: "%"
         ports:
           - 3306:3306
         options: >-
@@ -137,8 +138,8 @@ jobs:
           ALLOWED_HOSTS: localhost,127.0.0.1,testserver
           SECURE_SSL_REDIRECT: "False"
           MOJPROP_CI_DB_NAME: mojprop_ci
-          MOJPROP_CI_DB_USER: mojprop_ci
-          MOJPROP_CI_DB_PASSWORD: ci-only-mojprop-password
+          MOJPROP_CI_DB_USER: root
+          MOJPROP_CI_DB_PASSWORD: ci-only-root-password
           MOJPROP_CI_DB_HOST: 127.0.0.1
           MOJPROP_CI_DB_PORT: "3306"
         run: python -m pytest -q test_mojprop_mariadb_integration.py
