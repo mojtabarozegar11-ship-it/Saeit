@@ -1,5 +1,3 @@
-[Reading 22 lines from start (total: 22 lines, 0 remaining)]
-
 # MojProp private education file delivery
 
 ## Security contract
