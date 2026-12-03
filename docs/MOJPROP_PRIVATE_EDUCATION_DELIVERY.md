@@ -11,9 +11,9 @@
 
 ## Private storage provisioning
 
-Set `MPW_MOJPROP_PRIVATE_EDUCATION_ROOT` to an absolute directory outside the web document root and outside the application base directory. The setting is intentionally empty by default; downloads return HTTP 503 until the private volume is provisioned. The directory must be readable by the Passenger application user and must not be web-served. Recommended permissions are owner-only (`0700`) with restrictive file permissions (`0600`). Do not place files in `static/`, `staticfiles/`, `media/`, `public_html/`, or any URL-addressable directory.
+Set `MPW_MOJPROP_DOCUMENT_ROOT` to the exact, resolved cPanel domain document root and `MPW_MOJPROP_PRIVATE_EDUCATION_ROOT` to an absolute private directory. Both settings are required. The endpoint rejects either nesting direction between the private store, document root and application base directory. Both settings are intentionally empty by default; downloads return HTTP 503 until the paths are provisioned and verified. The private directory must be readable by the Passenger application user and must not be web-served. Recommended permissions are owner-only (`0700`) with restrictive file permissions (`0600`). Do not place files in `static/`, `staticfiles/`, `media/`, `public_html/`, or any URL-addressable directory.
 
-Before enabling the setting in production: provision the directory, verify its real path is outside the domain document root, confirm backup and restore, copy approved assets, calculate SHA-256 and exact byte size, register matching metadata, and run authenticated/unpaid/wrong-tenant/refund/expired/path traversal/symlink/hash-mismatch tests. Do not set this environment variable until these checks and an approved deployment are complete.
+Before enabling the setting in production: provision the directory, verify its real path is disjoint from the exact domain document root and application base directory, confirm backup and restore, copy approved assets, calculate SHA-256 and exact byte size, register matching metadata, and run authenticated/unpaid/wrong-tenant/refund/expired/path traversal/symlink/hash-mismatch tests. Do not set this environment variable until these checks and an approved deployment are complete.
 
 ## Registering an asset
 
