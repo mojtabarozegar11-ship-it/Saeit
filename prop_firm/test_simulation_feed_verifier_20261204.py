@@ -135,5 +135,38 @@ class TestFeedVerifier(unittest.TestCase):
             )
 
 
+    def test_attestation_must_fit_trusted_key_validity_without_state_advance(self):
+        key_start = NOW - timedelta(seconds=10)
+        key_end = NOW + timedelta(seconds=10)
+        trusted = TrustedProviderKey(**{
+            **self.trusted.__dict__,
+            "valid_from": key_start.isoformat(),
+            "valid_until": key_end.isoformat(),
+        })
+        cases = (
+            ("issued_before_key_start", {
+                "issued_at": (NOW - timedelta(seconds=11)).isoformat(),
+                "expires_at": (NOW + timedelta(seconds=5)).isoformat(),
+            }),
+            ("issued_at_key_end", {
+                "issued_at": key_end.isoformat(),
+                "expires_at": (NOW + timedelta(seconds=20)).isoformat(),
+            }),
+            ("expires_after_key_end", {
+                "issued_at": (NOW - timedelta(seconds=1)).isoformat(),
+                "expires_at": (key_end + timedelta(seconds=1)).isoformat(),
+            }),
+        )
+        for label, changes in cases:
+            with self.subTest(label=label):
+                verifier = Ed25519FeedVerifier((trusted,), first_sequence=10)
+                with self.assertRaisesRegex(
+                    FeedVerificationError, "attestation_outside_key_validity"
+                ):
+                    verifier.verify(self.envelope(**changes), now=NOW_TEXT)
+                self.assertEqual(verifier._next_sequence, 10)
+                self.assertIsNone(verifier._last_digest)
+
+
 if __name__ == "__main__":
     unittest.main()
