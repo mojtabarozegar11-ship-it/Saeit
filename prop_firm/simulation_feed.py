@@ -98,10 +98,10 @@ class SignedQuoteEnvelope:
             or any(c not in "0123456789abcdef" for c in self.previous_digest)
         ):
             raise FeedVerificationError("previous_digest_invalid")
+        # Canonicalization validates representation only. Market semantics,
+        # including crossed bid/ask, are checked after signature verification.
         bid = _decimal(self.bid, "bid")
         ask = _decimal(self.ask, "ask")
-        if ask < bid:
-            raise FeedVerificationError("crossed_quote")
         body = {
             "provider_id": self.provider_id, "key_id": self.key_id,
             "license_reference": self.license_reference, "symbol": self.symbol,
@@ -201,8 +201,6 @@ class Ed25519FeedVerifier:
         key_end = _aware(key.valid_until, "key_valid_until")
         if not key_start <= current < key_end:
             raise FeedVerificationError("provider_key_outside_validity")
-        # A currently valid key must not authenticate an attestation whose
-        # claimed issuance or expiry escapes that key's licensed validity.
         if not key_start <= issued < key_end or expires > key_end:
             raise FeedVerificationError("attestation_outside_key_validity")
         if issued > current + self._future_skew or expires <= current or expires <= issued:
@@ -227,6 +225,8 @@ class Ed25519FeedVerifier:
 
         bid = _decimal(envelope.bid, "bid")
         ask = _decimal(envelope.ask, "ask")
+        if ask < bid:
+            raise FeedVerificationError("crossed_quote")
         midpoint = (bid + ask) / Decimal("2")
         spread_pct = ((ask - bid) / midpoint) * Decimal("100")
         if spread_pct > self._max_spread_pct:
