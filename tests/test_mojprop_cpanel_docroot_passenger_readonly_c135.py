@@ -50,6 +50,14 @@ class MojPropCPanelDocrootPassengerC135Tests(unittest.TestCase):
         self.assertTrue(item["docroot_matches_passenger_root"])
         self.assertEqual(item["passenger_app_root_relation"], "same")
 
+    def test_passenger_app_root_token_syntax_is_classified_without_expansion(self):
+        self.assertEqual(c135._passenger_app_root_token_class("/home/zomorod2/app"), "absolute")
+        self.assertEqual(c135._passenger_app_root_token_class("Saeit-mojprop-candidate"), "relative-literal")
+        self.assertEqual(c135._passenger_app_root_token_class("$HOME/mojprop"), "variable-or-home-relative")
+        self.assertEqual(c135._passenger_app_root_token_class("${HOME}/mojprop"), "variable-or-home-relative")
+        self.assertEqual(c135._passenger_app_root_token_class("~/mojprop"), "variable-or-home-relative")
+        self.assertEqual(c135._passenger_app_root_token_class(""), "unavailable")
+
     def test_passenger_root_relationship_is_classified_without_paths(self):
         docroot = Path("/home/zomorod2/site/public")
         self.assertEqual(c135._passenger_root_relation(docroot, "/home/zomorod2/site"), "passenger-root-ancestor")
