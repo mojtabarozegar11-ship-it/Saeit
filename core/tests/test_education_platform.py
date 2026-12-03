@@ -9,8 +9,9 @@ from core.models import (
     EducationAssessment, EducationQuestion, EducationCourse, EducationEnrollment, EducationLesson,
     EducationPresentation, EducationProgress, EducationResource, EducationTrack,
     EducationCertificate, EducationBookmark, Order, OrderItem, Product,
-    LedgerEntry, EducationPrivateAsset, EducationPrivateAssetAccess,
+    LedgerEntry,
 )
+from mojprop_education.models import EducationPrivateAsset, EducationPrivateAssetAccess
 from mpw_commerce.models import (
     CommerceInvoice, CommerceReceipt, CommerceFulfillment, CommerceOrderRequest,
 )
