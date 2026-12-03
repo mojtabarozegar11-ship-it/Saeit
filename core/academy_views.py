@@ -291,5 +291,3 @@ def education_assessment_submit(request, slug, assessment_id):
         "course": course, "assessment": assessment, "attempt": attempt,
         "correct": correct, "total": len(questions),
     })
-
-[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
