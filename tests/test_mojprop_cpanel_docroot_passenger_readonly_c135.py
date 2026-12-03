@@ -57,6 +57,8 @@ class MojPropCPanelDocrootPassengerC135Tests(unittest.TestCase):
         self.assertEqual(c135._passenger_root_relation(docroot, "/home/zomorod2/other-app"), "unrelated-owner-local-path")
         self.assertEqual(c135._passenger_root_relation(docroot, "/etc/passenger"), "outside-owner-home")
         self.assertEqual(c135._passenger_root_relation(docroot, "/home/zomorod2/../etc"), "unsafe")
+        self.assertEqual(c135._passenger_root_relation(docroot, "Saeit-mojprop-candidate"), "relative-or-variable")
+        self.assertEqual(c135._passenger_root_relation(docroot, "$HOME/mojprop"), "relative-or-variable")
     def test_missing_domain_data_is_unavailable_not_success(self):
         with patch.object(c135, "_uapi_domains_data", return_value=None):
             report = c135.inspect(None)
