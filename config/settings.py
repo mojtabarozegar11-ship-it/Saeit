@@ -1,3 +1,5 @@
+[Reading 379 lines from start (total: 379 lines, 0 remaining)]
+
 from pathlib import Path
 
 try:
@@ -274,6 +276,12 @@ LANGUAGE_CODE = "fa-ir"
 TIME_ZONE = "Asia/Tehran"
 USE_I18N = True
 USE_TZ = True
+# Paid MojProp education assets must live outside the public document root.
+# Empty means downloads fail closed with HTTP 503 until a private volume is provisioned.
+MPW_MOJPROP_PRIVATE_EDUCATION_ROOT = env(
+    "MPW_MOJPROP_PRIVATE_EDUCATION_ROOT", default=""
+)
+
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STORAGES = {
