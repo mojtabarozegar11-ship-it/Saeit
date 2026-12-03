@@ -388,6 +388,7 @@ def test_mojprop_order_status_reports_invoice_state_only_with_verified_receipt(
     from django.test import Client
     from django.utils import timezone
     from core.models import Order
+    from core.models import LedgerEntry
     from mpw_commerce.models import (
         CommerceOrderRequest, CommerceInvoice, CommerceReceipt,
     )
@@ -419,6 +420,12 @@ def test_mojprop_order_status_reports_invoice_state_only_with_verified_receipt(
             sender=invoice.expected_sender, recipient=invoice.recipient,
             amount_atomic=invoice.amount_atomic, evidence_digest="b" * 64,
             backend="tron-mainnet-verified", finalized_at=now,
+        )
+        LedgerEntry.objects.create(
+            order=order, payment_intent=None, entry_type="payment",
+            amount=invoice.total_usd, currency="USD",
+            reference=f"mpw-commerce:{invoice.network}:" + "a" * 64,
+            metadata={"commerce_invoice_id": invoice.pk, "evidence_digest": "b" * 64},
         )
     client = Client()
     client.force_login(buyer)
