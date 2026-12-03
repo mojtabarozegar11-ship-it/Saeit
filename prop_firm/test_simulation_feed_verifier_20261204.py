@@ -16,7 +16,7 @@ NOW = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
 NOW_TEXT = NOW.isoformat()
 
 
-class FeedVerifierTests(unittest.TestCase):
+class TestFeedVerifier(unittest.TestCase):
     def setUp(self):
         self.private = Ed25519PrivateKey.generate()
         public = self.private.public_key().public_bytes(
