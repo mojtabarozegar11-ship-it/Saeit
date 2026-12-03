@@ -1,3 +1,5 @@
+[Reading 559 lines from start (total: 559 lines, 0 remaining)]
+
 from django.contrib import admin
 from django.contrib.admin import ModelAdmin
 from django.http import HttpResponse, HttpResponseRedirect
@@ -23,6 +25,7 @@ from .models import (
     EducationTrack, EducationCourse, EducationResource, EducationLesson, EducationPresentation,
     EducationEnrollment, EducationProgress, EducationBookmark, EducationAssessment,
     EducationQuestion, EducationAttempt, EducationCertificate,
+    EducationPrivateAsset, EducationPrivateAssetAccess,
 )
 
 
@@ -126,6 +129,40 @@ class EducationResourceAdmin(ModelAdmin):
     list_filter = ("kind", "active", "approved", "is_free")
     search_fields = ("title", "content")
     ordering = ("sort_order", "id")
+
+@admin.register(EducationPrivateAsset)
+class EducationPrivateAssetAdmin(ModelAdmin):
+    list_display = ("id", "resource", "site_key", "file_name", "file_size", "active", "approved")
+    list_filter = ("site_key", "active", "approved")
+    search_fields = ("file_name", "storage_key", "resource__title")
+    readonly_fields = ("created_at", "updated_at")
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+
+@admin.register(EducationPrivateAssetAccess)
+class EducationPrivateAssetAccessAdmin(ModelAdmin):
+    list_display = ("asset", "user", "created_at")
+    list_filter = ("created_at",)
+    search_fields = ("user__username", "asset__file_name")
+    readonly_fields = ("asset", "user", "created_at", "updated_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
 
 @admin.register(EducationLesson)
 class EducationLessonAdmin(ModelAdmin):
