@@ -133,6 +133,8 @@ def education_course_detail(request, slug):
     progress_map = {}
     bookmarked = False
     if request.user.is_authenticated:
+        enrollment = None
+    if request.user.is_authenticated:
         enrollment = EducationEnrollment.objects.filter(course=course, user=request.user, status="active").first()
         if enrollment:
             progress_map = {p.lesson_id: p for p in enrollment.progress.all()}
