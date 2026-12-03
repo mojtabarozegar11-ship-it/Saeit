@@ -1,0 +1,137 @@
+name: MojProp private restore receipt HMAC — read-only
+
+on:
+  workflow_dispatch:
+    inputs:
+      restore_case_id:
+        description: Numeric private restore case directory ID
+        required: true
+        type: string
+      source_commit:
+        description: Exact 40-character source commit recorded in the receipt
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mojprop-private-restore-hmac-readonly
+  cancel-in-progress: false
+
+jobs:
+  verify-receipt:
+    if: github.repository == 'mojtabarozegar11-ship-it/Saeit' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, factory-vps]
+    timeout-minutes: 8
+    env:
+      HOST_KEY: ${{ secrets.SAEIT_HOST_SSH_PRIVATE_KEY }}
+      VERIFIER_KEY: ${{ secrets.MOJPROP_INDEPENDENT_RESTORE_VERIFIER_KEY }}
+      RESTORE_CASE_ID: ${{ inputs.restore_case_id }}
+      SOURCE_COMMIT: ${{ inputs.source_commit }}
+    steps:
+      - name: Checkout main source without retaining a token
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate pins and required runtime secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RESTORE_CASE_ID" =~ ^[0-9]{1,20}$ ]]
+          [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          test "${#VERIFIER_KEY}" -ge 32
+          test -n "$HOST_KEY"
+          git cat-file -e "${SOURCE_COMMIT}^{commit}"
+          git merge-base --is-ancestor "$SOURCE_COMMIT" origin/main
+          echo "PINNED_SOURCE_COMMIT_ON_MAIN=true"
+          echo "RUNTIME_KEYS_PRESENT=true"
+
+      - name: Copy only the pinned private evidence to ephemeral runner storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$RUNNER_TEMP/mojprop-hmac-ssh-$GITHUB_RUN_ID"
+          local_root="$RUNNER_TEMP/mojprop-hmac-evidence-$GITHUB_RUN_ID"
+          local_case="$local_root/$RESTORE_CASE_ID"
+          remote_root="/home/zomorod2/.mojprop-private-db-restore-evidence"
+          remote_case="$remote_root/$RESTORE_CASE_ID"
+          install -d -m 700 "$d" "$local_root" "$local_case"
+          trap 'rm -rf -- "$d" "$local_root"' EXIT
+          printf '%s' "$HOST_KEY" | python3 -c 'import sys;s=sys.stdin.read();print(s.replace(chr(13)+chr(10),chr(10)).replace(chr(13),"").replace(chr(92)+"n",chr(10)).rstrip()+chr(10),end="")' > "$d/key"
+          chmod 600 "$d/key"
+          ssh-keygen -y -P '' -f "$d/key" >/dev/null
+          timeout 15s ssh-keyscan -T 8 -p 1396 -t ed25519 zohal.pws-dns.net > "$d/known" 2>/dev/null
+          test "$(ssh-keygen -lf "$d/known" -E sha256 | awk '{print $2}' | sort -u)" = "SHA256:7gQbDdrCVLFQRVdY6DAw8lF70jvlPfbJQslYn787E04"
+          printf 'Host cpanel\n HostName zohal.pws-dns.net\n User zomorod2\n Port 1396\n IdentityFile %s/key\n UserKnownHostsFile %s/known\n StrictHostKeyChecking yes\n IdentitiesOnly yes\n BatchMode yes\n ConnectTimeout 10\n ConnectionAttempts 1\n ForwardAgent no\n RequestTTY no\n' "$d" "$d" > "$d/config"
+          chmod 600 "$d/config"
+
+          remote_bytes="$(timeout 20s ssh -T -F "$d/config" cpanel python3 - "$remote_root" "$remote_case" <<'PY'
+          import os, stat, sys
+          from pathlib import Path
+          root, case = map(Path, sys.argv[1:])
+          for path in (root, case):
+              if path.is_symlink() or not path.is_dir() or path.stat().st_uid != os.geteuid() or stat.S_IMODE(path.stat().st_mode) & 0o077:
+                  raise SystemExit("private evidence directory rejected")
+              if any(parent.is_symlink() for parent in path.parents):
+                  raise SystemExit("symlink ancestor rejected")
+          for name in ("full-database.sql.gz", "isolated-restore-evidence.json"):
+              path = case / name
+              if path.is_symlink() or not path.is_file() or path.stat().st_uid != os.geteuid() or stat.S_IMODE(path.stat().st_mode) & 0o077:
+                  raise SystemExit("private evidence file rejected")
+          size = (case / "full-database.sql.gz").stat().st_size
+          if not 1024 <= size <= 1_073_741_824:
+              raise SystemExit("backup size outside bounded transfer limit")
+          if (case / "isolated-restore-evidence.json").stat().st_size > 8192:
+              raise SystemExit("receipt exceeds bounded size")
+          print(size)
+          PY
+          )"
+          [[ "$remote_bytes" =~ ^[0-9]+$ ]]
+          free_kb="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          test "$free_kb" -gt "$(( remote_bytes / 1024 + 65536 ))"
+
+          scp -F "$d/config" "cpanel:$remote_case/full-database.sql.gz" "$local_case/full-database.sql.gz"
+          scp -F "$d/config" "cpanel:$remote_case/isolated-restore-evidence.json" "$local_case/isolated-restore-evidence.json"
+          chmod 600 "$local_case/full-database.sql.gz" "$local_case/isolated-restore-evidence.json"
+          echo "PRIVATE_EVIDENCE_TRANSFERRED_TO_EPHEMERAL_RUNNER=true"
+          echo "REMOTE_FILES_MODIFIED=false"
+
+          LOCAL_EVIDENCE_ROOT="$local_root" python3 - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          from scripts.mojprop_db_release_evidence import verify_database_restore_evidence
+
+          try:
+              run_id = os.environ["RESTORE_CASE_ID"]
+              source_commit = os.environ["SOURCE_COMMIT"]
+              root = Path(os.environ["LOCAL_EVIDENCE_ROOT"])
+              receipt_path = root / run_id / "isolated-restore-evidence.json"
+              receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+              identity = receipt.get("database_identity_sha256")
+              key = os.environ["VERIFIER_KEY"].encode("utf-8")
+              result = verify_database_restore_evidence(
+                  root=root,
+                  run_id=run_id,
+                  source_commit=source_commit,
+                  database_identity_sha256=identity,
+                  verifier_key=key,
+              )
+          except Exception as exc:
+              print("RESTORE_RECEIPT_HMAC_VERIFIED=false")
+              print("VERIFICATION_FAILURE_CLASS=" + type(exc).__name__)
+              sys.exit(1)
+
+          print("RESTORE_RECEIPT_HMAC_VERIFIED=true")
+          print("RUN_ID_PIN_MATCH=true")
+          print("SOURCE_COMMIT_PIN_MATCH=true")
+          print("BACKUP_SNAPSHOT_SHA256=" + result["snapshot_sha256"])
+          print("SIGNED_DATABASE_IDENTITY_SHA256=" + result["database_identity_sha256"])
+          print("LIVE_DATABASE_IDENTITY_MATCH=NOT_CHECKED")
+          print("INDEPENDENT_RESTORE_EXECUTION=NOT_INDEPENDENTLY_OBSERVED")
+          print("PRODUCTION_MUTATION=false")
+          PY
