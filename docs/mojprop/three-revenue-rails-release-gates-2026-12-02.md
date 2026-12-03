@@ -16,7 +16,7 @@
 
 - `core.Order`, `core.OrderItem`, `core.Product`, `core.LedgerEntry` and `core.PaymentIntent` provide shared order/accounting primitives.
 - `mpw_commerce.CommerceInvoice`, `CommerceReceipt` and `CommerceFulfillment` provide an independent invoice/receipt/outbox schema. `mpw_commerce.invoicing` and `mpw_commerce.settlement` contain server-side invoice reservation and independently verified, atomic settlement logic.
-- `mpw_commerce.buyer_wallets` contains a signed buyer-wallet challenge and server-rate adapter. These functions are not proof of a customer-facing MojProp checkout route.
+- `mpw_commerce.buyer_wallets` contains a signed buyer-wallet challenge and server-rate adapter. MojProp-specific, exact-host customer adapters now exist in `mpw_commerce.mojprop_checkout_views` for order creation, wallet challenge/signature and invoice issuance; source registration is in `config/urls.py`. These are source-level integrations only, not proof of live runtime or a released checkout.
 - `mpw_commerce.signal_subscriptions` stores frozen weekly/monthly/quarterly plan terms; `services.mojtaba_signal_catalog` defines the current USD prices; `mpw_commerce.signal_research_delivery` supports human-reviewed research snapshots and private subscription-window rendering.
 - `prop_firm/starter30_live.py` and the `prop_firm` release gates provide the separate Starter30 invoice/settlement path.
 - `core.academy_views` and the education models provide course, enrollment, progress and certificate primitives. They do not by themselves establish a paid MojProp report/course order.
@@ -39,8 +39,8 @@ The implementation now accepts the central TRON invoice rail only when all of th
 ### Paid signals
 
 - The public signal plans are prelaunch offers, not a released checkout.
-- The current `mpw_commerce` checkout/order views and download host checks are MojPlayWin-specific; they must not be exposed on MojProp by changing only a host string.
-- The central buyer-wallet challenge, invoice reservation and settlement modules need a MojProp-only, exact-host route adapter with explicit release flags, customer/order binding, CSRF/rate-limit controls, invoice status/recovery and end-to-end tests.
+- MojPlayWin's generic checkout URLs remain tenant-specific and must not be reused by changing only a host string. MojProp has its own exact-host route adapters and independent release flags; do not treat their presence in source as production availability.
+- MojProp's source route adapters now bind buyer/order/tenant identity, enforce HTTPS, exact host, authentication, CSRF and independent flags for order, wallet challenge/signature and invoice creation. PR #3078 adds a read-only buyer-owned order/invoice status endpoint with no-store responses, cross-tenant 404 isolation and receipt-backed paid-state reporting. Exact-head CI and full integration acceptance are still required; shared rate-limit verification, production worker/runtime binding, live database/backup evidence and end-to-end settlement/delivery remain hard blockers.
 - `publish_reviewed_issue()` is a human-reviewed internal publication function, not an automated live feed or buyer delivery endpoint. No signal generation, recurring renewal worker, paid feed publisher or complete support/revocation portal is proven.
 - No automatic trading, profit guarantee or implied execution is part of this product.
 
