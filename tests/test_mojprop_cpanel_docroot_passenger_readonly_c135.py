@@ -48,7 +48,15 @@ class MojPropCPanelDocrootPassengerC135Tests(unittest.TestCase):
         self.assertTrue(item["passenger_python_directive_present"])
         self.assertTrue(item["passenger_startup_directive_present"])
         self.assertTrue(item["docroot_matches_passenger_root"])
+        self.assertEqual(item["passenger_app_root_relation"], "same")
 
+    def test_passenger_root_relationship_is_classified_without_paths(self):
+        docroot = Path("/home/zomorod2/site/public")
+        self.assertEqual(c135._passenger_root_relation(docroot, "/home/zomorod2/site"), "passenger-root-ancestor")
+        self.assertEqual(c135._passenger_root_relation(docroot, "/home/zomorod2/site/public/app"), "passenger-root-descendant")
+        self.assertEqual(c135._passenger_root_relation(docroot, "/home/zomorod2/other-app"), "unrelated-owner-local-path")
+        self.assertEqual(c135._passenger_root_relation(docroot, "/etc/passenger"), "outside-owner-home")
+        self.assertEqual(c135._passenger_root_relation(docroot, "/home/zomorod2/../etc"), "unsafe")
     def test_missing_domain_data_is_unavailable_not_success(self):
         with patch.object(c135, "_uapi_domains_data", return_value=None):
             report = c135.inspect(None)
