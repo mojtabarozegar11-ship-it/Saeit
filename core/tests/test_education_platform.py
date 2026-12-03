@@ -1,6 +1,9 @@
+[Reading 468 lines from start (total: 468 lines, 0 remaining)]
+
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.conf import settings
 from django.urls import reverse
 
 from core.education_quality import audit_course, publication_ready
@@ -8,7 +11,7 @@ from core.models import (
     EducationAssessment, EducationQuestion, EducationCourse, EducationEnrollment, EducationLesson,
     EducationPresentation, EducationProgress, EducationResource, EducationTrack,
     EducationCertificate, EducationBookmark, Order, OrderItem, Product,
-    LedgerEntry,
+    LedgerEntry, EducationPrivateAsset, EducationPrivateAssetAccess,
 )
 from mpw_commerce.models import (
     CommerceInvoice, CommerceReceipt, CommerceFulfillment, CommerceOrderRequest,
@@ -18,6 +21,10 @@ from django.utils import timezone
 from datetime import timedelta
 from decimal import Decimal
 from uuid import uuid4
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import hashlib
+from unittest.mock import patch
 
 
 class EducationPlatformTests(TestCase):
@@ -108,6 +115,108 @@ class EducationPlatformTests(TestCase):
         self.assertTrue(progress.completed)
         enrollment.refresh_from_db()
         self.assertEqual(enrollment.status, "completed")
+
+    def _make_private_asset(self, storage_key="course/lesson.pdf", payload=b"paid course file"):
+        self.course.is_free = False
+        self.course.save(update_fields=["is_free"])
+        resource = EducationResource.objects.create(
+            course=self.course, kind="جزوه", title="فایل پولی", is_free=False,
+            active=True, approved=True,
+        )
+        return EducationPrivateAsset.objects.create(
+            resource=resource, site_key="mojprop", storage_key=storage_key,
+            file_name="lesson.pdf", content_type="application/pdf",
+            file_size=len(payload), sha256=hashlib.sha256(payload).hexdigest(),
+            active=True, approved=True,
+        )
+
+    def test_private_education_download_requires_login(self):
+        asset = self._make_private_asset()
+        response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
+        self.assertEqual(response.status_code, 302)
+
+    def test_private_education_download_denies_unpaid_customer(self):
+        user = get_user_model().objects.create_user(username="unpaid-file-reader", password="pass")
+        self.client.force_login(user)
+        asset = self._make_private_asset()
+        with TemporaryDirectory() as root, override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root):
+            response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(EducationPrivateAssetAccess.objects.count(), 0)
+
+    def test_private_education_download_fails_closed_without_private_root(self):
+        user = get_user_model().objects.create_user(username="missing-private-root", password="pass")
+        self.client.force_login(user)
+        asset = self._make_private_asset()
+        with override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=""):
+            with patch("core.academy_views._has_paid_course_access", return_value=True):
+                response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(EducationPrivateAssetAccess.objects.count(), 0)
+
+    def test_private_education_download_rejects_storage_inside_public_app_root(self):
+        user = get_user_model().objects.create_user(username="public-root-reader", password="pass")
+        self.client.force_login(user)
+        asset = self._make_private_asset()
+        with TemporaryDirectory(dir=settings.BASE_DIR) as root:
+            with override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root):
+                with patch("core.academy_views._has_paid_course_access", return_value=True):
+                    response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(EducationPrivateAssetAccess.objects.count(), 0)
+
+    def test_private_education_download_rejects_wrong_tenant_asset(self):
+        user = get_user_model().objects.create_user(username="wrong-tenant-reader", password="pass")
+        self.client.force_login(user)
+        asset = self._make_private_asset()
+        asset.site_key = "mojplaywin"
+        asset.save(update_fields=["site_key"])
+        with patch("core.academy_views._has_paid_course_access", return_value=True):
+            response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(EducationPrivateAssetAccess.objects.count(), 0)
+
+    def test_private_education_download_rejects_path_traversal(self):
+        user = get_user_model().objects.create_user(username="path-traversal-reader", password="pass")
+        self.client.force_login(user)
+        asset = self._make_private_asset(storage_key="../outside.pdf")
+        with TemporaryDirectory() as root, override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root):
+            with patch("core.academy_views._has_paid_course_access", return_value=True):
+                response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(EducationPrivateAssetAccess.objects.count(), 0)
+
+    def test_private_education_download_streams_verified_paid_file_and_audits(self):
+        user = get_user_model().objects.create_user(username="paid-file-reader", password="pass")
+        self.client.force_login(user)
+        payload = b"verified paid MojProp education file"
+        asset = self._make_private_asset(payload=payload)
+        with TemporaryDirectory() as root, override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root):
+            target = Path(root) / "course" / "lesson.pdf"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(payload)
+            with patch("core.academy_views._has_paid_course_access", return_value=True):
+                response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(b"".join(response.streaming_content), payload)
+        self.assertEqual(response["Content-Length"], str(len(payload)))
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertEqual(EducationPrivateAssetAccess.objects.filter(asset=asset, user=user).count(), 1)
+
+    def test_private_education_download_rejects_file_hash_mismatch(self):
+        user = get_user_model().objects.create_user(username="tampered-file-reader", password="pass")
+        self.client.force_login(user)
+        payload = b"original bytes"
+        asset = self._make_private_asset(payload=payload)
+        with TemporaryDirectory() as root, override_settings(MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=root):
+            target = Path(root) / "course" / "lesson.pdf"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"tampered bytes")
+            with patch("core.academy_views._has_paid_course_access", return_value=True):
+                response = self.client.get(reverse("education_private_asset_download", args=[asset.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(EducationPrivateAssetAccess.objects.count(), 0)
 
     def test_paid_course_requires_independently_verified_order_receipt(self):
         user = get_user_model().objects.create_user(username="buyer", password="pass")
