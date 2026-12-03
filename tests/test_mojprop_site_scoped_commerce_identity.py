@@ -483,3 +483,47 @@ def test_mojprop_invoice_gate_is_independent_from_legacy_commerce():
     ):
         with pytest.raises(InvoiceRejected, match="Site-specific"):
             reserve_order_invoice(1, "TRX", buyer=buyer, quote=quote)
+
+
+@pytest.mark.django_db
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top"])
+def test_mojprop_wallet_signature_endpoint_uses_its_own_release_gate():
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+
+    buyer = get_user_model().objects.create_user(username="mojprop-signature-route-own-gate")
+    client = Client()
+    client.force_login(buyer)
+    with override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_BUYER_SIGNATURE_ENABLED=True,
+        MPW_COMMERCE_BUYER_SIGNATURE_ENABLED=False,
+    ):
+        response = client.post(
+            "/mojprop-commerce/wallet-signature/", data="{}",
+            content_type="application/json", secure=True, HTTP_HOST="mojprop.top",
+        )
+    # The MojProp gate admits the route; malformed payload is rejected before
+    # any challenge lookup or signature verification.
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+@override_settings(ALLOWED_HOSTS=["testserver", "mojprop.top"])
+def test_legacy_signature_flag_cannot_open_mojprop_wallet_signature_endpoint():
+    from django.contrib.auth import get_user_model
+    from django.test import Client
+
+    buyer = get_user_model().objects.create_user(username="mojprop-signature-route-legacy-flag")
+    client = Client()
+    client.force_login(buyer)
+    with override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_BUYER_SIGNATURE_ENABLED=False,
+        MPW_COMMERCE_BUYER_SIGNATURE_ENABLED=True,
+    ):
+        response = client.post(
+            "/mojprop-commerce/wallet-signature/", data="{}",
+            content_type="application/json", secure=True, HTTP_HOST="mojprop.top",
+        )
+    assert response.status_code == 404
