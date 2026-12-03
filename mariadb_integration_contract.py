@@ -85,9 +85,13 @@ class MojPropMariaDBIntegrationTests(TransactionTestCase):
             "policy_version": "starter30-v1",
         }
         PropSimulationFeedCursor.objects.using(DB).create(**values)
+        # bulk_create bypasses model.save()/full_clean(), proving the database
+        # unique index itself rejects a duplicate scope.
         with self.assertRaises(IntegrityError):
             with transaction.atomic(using=DB):
-                PropSimulationFeedCursor.objects.using(DB).create(**values)
+                PropSimulationFeedCursor.objects.using(DB).bulk_create(
+                    [PropSimulationFeedCursor(**values)]
+                )
 
     def test_cursor_and_event_append_roll_back_atomically(self):
         account = self.make_account()
