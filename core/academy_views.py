@@ -1,13 +1,22 @@
+[Reading 393 lines from start (total: 393 lines, 0 remaining)]
+
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.conf import settings
+from django.views.decorators.http import require_GET
+from pathlib import Path, PurePosixPath
+import hashlib
+import os
+import stat
 from uuid import uuid4
 
 from .models import (
     EducationTrack, EducationCourse, EducationResource, EducationLesson,
     EducationEnrollment, EducationProgress, EducationBookmark,
     EducationAssessment, EducationQuestion, EducationAttempt, EducationCertificate,
+    EducationPrivateAsset, EducationPrivateAssetAccess,
 )
 
 
@@ -193,6 +202,99 @@ def education_issue_certificate(request, slug):
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse({"ok": True, "created": created, "code": certificate.code})
     return redirect("education_dashboard")
+
+
+@login_required
+@require_GET
+def education_private_asset_download(request, asset_id):
+    """Stream a paid MojProp asset only after tenant-scoped settlement verification."""
+    asset = get_object_or_404(
+        EducationPrivateAsset.objects.select_related("resource__course__product"),
+        pk=asset_id,
+        site_key="mojprop",
+        active=True,
+        approved=True,
+        resource__active=True,
+        resource__approved=True,
+        resource__is_free=False,
+        resource__course__active=True,
+        resource__course__approved=True,
+        resource__course__is_free=False,
+    )
+    if not _has_paid_course_access(asset.resource.course, request.user):
+        return JsonResponse({"ok": False, "error": "purchase_required"}, status=403)
+
+    configured_root = str(getattr(settings, "MPW_MOJPROP_PRIVATE_EDUCATION_ROOT", "") or "").strip()
+    if not configured_root:
+        return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+    root = Path(configured_root)
+    if not root.is_absolute():
+        return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+    try:
+        root = root.resolve(strict=True)
+        if not root.is_dir():
+            return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+        # Never permit a private store inside the application/document root.
+        root.relative_to(Path(settings.BASE_DIR).resolve())
+    except ValueError:
+        pass
+    except OSError:
+        return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+    else:
+        return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+
+    if asset.file_size <= 0 or asset.file_size > 100 * 1024 * 1024:
+        raise Http404
+
+    key = asset.storage_key
+    relative = PurePosixPath(key)
+    if (
+        not key
+        or "\\" in key
+        or "\x00" in key
+        or relative.is_absolute()
+        or any(part in ("", ".", "..") for part in relative.parts)
+    ):
+        raise Http404
+    stream = None
+    try:
+        target = root.joinpath(*relative.parts).resolve(strict=True)
+        target.relative_to(root)
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(str(target), flags)
+        stream = os.fdopen(descriptor, "rb")
+        file_stat = os.fstat(stream.fileno())
+        if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_size != asset.file_size:
+            raise Http404
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+        if not asset.sha256 or digest.hexdigest().lower() != asset.sha256.lower():
+            raise Http404
+        stream.seek(0)
+    except (OSError, ValueError):
+        if stream is not None:
+            stream.close()
+        raise Http404
+    except Http404:
+        if stream is not None:
+            stream.close()
+        raise
+
+    EducationPrivateAssetAccess.objects.create(asset=asset, user=request.user)
+    safe_filename = (asset.file_name or "download").replace("\\", "/").rsplit("/", 1)[-1] or "download"
+    response = FileResponse(
+        stream,
+        as_attachment=True,
+        filename=safe_filename,
+        content_type=(asset.content_type if "\r" not in asset.content_type and "\n" not in asset.content_type else "application/octet-stream"),
+    )
+    response["Content-Length"] = str(file_stat.st_size)
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store, max-age=0"
+    response["Pragma"] = "no-cache"
+    response["Vary"] = "Cookie"
+    return response
 
 
 def education_lesson(request, slug, lesson_id):
