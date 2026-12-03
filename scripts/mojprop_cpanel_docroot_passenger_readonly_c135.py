@@ -13,7 +13,7 @@ import pwd
 import re
 import shutil
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 DOMAINS = {"mojprop.top", "www.mojprop.top"}
 HOME = Path("/home/zomorod2")
@@ -89,6 +89,26 @@ def _safe_docroot(value):
         return None
 
 
+
+def _passenger_root_relation(docroot, app_root):
+    """Compare normalized owner-local paths without emitting either path."""
+    if docroot is None or not isinstance(app_root, str) or not app_root.startswith("/"):
+        return "unavailable"
+    if ".." in PurePosixPath(app_root).parts:
+        return "unsafe"
+    normalized = Path(os.path.normpath(app_root))
+    home = Path(str(HOME))
+    if normalized == home or home not in normalized.parents:
+        return "outside-owner-home"
+    doc = Path(os.path.normpath(str(docroot)))
+    if normalized == doc:
+        return "same"
+    if normalized in doc.parents:
+        return "passenger-root-ancestor"
+    if doc in normalized.parents:
+        return "passenger-root-descendant"
+    return "unrelated-owner-local-path"
+
 def inspect(domain_data=None):
     if domain_data is None:
         domain_data = _uapi_domains_data()
@@ -120,6 +140,7 @@ def inspect(domain_data=None):
             "htaccess_readable": readable,
             "passenger_app_root_present": app_root is not None,
             "passenger_app_root_class": _root_label(app_root) if app_root else "absent",
+            "passenger_app_root_relation": _passenger_root_relation(docroot, app_root),
             "passenger_python_directive_present": "passengerpython" in directives,
             "passenger_startup_directive_present": "passengerstartupfile" in directives,
             "docroot_matches_passenger_root": bool(
@@ -128,7 +149,7 @@ def inspect(domain_data=None):
             ),
         })
     return {
-        "schema": "mojprop.cpanel_docroot_passenger_directives.readonly.c135.v1",
+        "schema": "mojprop.cpanel_docroot_passenger_directives.readonly.c135.v2",
         "read_only": True,
         "uapi_query_completed": domain_data is not None,
         "matching_domain_records": min(4, len(matched)),
