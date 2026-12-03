@@ -106,6 +106,12 @@ class Starter30PayerClaimMariaDBTests(TransactionTestCase):
                 if not first_has_claim.wait(timeout=10):
                     raise AssertionError("first issuer did not establish the claim")
                 with transaction.atomic(using=MOJPROP_DB_ALIAS):
+                    second_email_digest = hashlib.sha256((suffix + "-two").encode()).hexdigest()
+                    PropSimulationIdentity.objects.using(MOJPROP_DB_ALIAS).create(
+                        provider="email",
+                        subject_key="claim-test-two-" + suffix,
+                        email_digest=second_email_digest,
+                    )
                     second_attempting.set()
                     try:
                         _lock_payer_claim(
@@ -172,5 +178,5 @@ class Starter30PayerClaimMariaDBTests(TransactionTestCase):
                 invoice_ref="MOJPROP30-CLAIM-" + suffix[:16].upper()
             ).delete()
             PropSimulationIdentity.objects.using(MOJPROP_DB_ALIAS).filter(
-                subject_key="claim-test-one-" + suffix
+                subject_key__in=("claim-test-one-" + suffix, "claim-test-two-" + suffix)
             ).delete()
