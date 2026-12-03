@@ -74,6 +74,14 @@ class EducationPlatformTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.course.title)
 
+    def test_anonymous_learner_can_open_free_preview_without_enrollment(self):
+        lesson = EducationLesson.objects.create(
+            course=self.course, title="پیش‌نمایش عمومی", active=True, is_free_preview=True
+        )
+        response = self.client.get(f"/education/course/test-course/lesson/{lesson.pk}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, lesson.title)
+
     def test_education_audit_command_is_read_only(self):
         before = self.course.updated_at
         call_command("education_audit")
