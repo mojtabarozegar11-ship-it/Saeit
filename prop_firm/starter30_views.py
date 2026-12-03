@@ -65,11 +65,6 @@ def _buyer_portal_link() -> str:
     return ""
 
 
-from .starter30_checkout_email import (
-    CheckoutEmailUnavailable,
-    consume_checkout_email_code,
-    request_checkout_email_code,
-)
 from .starter30_live import (
     Starter30PaymentRejected,
     Starter30ReleaseClosed,
@@ -81,8 +76,6 @@ from .starter30_live import (
 from .starter30_rate_limit import (
     Starter30RateLimitExceeded,
     Starter30RateLimitUnavailable,
-    consume_email_code_issue_limits,
-    consume_email_code_verify_limits,
     consume_invoice_issue_limits,
     consume_wallet_challenge_limits,
     consume_wallet_verify_limits,
@@ -92,10 +85,6 @@ from .starter30_wallet_proof import (
     issue_payment_wallet_challenge,
     verify_payment_wallet_challenge,
 )
-
-
-_EMAIL_CHALLENGE_SESSION = "mojprop_starter30_checkout_challenge_v1"
-_EMAIL_PROOF_SESSION = "mojprop_starter30_checkout_email_proof_v1"
 
 
 def _email_forms(request) -> str:
@@ -255,41 +244,6 @@ def starter30_checkout(request):
             return _closed(request)
     try:
         action = request.POST.get("action")
-        if action == "request_email_code":
-            consume_email_code_issue_limits(
-                remote_addr=request.META.get("REMOTE_ADDR", ""),
-                email=request.POST.get("email", ""),
-            )
-            ref = request_checkout_email_code(request.POST.get("email", ""))
-            request.session.pop(_EMAIL_PROOF_SESSION, None)
-            request.session[_EMAIL_CHALLENGE_SESSION] = ref
-            return _page(
-                request, "Check your email",
-                "<h1>Verify your email</h1><p>A one-time code was sent to "
-                "the requested address. No invoice or receiving address was "
-                "created. Enter the code below to continue.</p>"
-                + _email_forms(request),
-            )
-        if action == "verify_email_code":
-            consume_email_code_verify_limits(
-                remote_addr=request.META.get("REMOTE_ADDR", "")
-            )
-            ref = request.session.get(_EMAIL_CHALLENGE_SESSION, "")
-            if not ref:
-                raise Starter30PaymentRejected("request an email code before checkout")
-            proof = consume_checkout_email_code(
-                ref, request.POST.get("code", ""),
-            )
-            request.session.pop(_EMAIL_CHALLENGE_SESSION, None)
-            request.session.cycle_key()
-            request.session[_EMAIL_PROOF_SESSION] = proof
-            return _page(
-                request, "Email verified",
-                "<h1>Email verified</h1><p>Enter the same verified email "
-                "and review the simulated challenge terms before requesting "
-                "your 30 TRX invoice.</p>"
-                + _email_forms(request),
-            )
         if action == "issue":
             consume_invoice_issue_limits(
                 remote_addr=request.META.get("REMOTE_ADDR", ""),
@@ -395,13 +349,12 @@ def starter30_checkout(request):
                 "<button type='submit'>Request a fresh wallet challenge</button></form>",
             )
         return _closed(request)
-    except (Starter30PaymentRejected, Starter30ReleaseClosed, CheckoutEmailUnavailable, LookupError, ValueError) as error:
+    except (Starter30PaymentRejected, Starter30ReleaseClosed, LookupError, ValueError) as error:
         return _page(
             request,
             "Starter30 payment review",
             f"<h1>Payment not credited</h1><div class='warn'>{escape(str(error))}</div>"
-            "<p>No simulation account was created, and no payment has been credited. "
-            "If checkout email verification failed, request a new code below.</p>"
+            "<p>No simulation account was created, and no payment has been credited.</p>"
             + _pre_invoice_information_links()
             + _email_forms(request),
         )
