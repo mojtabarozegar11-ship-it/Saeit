@@ -1,5 +1,3 @@
-[Reading 248 lines from start (total: 248 lines, 0 remaining)]
-
 
 from django.contrib import admin
 from django.views.generic import TemplateView
