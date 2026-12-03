@@ -36,6 +36,8 @@ class MojPropMariaDBIntegrationTests(TransactionTestCase):
             raise AssertionError(
                 f"MariaDB integration suite requires MySQL/MariaDB, got {connection.vendor}"
             )
+        if not getattr(connection, "mysql_is_mariadb", False):
+            raise AssertionError("This integration suite must run against MariaDB, not generic MySQL")
         if not connection.features.has_select_for_update:
             raise AssertionError("MariaDB backend must support SELECT FOR UPDATE")
 
