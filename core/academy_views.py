@@ -139,7 +139,6 @@ def education_course_detail(request, slug):
     assessments = course.assessments.filter(active=True, approved=True).prefetch_related("questions")
     enrollment = None
     progress_map = {}
-    bookmarked = False
     if request.user.is_authenticated:
         enrollment = EducationEnrollment.objects.filter(course=course, user=request.user, status="active").first()
         if enrollment:
