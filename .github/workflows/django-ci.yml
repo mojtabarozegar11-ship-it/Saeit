@@ -101,3 +101,44 @@ jobs:
           DEBUG: "False"
           ALLOWED_HOSTS: localhost,127.0.0.1
         run: python manage.py production_gate
+
+  mojprop-mariadb:
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: mojprop_ci
+          MARIADB_USER: mojprop_ci
+          MARIADB_PASSWORD: ci-only-mojprop-password
+          MARIADB_ROOT_PASSWORD: ci-only-root-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Run isolated MojProp integration tests on MariaDB
+        env:
+          DJANGO_SETTINGS_MODULE: config.mariadb_test_settings
+          SECRET_KEY: ci-only-secret-key-with-at-least-thirty-two-bytes-long
+          DEBUG: "False"
+          ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+          SECURE_SSL_REDIRECT: "False"
+          MOJPROP_CI_DB_NAME: mojprop_ci
+          MOJPROP_CI_DB_USER: mojprop_ci
+          MOJPROP_CI_DB_PASSWORD: ci-only-mojprop-password
+          MOJPROP_CI_DB_HOST: 127.0.0.1
+          MOJPROP_CI_DB_PORT: "3306"
+        run: python -m pytest -q test_mojprop_mariadb_integration.py
