@@ -439,7 +439,12 @@ def test_mojprop_order_status_reports_invoice_state_only_with_verified_receipt(
         )
     assert response.status_code == 200
     assert response.json()["invoice"]["status"] == expected
-    assert response.json()["status"] == ("paid" if expected == "paid" else "pending")
+    expected_order_status = (
+        "paid" if expected == "paid"
+        else "review" if invoice_status == "paid" and not receipt
+        else "pending"
+    )
+    assert response.json()["status"] == expected_order_status
     assert "expected_sender" not in response.content.decode()
     assert "sender_challenge_id" not in response.content.decode()
 
@@ -476,5 +481,5 @@ def test_mojprop_invoice_gate_is_independent_from_legacy_commerce():
         MPW_MOJPROP_INVOICING_ENABLED=False,
         MPW_COMMERCE_INVOICING_ENABLED=True,
     ):
-        with pytest.raises(InvoiceRejected, match="site-specific"):
+        with pytest.raises(InvoiceRejected, match="Site-specific"):
             reserve_order_invoice(1, "TRX", buyer=buyer, quote=quote)
