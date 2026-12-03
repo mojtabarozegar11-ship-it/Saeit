@@ -34,6 +34,7 @@ class MojPropMariaDBIntegrationTests(TransactionTestCase):
     def setUpClass(cls):
         super().setUpClass()
         connection = connections[DB]
+        connection.ensure_connection()
         if connection.vendor != "mysql":
             raise AssertionError(
                 f"MariaDB integration suite requires MySQL/MariaDB, got {connection.vendor}"
