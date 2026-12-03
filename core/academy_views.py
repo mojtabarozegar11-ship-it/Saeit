@@ -1,7 +1,14 @@
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.conf import settings
+from django.views.decorators.http import require_GET
+from pathlib import Path, PurePosixPath
+import hashlib
+import os
+import stat
+import tempfile
 from uuid import uuid4
 
 from .models import (
@@ -9,6 +16,7 @@ from .models import (
     EducationEnrollment, EducationProgress, EducationBookmark,
     EducationAssessment, EducationQuestion, EducationAttempt, EducationCertificate,
 )
+from mojprop_education.models import EducationPrivateAsset, EducationPrivateAssetAccess
 
 
 def academy(request):
@@ -193,6 +201,129 @@ def education_issue_certificate(request, slug):
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse({"ok": True, "created": created, "code": certificate.code})
     return redirect("education_dashboard")
+
+
+@login_required
+@require_GET
+def education_private_asset_download(request, asset_id):
+    """Stream a paid MojProp asset only after tenant-scoped settlement verification."""
+    asset = get_object_or_404(
+        EducationPrivateAsset.objects.select_related("resource__course__product"),
+        pk=asset_id,
+        site_key="mojprop",
+        active=True,
+        approved=True,
+        resource__active=True,
+        resource__approved=True,
+        resource__is_free=False,
+        resource__course__active=True,
+        resource__course__approved=True,
+        resource__course__is_free=False,
+    )
+    if not _has_paid_course_access(asset.resource.course, request.user):
+        return JsonResponse({"ok": False, "error": "purchase_required"}, status=403)
+
+    configured_root = str(getattr(settings, "MPW_MOJPROP_PRIVATE_EDUCATION_ROOT", "") or "").strip()
+    configured_document_root = str(getattr(settings, "MPW_MOJPROP_DOCUMENT_ROOT", "") or "").strip()
+    if not configured_root or not configured_document_root:
+        return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+    root = Path(configured_root)
+    document_root = Path(configured_document_root)
+    if not root.is_absolute() or not document_root.is_absolute():
+        return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+    try:
+        root = root.resolve(strict=True)
+        document_root = document_root.resolve(strict=True)
+        base_root = Path(settings.BASE_DIR).resolve()
+        if not root.is_dir() or not document_root.is_dir():
+            return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+        # The private store must be disjoint from BOTH the application root and
+        # the explicitly configured cPanel domain document root. Reject either
+        # nesting direction, not merely a private path beneath the app directory.
+        for public_root in (base_root, document_root):
+            try:
+                root.relative_to(public_root)
+                return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+            except ValueError:
+                pass
+            try:
+                public_root.relative_to(root)
+                return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+            except ValueError:
+                pass
+    except OSError:
+        return JsonResponse({"ok": False, "error": "private_storage_unavailable"}, status=503)
+
+    if asset.file_size <= 0 or asset.file_size > 100 * 1024 * 1024:
+        raise Http404
+
+    key = asset.storage_key
+    relative = PurePosixPath(key)
+    if (
+        not key
+        or "\\" in key
+        or "\x00" in key
+        or relative.is_absolute()
+        or any(part in ("", ".", "..") for part in relative.parts)
+    ):
+        raise Http404
+    source_stream = None
+    snapshot = None
+    try:
+        target = root.joinpath(*relative.parts).resolve(strict=True)
+        target.relative_to(root)
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(str(target), flags)
+        source_stream = os.fdopen(descriptor, "rb")
+        file_stat = os.fstat(source_stream.fileno())
+        if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_size != asset.file_size:
+            raise Http404
+        # Snapshot exactly the bytes whose digest is checked. The response never
+        # streams from the mutable source inode after verification.
+        snapshot = tempfile.SpooledTemporaryFile(
+            max_size=8 * 1024 * 1024, mode="w+b", dir=str(root)
+        )
+        digest = hashlib.sha256()
+        copied = 0
+        for chunk in iter(lambda: source_stream.read(1024 * 1024), b""):
+            copied += len(chunk)
+            if copied > asset.file_size:
+                raise Http404
+            digest.update(chunk)
+            snapshot.write(chunk)
+        if copied != asset.file_size or not asset.sha256 or digest.hexdigest().lower() != asset.sha256.lower():
+            raise Http404
+        snapshot.seek(0)
+    except (OSError, ValueError):
+        if source_stream is not None:
+            source_stream.close()
+        if snapshot is not None:
+            snapshot.close()
+        raise Http404
+    except Http404:
+        if source_stream is not None:
+            source_stream.close()
+        if snapshot is not None:
+            snapshot.close()
+        raise
+    finally:
+        if source_stream is not None and not source_stream.closed:
+            source_stream.close()
+
+    EducationPrivateAssetAccess.objects.create(asset=asset, user=request.user)
+    safe_filename = (asset.file_name or "download").replace("\\", "/").rsplit("/", 1)[-1] or "download"
+    response = FileResponse(
+        snapshot,
+        as_attachment=True,
+        filename=safe_filename,
+        content_type=(asset.content_type if "\r" not in asset.content_type and "\n" not in asset.content_type else "application/octet-stream"),
+    )
+    response["Content-Length"] = str(file_stat.st_size)
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store, max-age=0"
+    response["Pragma"] = "no-cache"
+    response["Vary"] = "Cookie"
+    return response
 
 
 def education_lesson(request, slug, lesson_id):

@@ -18,6 +18,7 @@ from core.academy_views import (
     education_lesson, education_lesson_complete, education_bookmark,
     education_assessment, education_assessment_submit, education_dashboard,
     education_certificate, education_issue_certificate,
+    education_private_asset_download,
 )
 from core.services_views import services
 from core.mojtaba_bot_portal import mojtaba_bot_portal
@@ -98,6 +99,7 @@ urlpatterns = [
     path("amozeshgah/", education, name="education"),
     path("amozeshgah/dashboard/", education_dashboard, name="education_dashboard"),
     path("amozeshgah/certificate/<str:code>/", education_certificate, name="education_certificate"),
+    path("amozeshgah/private-asset/<int:asset_id>/download/", education_private_asset_download, name="education_private_asset_download"),
     path("amozeshgah/course/<slug:slug>/", education_course_detail, name="education_course_detail"),
     path("amozeshgah/course/<slug:slug>/enroll/", education_enroll, name="education_enroll"),
     path("amozeshgah/course/<slug:slug>/lesson/<int:lesson_id>/", education_lesson, name="education_lesson"),

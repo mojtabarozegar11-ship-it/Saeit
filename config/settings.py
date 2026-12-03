@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "core",
+    "mojprop_education.apps.MojPropEducationConfig",
     # Historical MojPlayWin commerce schema; all public/payment gates remain fail-closed.
     "mpw_commerce.apps.MpwCommerceConfig",
     "farnaz.apps.FarnazConfig",
@@ -274,6 +275,13 @@ LANGUAGE_CODE = "fa-ir"
 TIME_ZONE = "Asia/Tehran"
 USE_I18N = True
 USE_TZ = True
+# Paid MojProp education assets must live outside the public document root.
+# Empty means downloads fail closed with HTTP 503 until a private volume is provisioned.
+MPW_MOJPROP_PRIVATE_EDUCATION_ROOT = env(
+    "MPW_MOJPROP_PRIVATE_EDUCATION_ROOT", default=""
+)
+MPW_MOJPROP_DOCUMENT_ROOT = env("MPW_MOJPROP_DOCUMENT_ROOT", default="")
+
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STORAGES = {
