@@ -15,16 +15,16 @@ class MojPropSampleRoutesTests(SimpleTestCase):
         for slug, title in self.samples:
             with self.subTest(slug=slug):
                 response = self.client.get(
-                    f"/mojprop-samples/{slug}/", secure=True,
+                    f"/moj-prop/samples/{slug}/", secure=True,
                     HTTP_HOST="mojprop.top",
                 )
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, title)
-                self.assertContains(response, f"https://mojprop.top/mojprop-samples/{slug}/")
+                self.assertContains(response, f"https://mojprop.top/moj-prop/samples/{slug}/")
 
     def test_unknown_sample_is_not_resolved_to_arbitrary_template(self):
         response = self.client.get(
-            "/mojprop-samples/not-a-catalog-item/", secure=True,
+            "/moj-prop/samples/not-a-catalog-item/", secure=True,
             HTTP_HOST="mojprop.top",
         )
         self.assertEqual(response.status_code, 404)
