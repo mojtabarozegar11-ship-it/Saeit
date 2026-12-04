@@ -161,7 +161,7 @@ from core.mojprop_sample_views import mojprop_sample
 # Keep the intake API at a root-level WSGI path so GET and POST reach Passenger.
 urlpatterns += [
     path("moj-prop/", TemplateView.as_view(template_name="moj-prop-v4/index.html"), name="mojprop_home"),
-    path("mojprop-samples/<slug:slug>/", mojprop_sample, name="mojprop_sample"),
+    path("moj-prop/samples/<slug:slug>/", mojprop_sample, name="mojprop_sample"),
     path("moj-prop/starter-30-trx/", TemplateView.as_view(template_name="moj-prop-v4/starter-30-trx/index.html"), name="mojprop_starter30_public"),
     path("mojprop-starter30-checkout/", starter30_checkout, name="mojprop_starter30_checkout"),
     path("mojprop-starter30-status/", starter30_status, name="mojprop_starter30_status"),
