@@ -12,6 +12,7 @@ from scripts.mojprop_passenger_appgroup_worker_binding_readonly_c132 import (
     classify_venv,
     is_wsgi_argv,
     read_allowed_environment,
+    summarize_worker_rows,
 )
 
 
@@ -78,13 +79,7 @@ class MojPropPassengerAppgroupWorkerTests(unittest.TestCase):
         self.assertEqual(classify_parent_role("unknown-parent"), "other")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_duplicate_worker_rows_preserve_real_process_counts(self):
-        from scripts.mojprop_passenger_appgroup_worker_binding_readonly_c132 import (
-            summarize_worker_rows,
-        )
         row = {
             "worker_executable": "lswsgi-3.11",
             "worker_python_minor": "3.11",
@@ -99,4 +94,8 @@ if __name__ == "__main__":
         self.assertEqual(summary["docroot_bound_workers"], 3)
         self.assertEqual(summary["complete_mojprop_docroot_worker_matches"], 3)
         self.assertEqual(summary["worker_rows"][0]["process_count"], 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
 

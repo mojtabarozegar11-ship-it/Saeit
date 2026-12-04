@@ -41,6 +41,15 @@ def _buyer_id(buyer):
     return buyer.pk
 
 
+def _signature_enabled(site_key):
+    flag = (
+        "MPW_MOJPROP_BUYER_SIGNATURE_ENABLED"
+        if site_key == "mojprop"
+        else "MPW_COMMERCE_BUYER_SIGNATURE_ENABLED"
+    )
+    return getattr(settings, flag, False) is True
+
+
 def _canonical_address(asset,address):
     if type(asset) is not str or asset not in RECEIVERS or not isinstance(address,str):
         raise WalletLinkRejected("Unrecognized payment network or wallet")
@@ -84,11 +93,11 @@ def challenge_message(entry):
 
 
 def issue_buyer_wallet_challenge(order_id,buyer,asset,address,*,site_key="mojplaywin",now=None):
-    if getattr(settings,"MPW_COMMERCE_BUYER_SIGNATURE_ENABLED",False) is not True:
-        raise WalletLinkRejected("Buyer wallet verification is disabled")
-    customer_id=_buyer_id(buyer)
     if site_key not in ("mojplaywin", "mojprop"):
         raise WalletLinkRejected("Unknown commerce site identity")
+    if not _signature_enabled(site_key):
+        raise WalletLinkRejected("Buyer wallet verification is disabled")
+    customer_id=_buyer_id(buyer)
     if type(order_id) is not int or order_id<=0:
         raise WalletLinkRejected("Invalid order identifier")
     address=_canonical_address(asset,address)
@@ -152,8 +161,6 @@ def submit_buyer_wallet_signature(
     buyer,challenge_id,signature,*,now=None,verifier=verify_signed_buyer_message,
 ):
     """Valid signer attested once, invalid signatures limited to 4 attempts."""
-    if getattr(settings,"MPW_COMMERCE_BUYER_SIGNATURE_ENABLED",False) is not True:
-        raise WalletLinkRejected("Buyer verification is disabled")
     user_id=_buyer_id(buyer)
     if type(challenge_id) is not int or challenge_id<=0:
         raise WalletLinkRejected("Invalid challenge")
@@ -162,7 +169,11 @@ def submit_buyer_wallet_signature(
         entry=BuyerWalletChallenge.objects.select_for_update().filter(
             pk=challenge_id,customer_id=user_id,
         ).first()
-        if (entry is None or entry.used_at is not None
+        if entry is None:
+            raise WalletLinkRejected("Challenge unavailable or expired")
+        if not _signature_enabled(entry.site_key):
+            raise WalletLinkRejected("Buyer verification is disabled")
+        if (entry.used_at is not None
             or entry.verified_at is not None
             or now<entry.issued_at or now>=entry.expires_at
             or entry.failed_attempts>=4):
@@ -207,8 +218,6 @@ def invoice_from_verified_buyer(buyer,challenge_id,*,now=None,rate_loader=fetch_
     A browser must NOT provide an exchange rate, quote or a merchant approval.
     Caller authentication, signature validation and price are server-owned.
     """
-    if getattr(settings,"MPW_COMMERCE_INVOICING_ENABLED",False) is not True:
-        raise WalletLinkRejected("Automatic checkout disabled")
     buyer_id=_buyer_id(buyer)
     if type(challenge_id) is not int or challenge_id<=0:
         raise WalletLinkRejected("Invalid challenge identifier")
@@ -217,7 +226,16 @@ def invoice_from_verified_buyer(buyer,challenge_id,*,now=None,rate_loader=fetch_
         entry=BuyerWalletChallenge.objects.select_for_update().filter(
             pk=challenge_id,customer_id=buyer_id,
         ).first()
-        if (entry is None or entry.used_at is not None
+        if entry is None:
+            raise WalletLinkRejected("A fresh verified wallet signature is required")
+        invoice_flag = (
+            "MPW_MOJPROP_INVOICING_ENABLED"
+            if entry.site_key == "mojprop"
+            else "MPW_COMMERCE_INVOICING_ENABLED"
+        )
+        if getattr(settings, invoice_flag, False) is not True:
+            raise WalletLinkRejected("Automatic checkout disabled")
+        if (entry.used_at is not None
             or entry.verified_at is None
             or now<entry.issued_at or now>=entry.expires_at
             or now-entry.verified_at>timedelta(minutes=5)):

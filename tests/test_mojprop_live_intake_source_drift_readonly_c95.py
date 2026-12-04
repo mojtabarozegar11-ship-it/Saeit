@@ -177,9 +177,13 @@ class MojPropLiveIntakeDriftTests(unittest.TestCase):
         archive = root / "docs/mojprop/historical-static-evidence" / (old_pin + ".py.txt")
         current = root / "config/urls.py"
         self.assertEqual(exact_git_blob(archive.read_bytes()), old_pin)
-        self.assertEqual(exact_git_blob(current.read_bytes()),
-                         "9bd2e531a209c6da9963e6c50115556440db10e1")
+        # The route map is intentionally evolving; pin the archived historical
+        # source above, then assert the required current routes semantically.
+        # Do not rewrite EXPECTED (the cPanel live-source baseline) to a
+        # not-yet-deployed branch blob.
         source = current.read_text(encoding="utf-8")
         self.assertIn("def _host_aware_home(request):", source)
         self.assertIn('if host in {"mojprop.top", "www.mojprop.top"}:', source)
         self.assertIn('path("", _host_aware_home, name="home")', source)
+        self.assertIn("mojprop_order_status", source)
+        self.assertIn('path("mojprop-commerce/orders/<int:order_id>/status/", mojprop_order_status', source)

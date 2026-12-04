@@ -48,14 +48,19 @@ class TrustedRate:
 
 
 def reserve_order_invoice(order_id,asset,*,buyer,quote,now=None):
-    if getattr(settings,"MPW_COMMERCE_INVOICING_ENABLED",False) is not True:
-        raise InvoiceRejected("Sitewide checkout not released")
     if type(order_id) is not int or order_id<=0 or type(asset) is not str or asset not in RECEIVERS:
         raise InvoiceRejected("Invalid order/asset")
     if not isinstance(buyer,VerifiedBuyer) or not isinstance(quote,TrustedRate):
         raise InvoiceRejected("Verified buyer and server-side quote are mandatory")
     if buyer.site_key not in ("mojplaywin", "mojprop"):
         raise InvoiceRejected("Unsupported commerce site identity")
+    invoice_flag = (
+        "MPW_MOJPROP_INVOICING_ENABLED"
+        if buyer.site_key == "mojprop"
+        else "MPW_COMMERCE_INVOICING_ENABLED"
+    )
+    if getattr(settings, invoice_flag, False) is not True:
+        raise InvoiceRejected("Site-specific checkout not released")
     now=now or timezone.now()
     network,recipient,decimals=RECEIVERS[asset]
     address=buyer.sender

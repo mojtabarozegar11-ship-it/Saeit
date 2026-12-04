@@ -9,13 +9,15 @@ from django.conf import settings
 from django.http import JsonResponse, HttpResponseForbidden
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .site_orders import create_mojprop_order, SiteOrderRejected
 from .buyer_wallets import (
     issue_buyer_wallet_challenge, submit_buyer_wallet_signature,
     invoice_from_verified_buyer, WalletLinkRejected,
 )
+from .models import CommerceOrderRequest, CommerceInvoice, CommerceReceipt, CommerceFulfillment
+from core.models import LedgerEntry, Order
 
 MOJPROP_HOSTS = frozenset(("mojprop.top", "www.mojprop.top"))
 MOJPROP_STAGING_HOST = "staging.zomorodmelal.ir"
@@ -84,7 +86,7 @@ def mojprop_create_order(request):
 @csrf_protect
 @require_POST
 def mojprop_wallet_challenge(request):
-    blocked = _buyer_and_host(request, "MPW_COMMERCE_BUYER_SIGNATURE_ENABLED")
+    blocked = _buyer_and_host(request, "MPW_MOJPROP_BUYER_SIGNATURE_ENABLED")
     if blocked:
         return blocked
     try:
@@ -105,7 +107,7 @@ def mojprop_wallet_challenge(request):
 @csrf_protect
 @require_POST
 def mojprop_wallet_signature(request):
-    blocked = _buyer_and_host(request, "MPW_COMMERCE_BUYER_SIGNATURE_ENABLED")
+    blocked = _buyer_and_host(request, "MPW_MOJPROP_BUYER_SIGNATURE_ENABLED")
     if blocked:
         return blocked
     try:
@@ -124,7 +126,7 @@ def mojprop_wallet_signature(request):
 @csrf_protect
 @require_POST
 def mojprop_issue_invoice(request):
-    blocked = _buyer_and_host(request, "MPW_COMMERCE_INVOICING_ENABLED")
+    blocked = _buyer_and_host(request, "MPW_MOJPROP_INVOICING_ENABLED")
     if blocked:
         return blocked
     try:
@@ -139,3 +141,71 @@ def mojprop_issue_invoice(request):
         "total_usd": str(invoice.total_usd),
         "expires_at": invoice.expires_at.isoformat(), "status": invoice.status,
     }, status=201)
+
+
+@never_cache
+@require_GET
+def mojprop_order_status(request, order_id):
+    """Read-only buyer-owned status/recovery view. It never settles a payment."""
+    blocked = _buyer_and_host(request, "MPW_MOJPROP_ORDER_STATUS_ENABLED")
+    if blocked:
+        return blocked
+    order = Order.objects.filter(pk=order_id, customer_id=request.user.pk).first()
+    if order is None:
+        return JsonResponse({"error": "Order not found"}, status=404)
+    cart = CommerceOrderRequest.objects.filter(
+        order_id=order.pk, buyer_id=request.user.pk, site_key="mojprop",
+    ).first()
+    if cart is None:
+        return JsonResponse({"error": "Order not found"}, status=404)
+
+    invoice = CommerceInvoice.objects.filter(
+        order_id=order.pk, site_key="mojprop",
+    ).first()
+    invoice_data = None
+    paid_verified = False
+    if invoice is not None:
+        receipt = CommerceReceipt.objects.filter(invoice_id=invoice.pk).first()
+        ledger_exists = bool(receipt) and LedgerEntry.objects.filter(
+            order=order, entry_type="payment", currency="USD",
+            amount=invoice.total_usd,
+            reference=f"mpw-commerce:{invoice.network}:{receipt.tx_hash}",
+            metadata__commerce_invoice_id=invoice.pk,
+            metadata__evidence_digest=receipt.evidence_digest,
+        ).exists()
+        receipt_matches_invoice = bool(receipt) and (
+            receipt.network == invoice.network
+            and receipt.sender == invoice.expected_sender
+            and receipt.recipient == invoice.recipient
+            and receipt.amount_atomic == invoice.amount_atomic
+            and receipt.backend == invoice.network + "-verified"
+            and len(receipt.evidence_digest) == 64
+        )
+        paid_verified = (
+            invoice.status == CommerceInvoice.Status.PAID
+            and receipt_matches_invoice and ledger_exists
+            and order.status == "paid"
+        )
+        invoice_status = invoice.status
+        if invoice.status == CommerceInvoice.Status.PAID and not paid_verified:
+            invoice_status = CommerceInvoice.Status.REVIEW
+        invoice_data = {
+            "invoice_id": invoice.pk, "status": invoice_status,
+            "asset": invoice.asset, "network": invoice.network,
+            "recipient": invoice.recipient, "amount_atomic": invoice.amount_atomic,
+            "total_usd": str(invoice.total_usd),
+            "expires_at": invoice.expires_at.isoformat(),
+        }
+
+    fulfillment = list(
+        CommerceFulfillment.objects.filter(item__order_id=order.pk)
+        .order_by("pk").values("kind", "status")
+    )
+    public_order_status = "paid" if paid_verified else (
+        "pending" if order.status == "pending" else "review"
+    )
+    return JsonResponse({
+        "order_id": order.pk, "site_key": "mojprop",
+        "status": public_order_status, "invoice": invoice_data,
+        "fulfillment": fulfillment,
+    })

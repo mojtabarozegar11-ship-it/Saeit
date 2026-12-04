@@ -6,6 +6,12 @@ on:
       - "scripts/mojprop_live_intake_source_drift_readonly_c95.py"
       - "tests/test_mojprop_live_intake_source_drift_readonly_c95.py"
       - "scripts/mojprop_passenger_source_readonly_c118.py"
+      - "scripts/mojprop_passenger_appgroup_worker_binding_readonly_c132.py"
+      - "tests/test_mojprop_passenger_appgroup_worker_binding_readonly_c132.py"
+      - "scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py"
+      - "tests/test_mojprop_cpanel_domain_passenger_registration_readonly_c134.py"
+      - "scripts/mojprop_cpanel_docroot_passenger_readonly_c135.py"
+      - "tests/test_mojprop_cpanel_docroot_passenger_readonly_c135.py"
       - "tests/test_mojprop_passenger_source_readonly_c118.py"
       - "scripts/mojprop_owner_backup_catalog_readonly_c120.py"
       - "tests/test_mojprop_owner_backup_catalog_readonly_c120.py"
@@ -40,6 +46,12 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_live_intake_source_drift_readonly_c95 -q
           python3 -B -m py_compile scripts/mojprop_passenger_source_readonly_c118.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_source_readonly_c118 -q
+          python3 -B -m py_compile scripts/mojprop_passenger_appgroup_worker_binding_readonly_c132.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_passenger_appgroup_worker_binding_readonly_c132 -q
+          python3 -B -m py_compile scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_cpanel_domain_passenger_registration_readonly_c134 -q
+          python3 -B -m py_compile scripts/mojprop_cpanel_docroot_passenger_readonly_c135.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_cpanel_docroot_passenger_readonly_c135 -q
           python3 -B -m py_compile scripts/mojprop_owner_backup_catalog_readonly_c120.py
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_mojprop_owner_backup_catalog_readonly_c120 -q
           python3 -B -m py_compile scripts/mojprop_owner_local_archive_readonly_c120.py
@@ -54,6 +66,18 @@ jobs:
           test "$(git hash-object -- scripts/mojprop_owner_backup_catalog_readonly_c120.py)" = "a48c1160dc2c2ec54249101d601c8a82c7579ddc"
           test ! -L scripts/mojprop_passenger_source_readonly_c118.py
           test "$(git hash-object -- scripts/mojprop_passenger_source_readonly_c118.py)" = "f6507179c762bdea1e1bb28ea17d5e420e2b4dcb"
+          test ! -L scripts/mojprop_passenger_appgroup_worker_binding_readonly_c132.py
+          test "$(git hash-object -- scripts/mojprop_passenger_appgroup_worker_binding_readonly_c132.py)" = "01ac156c58ed3a58585c020724cc7f5a78cc58e5"
+          test ! -L tests/test_mojprop_passenger_appgroup_worker_binding_readonly_c132.py
+          test "$(git hash-object -- tests/test_mojprop_passenger_appgroup_worker_binding_readonly_c132.py)" = "91bdd90fa8f548051a35c6aa65256a274e4f9d96"
+          test ! -L scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py
+          test "$(git hash-object -- scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py)" = "eaf2ddcc0972f561cf3f81c40499e306c4103904"
+          test ! -L tests/test_mojprop_cpanel_domain_passenger_registration_readonly_c134.py
+          test "$(git hash-object -- tests/test_mojprop_cpanel_domain_passenger_registration_readonly_c134.py)" = "ceb178d9a0be34d3360bd54495111868a7796499"
+          test ! -L scripts/mojprop_cpanel_docroot_passenger_readonly_c135.py
+          test "$(git hash-object -- scripts/mojprop_cpanel_docroot_passenger_readonly_c135.py)" = "8a11949f6d9f7b39136132cfc19673d9227eedae"
+          test ! -L tests/test_mojprop_cpanel_docroot_passenger_readonly_c135.py
+          test "$(git hash-object -- tests/test_mojprop_cpanel_docroot_passenger_readonly_c135.py)" = "fbd102899a829e7bf7d552df2cb89a0982fdc98a"
           test ! -L scripts/mojprop_live_intake_source_drift_readonly_c95.py
           test "$(git hash-object -- scripts/mojprop_live_intake_source_drift_readonly_c95.py)" = "c37b1e9dcafdeaf774382f5807984954f91bef9c"
       - name: Connect only through pinned factory runner to the existing cPanel
@@ -95,6 +119,29 @@ jobs:
             < scripts/mojprop_passenger_source_readonly_c118.py \
             | python3 -c 'import json,sys; raw=sys.stdin.read(7000); prefix="MOJPROP_C118_PASSENGER_SOURCE_READONLY="; lines=[x for x in raw.splitlines() if x.startswith(prefix)]; assert len(lines)==1,"MISSING_SANITIZED_C118"; d=json.loads(lines[0][len(prefix):]); assert d["schema"]=="mojprop.passenger.source_identity.readonly.c118.v1" and d["read_only"] is True and d["crm_lead_created"] is False and d["payment_created"] is False and d["email_sent"] is False and d["deploy_authorized"] is False and d["runtime_worker_identity_proven"] is False and d["full_db_app_media_restore_proven"] is False; assert set(d["staging_sources"])=={"core/mojprop_views.py","core/mojprop_receipts.py","core/mojprop_accessible_intake.py","config/urls.py","core/management/commands/mojprop_sales_action_queue.py"}; assert all(v in ("present","missing","unsafe","unavailable") for v in d["staging_sources"].values()); print(lines[0])'
           echo 'C118_OWNER_PASSENGER_AST_READONLY=COMPLETE_NOT_DEPLOY_PROOF' >> "$GITHUB_STEP_SUMMARY"
+      - name: Correlate actual MojProp Passenger app group with owner WSGI workers — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 45s ssh -T -F "$work/config" cpanel 'python3 -B -' \
+            < scripts/mojprop_passenger_appgroup_worker_binding_readonly_c132.py \
+            | python3 -c 'import json,sys; p="MOJPROP_C132_PASSENGER_APPGROUP_WORKER_BINDING_READONLY="; rows=[x for x in sys.stdin.read(12000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C132"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.passenger.appgroup_worker_binding.readonly.c132.v1" and d["read_only"] is True and d["database_accessed"] is False and d["customer_data_accessed"] is False and d["files_modified"] is False and d["service_restarted"] is False and d["payment_created"] is False and d["email_sent"] is False and d["network_accessed"] is False and d["deployment_authorized"] is False and d["cost_incurred"] is False and d["raw_environment_values_emitted"] is False and d["raw_argv_emitted"] is False and d["process_ids_emitted"] is False; assert all(row["worker"]["passenger_app_group"] in ("mojprop-domain","other","unavailable") for row in d["worker_rows"]); print(rows[0])'
+          echo 'C132_PASSENGER_APPGROUP_WORKER_BINDING_READONLY=COMPLETE_NOT_DEPLOY_PROOF' >> "$GITHUB_STEP_SUMMARY"
+      - name: Identify MojProp cPanel domain and Passenger registration — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 45s ssh -T -F "$work/config" cpanel 'python3 -B -' < scripts/mojprop_cpanel_domain_passenger_registration_readonly_c134.py | python3 -c 'import json,sys; p="MOJPROP_C134_CPANEL_REGISTRATION_READONLY="; rows=[x for x in sys.stdin.read(6000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C134"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.cpanel_domain_passenger_registration.readonly.c134.v1" and d["read_only"] is True and d["raw_uapi_emitted"] is False and d["unrelated_domains_emitted"] is False and d["filesystem_paths_emitted"] is False and d["database_accessed"] is False and d["customer_data_accessed"] is False and d["files_modified"] is False and d["service_restarted"] is False and d["payment_created"] is False and d["email_sent"] is False and d["deployment_authorized"] is False and d["cost_incurred"] is False; assert all(v in ("mojprop-candidate","mojprop-runtime","mojprop-live","saeit-staging","saeit-main","mojplaywin-public","other","unknown") for v in d["matching_app_root_classes"]); print(rows[0])'
+          echo 'C134_CPANEL_MOJPROP_DOMAIN_PASSENGER_REGISTRATION_READONLY=COMPLETE_NOT_DEPLOY_PROOF' >> "$GITHUB_STEP_SUMMARY"
+      - name: Map authoritative MojProp docroot to its Passenger directives — read only
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/mojprop-source-c95"
+          timeout 45s ssh -T -F "$work/config" cpanel 'python3 -B -' < scripts/mojprop_cpanel_docroot_passenger_readonly_c135.py | python3 -c 'import json,sys; p="MOJPROP_C135_DOCROOT_PASSENGER_READONLY="; rows=[x for x in sys.stdin.read(6000).splitlines() if x.startswith(p)]; assert len(rows)==1,"MISSING_C135"; d=json.loads(rows[0][len(p):]); assert d["schema"]=="mojprop.cpanel_docroot_passenger_directives.readonly.c135.v2" and d["read_only"] is True and d["raw_uapi_emitted"] is False and d["filesystem_paths_emitted"] is False and d["htaccess_content_emitted"] is False and d["database_accessed"] is False and d["customer_data_accessed"] is False and d["files_modified"] is False and d["service_restarted"] is False and d["payment_created"] is False and d["email_sent"] is False and d["deployment_authorized"] is False and d["cost_incurred"] is False; assert all(x["docroot_class"] in ("mojprop-candidate","mojprop-runtime","mojprop-live","saeit-staging","saeit-main","mojplaywin-public","other","unknown") and x["passenger_app_root_class"] in ("mojprop-candidate","mojprop-runtime","mojprop-live","saeit-staging","saeit-main","mojplaywin-public","other","unknown","absent") and x["passenger_app_root_relation"] in ("same","passenger-root-ancestor","passenger-root-descendant","unrelated-owner-local-path","outside-owner-home","unsafe","unavailable","relative-or-variable") and x["passenger_app_root_token_class"] in ("absolute","relative-literal","variable-or-home-relative","unavailable") for x in d["domains"]); print(rows[0])'
+          echo 'C135_AUTHORITATIVE_DOCROOT_AND_PASSENGER_DIRECTIVES_READONLY=COMPLETE_NOT_DEPLOY_PROOF' >> "$GITHUB_STEP_SUMMARY"
       - name: Inventory only existing account backup metadata via documented UAPI — no restoration
         shell: bash
         run: |
