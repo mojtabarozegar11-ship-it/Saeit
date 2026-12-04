@@ -29,3 +29,18 @@ class MojPropBrandIsolationTests(SimpleTestCase):
         html = path.read_text(encoding="utf-8")
         self.assertNotIn("/commerce/book/1467/", html)
         self.assertIn("/moj-prop/signals/", html)
+
+    def test_all_twenty_localized_pages_are_independent_mojprop_editions(self):
+        root = Path(settings.BASE_DIR) / "moj-prop" / "languages"
+        pages = sorted(root.glob("*/index.html"))
+        self.assertEqual(len(pages), 20)
+        for page in pages:
+            with self.subTest(locale=page.parent.name):
+                html = page.read_text(encoding="utf-8")
+                self.assertNotIn("MojPlayWin", html)
+                self.assertNotIn("MOJPLAYWIN", html)
+                self.assertNotIn("mojplaywin.com", html)
+                self.assertNotIn("Official English program", html)
+                self.assertIn("https://mojprop.top/moj-prop/languages/", html)
+
+[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
