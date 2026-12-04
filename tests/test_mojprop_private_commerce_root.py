@@ -66,7 +66,7 @@ class MojPropPrivateCommerceRootTests(SimpleTestCase):
 
 class MojPropPrivateCommerceOrderTests(TestCase):
     def test_mojprop_digital_order_checks_dedicated_private_delivery_root(self):
-            buyer = get_user_model().objects.create_user(username="mojprop-private-root-order")
+        buyer = get_user_model().objects.create_user(username="mojprop-private-root-order")
         article = KnowledgeArticle.objects.create(
             title="MojProp paid report", slug="mojprop-paid-report-root-test",
             content="Original educational report content.", published=True,
