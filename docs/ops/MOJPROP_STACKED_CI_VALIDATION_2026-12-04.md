@@ -1,7 +1,8 @@
 # MojProp stacked-branch CI validation trigger — 2026-12-04
 
 This branch is a CI-only validation reference created from the exact source head of PR #3098:
-- Source head: bef b5698ab047190dc70d7c4bdb69ef8066a9150 (remove the space after "bef" when resolving; canonical SHA is recorded in the PR).
+- Source head: bef b5698ab047190dc70d7c4bdb69ef8066a9150
+- Canonical source SHA: befb5698ab047190dc70d7c4bdb69ef8066a9150
 - PR #3098: https://github.com/mojtabarozegar11-ship-it/Saeit/pull/3098
 - PR #3097: https://github.com/mojtabarozegar11-ship-it/Saeit/pull/3097
 
