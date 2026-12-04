@@ -95,7 +95,7 @@ class OfficialMojPropLiveParityTests(unittest.TestCase):
         self.assertNotIn("checkout is open after email and payer-wallet verification", page)
         self.assertIn("Any new paid enrollment depends on independent seller", page)
         self.assertIn("paid enrollment remains conditional on independent buyer", page)
-        self.assertIn("payment and enrollment remain conditional on independent checks", page)
+        self.assertIn("paid enrollment remains conditional on independent buyer, seller, reserve, settlement and delivery checks.", page)
         self.assertNotIn("payment unavailable", page)
         self.assertIn("invoice eligibility is conditional", page)
         self.assertIn("No TRX before a unique invoice.", page)
