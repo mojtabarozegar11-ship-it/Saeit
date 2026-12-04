@@ -32,3 +32,10 @@ def test_buyer_journey_describes_server_created_order_after_selection():
     assert "DIRECT PRODUCT PURCHASE" in html
     assert "server creates the buyer-bound order and invoice after product selection" in html
     assert "No pre-sale request is required" in html
+
+
+def test_sales_footer_does_not_route_fixed_product_buyers_to_a_lead_form():
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert 'href="#custom-services">Custom services and support</a>' in html
+    assert 'service=blueprint&amp;horizon=review' not in html
+    assert "No manual enquiry is required to buy a fixed product once its checkout is released." in html
