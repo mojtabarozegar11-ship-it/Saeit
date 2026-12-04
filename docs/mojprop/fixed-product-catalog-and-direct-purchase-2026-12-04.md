@@ -22,8 +22,8 @@
 4. The product-facing UI must invoke those existing APIs through their current host checks, authenticated-buyer requirement, idempotency, catalog validation and independent release flags. The browser never supplies the authoritative price, currency conversion, receiver, amount, fulfillment kind, entitlement or buyer/order association.
 5. Existing `mpw_commerce/site_orders.py` resolves the active MojProp product and price server-side, creates idempotent buyer-bound order records and enforces publication, rights, quality and fulfillment eligibility. Existing `mpw_commerce/buyer_wallets.py` binds wallet challenge/signature to the buyer, order, site, nonce and expiry; invoice creation uses server-side trusted-rate controls.
 6. Invoice uses the single owner-approved TRON receive address and exact native TRX amount/network. USD products require an explicit, disclosed conversion/quote-lock policy before invoice generation; never silently convert.
-7. Existing settlement and receipt/ledger primitives remain authoritative. Two independent providers must verify exact transaction and solidified finality before entitlement release.
-8. The purchased entitlement or private deliverable is released to the paying buyer; expiry, refund/reversal, renewal and delivery recovery are enforced by the existing gated fulfillment/download path.
+7. Existing settlement and receipt/ledger primitives remain authoritative. Settlement is an internal service primitive, not a public HTTP route. A MojProp-host-bound adapter must invoke it only after trusted server-side chain verification; two independent providers must verify the exact transaction and solidified finality before entitlement release.
+8. The current entitlement/download checks enforce buyer, site, paid receipt/ledger and refund/reversal admission conditions for supported fixed terms. They do **not** establish that subscription expiry scheduling, renewal, cancellation lifecycle, automated revocation or delivery recovery are fully implemented. Those lifecycle controls must be implemented and independently tested before signal subscriptions are sold.
 9. Buyer payment-status and receipt tracking is a release blocker until the MojProp-specific commerce status/reconciliation adapter is implemented and independently tested. The buyer portal is separately gated and is not evidence that generic payment status is available today.
 
 A form may remain for optional support, custom consulting, or genuinely bespoke scope. It must not be the normal purchase path for a fixed product.
@@ -37,8 +37,8 @@ A form may remain for optional support, custom consulting, or genuinely bespoke 
 
 ### Signal subscriptions
 - Preserve the three existing plan IDs, cadences and source prices.
-- The generic MojProp commerce order/invoice/settlement/download routes already exist and are gated. Do not create a parallel signal checkout or settlement rail.
-- Remaining implementation is: approved MojProp product records and entitlements; a customer-facing plan-selection adapter to the existing MojProp APIs; reviewed live feed; private signal delivery; subscription window, expiry, renewal, refund/revocation, buyer portal and recovery. Do not expose MojPlayWin-host-locked routes by changing only a host string.
+- Reuse the existing MojProp-scoped order, wallet-challenge/signature, invoice-issue and private-download HTTP handlers where their release gates permit. The authoritative settlement function is an internal service primitive, not a mounted HTTP route. Do not create a parallel signal checkout or settlement rail.
+- Remaining implementation is: approved MojProp product records and entitlements; a customer-facing plan-selection adapter to the existing MojProp APIs; reviewed live feed; private signal delivery; subscription expiry scheduling, renewal/cancellation lifecycle, refund/revocation, buyer portal and recovery. Current fixed-term access/refund checks do not prove this complete lifecycle. Do not expose MojPlayWin-host-locked routes by changing only a host string.
 - Do not sell until the live reviewed feed, private delivery and the above lifecycle are operational. No automated trading or return guarantee.
 
 ### Education and research reports
@@ -59,10 +59,10 @@ A form may remain for optional support, custom consulting, or genuinely bespoke 
 - Saeit issue #3015: live MojProp runtime identity, database alias, TRON settlement, buyer/order/fulfillment, paid signals and private education/report delivery remain unverified.
 - Existing quote catalog is not a retail checkout.
 - Existing MojProp order, wallet-challenge/signature, invoice-issue and private-download APIs exist but are fail-closed; product-facing fixed-SKU checkout UI and approved product records are incomplete.
-- **Newly confirmed gap:** no generic MojProp-host-bound commerce payment-status/reconciliation HTTP adapter is mounted. `/mojprop-starter30-status/` is Starter30-specific; `/moj-prop-status/` is intake-only; MojPlayWin `/commerce/trx-easy/status/` and `/reconcile/` routes reject the MojProp host. Implement and test a tenant-bound adapter over the existing settlement and receipt/ledger primitives before enabling checkout or representing generic payment tracking as available.
+- **Newly confirmed gap:** no generic MojProp-host-bound commerce payment-status/reconciliation HTTP adapter is mounted. `/mojprop-starter30-status/` is Starter30-specific; `/moj-prop-status/` is intake-only; MojPlayWin `/commerce/trx-easy/status/` and `/reconcile/` routes reject the MojProp host. Implement and test a tenant-bound adapter over the existing internal settlement and receipt/ledger primitives, invoking settlement only after trusted server-side chain verification, before enabling checkout or representing generic payment tracking as available.
 - Generic MojProp commerce currently requires an authenticated active buyer; a MojProp-specific guest identity/recovery adapter is not yet implemented. Do not weaken existing buyer ownership and wallet-signature binding.
 - Paid Education/Reports SKU catalog is missing.
-- Signal plan definitions exist, but billing/publication/delivery are explicitly disabled.
+- Signal plan definitions exist, but billing/publication/delivery are explicitly disabled; complete subscription lifecycle is also unproven.
 - Starter30 source SKU exists, but production admission remains closed.
 
 ## Source files reviewed
