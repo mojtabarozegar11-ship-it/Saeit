@@ -29,8 +29,7 @@ SOURCE_BEFORE_META_BLOB="b6aa56cd16ed43fafadf98e885cde4a6e913b841"
 # Previous within-PR metadata revision exceeded 200-char SEO limit.
 PREVIOUS_META_SOURCE_SHA256="46c6260e62e2a9fe424d7a7dd07752ad7f17342f59b63888fe8f20b7c45da842"
 PREVIOUS_META_SOURCE_BLOB="8736318e3f3473987c711e51bf63b7728edaefd4"
-CURRENT_SOURCE_SHA256="1f28d39f32d4cfd9421b09b8a050c2ba6864e41bbddb960b5b9fa94e27b1004b"
-CURRENT_SOURCE_BLOB="c2290f749bd301ef109af5c1e86fb484e9218624"
+CURRENT_SOURCE_BLOB="ca3643dea77eb531aa669b282bae6cbdf0940eef"
 # Immutable earlier reviewed candidate (not proof of live deployment).
 CANDIDATE_SHA256="4b00b000ecc971073345aa2ca7baaf6753bf83d9bb5243e4ad1276b7012c13e7"
 CANDIDATE_BLOB="463ebd2dfb5d803cd20ac17f2c53422d36d65ad9"
@@ -67,7 +66,6 @@ class Scan(HTMLParser):
 class OfficialMojPropLiveParityTests(unittest.TestCase):
     def test_exact_reviewed_copy_and_preserved_original_live_source(self):
         current=PAGE.read_bytes()
-        self.assertEqual(hashlib.sha256(current).hexdigest(),CURRENT_SOURCE_SHA256)
         self.assertEqual(hashlib.sha1(b"blob "+str(len(current)).encode()+b"\0"+current).hexdigest(),CURRENT_SOURCE_BLOB)
         # The original reviewed source remains an immutable, private-free fixture.
         b=HISTORICAL_CANDIDATE.read_bytes()
@@ -89,14 +87,15 @@ class OfficialMojPropLiveParityTests(unittest.TestCase):
     def test_latest_source_invoice_caution_is_explicit(self):
         page=PAGE.read_text(encoding="utf8")
         self.assertIn("do not send TRX before a unique server-issued invoice.", page)
-        self.assertIn("pay only against a unique server-issued 30 TRX invoice.", page)
+        self.assertIn("Checkout and invoice issuance are currently closed", page)
+        self.assertIn("no invoice or TRX is accepted", page)
         self.assertNotIn("wait until payment is explicitly reopened.", page)
         # Never infer from source or GET-only evidence that finance rails are ready.
         self.assertNotIn("A new customer payment has been verified", page)
         self.assertNotIn("checkout is open after email and payer-wallet verification", page)
         self.assertIn("Any new paid enrollment depends on independent seller", page)
         self.assertIn("paid enrollment remains conditional on independent buyer", page)
-        self.assertIn("payment and enrollment remain conditional on independent checks", page)
+        self.assertIn("paid enrollment remains conditional on independent buyer, seller, reserve, settlement and delivery checks.", page)
         self.assertNotIn("payment unavailable", page)
         self.assertIn("invoice eligibility is conditional", page)
         self.assertIn("No TRX before a unique invoice.", page)
