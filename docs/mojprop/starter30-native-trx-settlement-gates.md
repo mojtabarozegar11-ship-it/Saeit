@@ -19,6 +19,15 @@ The current main branch contains a dedicated MojProp checkout implementation; do
 
 These are source-level capabilities only. Their presence does not establish production runtime, legal seller eligibility, cash reserve, wallet custody, working live RPC credentials, delivery, or revenue.
 
+## Deployment-target and recovery-scope correction (2026-12-04)
+
+The repository script `scripts/deploy_mojplaywin_moj_prop_backend.py` is explicitly pinned to the legacy shared application paths `/home/zomorod2/Saeit-staging` and `/home/zomorod2/mojplaywin.com`. It is not, by itself, proof of deployment to the independent `mojprop.top` Passenger application. Do not treat a successful run of that legacy backend workflow as MojProp-domain deployment evidence.
+
+The C28 owner-gated restore workflow is explicitly a **private two-public-file rehearsal**. Its own output asserts `database_backup_or_restore=false`, `all_site_backup_proven=false`, `subsite_isolation_proven=false`, `release_permitted=false` and `payment_permitted=false`. It must not be used as evidence that the full MojProp application, media, or isolated MariaDB database can be restored.
+
+The full release preflight separately requires a fresh private full-database snapshot, a signed independent non-production restore receipt bound to exact run/commit/database identity, fresh independently measured destination capacity including tenant byte and inode quotas, and explicit owner authorization. These are evidence-validation gates; the scripts do not themselves perform or independently witness the external database restore.
+
+PR #3066 source host-isolation fix is merged. The remaining host-isolation task is production runtime deployment and live request verification, not re-implementing the same allowlist in source.
 ## Why the live customer checkout remains closed
 
 The checkout route returns the closed-payment message unless the release gate and all pre-invoice checks pass. The source requires all of the following production switches to be explicitly true:
@@ -43,7 +52,7 @@ The paid-admission gate separately requires:
 The following production items are still independently unproven in the current release record:
 1. Correct MojProp-only cPanel Passenger registration, app root, Python 3.11 interpreter and dedicated `mojprop_passenger_wsgi.py` startup. The inspected live .htaccess had conflicting Passenger declarations; cPanel UAPI from the ordinary VPS user was denied. Do not edit the live .htaccess by guess.
 2. Applied and physically verified isolated production database migrations/schema. Staging SQLite evidence is not production evidence.
-3. Merge and deploy PR #3066, then verify request-level host binding for both Starter30 checkout and invoice-status views: only `mojprop.top` and `www.mojprop.top` may execute business logic; legacy MojPlayWin GET/HEAD requests must redirect to the canonical MojProp host, legacy POSTs must be rejected, and unrelated hosts must receive 404.
+3. PR #3066 is already merged into `main` (merge commit `f3342f650d1a03c77165ec5e27320f03fe9c4995`) and the request-level host allowlist is present in main source. The remaining requirement is to deploy that exact reviewed source to the **independent MojProp Passenger application** and verify checkout/status behavior on the live MojProp hosts; legacy MojPlayWin GET/HEAD requests must redirect, legacy POSTs must be rejected, and unrelated hosts must receive 404.
 4. Two independently operated, authenticated TRON-mainnet SolidityNode endpoints and their production credentials/attestation.
 5. Seller legal eligibility, owner wallet custody and invoice collection authority.
 6. Final approved customer terms, refund/manual-review process, verified reward reserve and actual payout rail.
