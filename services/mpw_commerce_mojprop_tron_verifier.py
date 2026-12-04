@@ -32,6 +32,7 @@ def _mojprop_providers():
     if getattr(settings, "MPW_MOJPROP_TRX_RELEASE_ENABLED", False) is not True:
         raise PaymentHold("MojProp TRON collection release is closed")
 
+    from services.mpw_trx_merchant_binding import MerchantBindingRejected
     from services.mojtaba_tron_owner_receiver import (
         MOJPROP_HOSTS,
         MOJPROP_MERCHANT_ID,
@@ -40,7 +41,10 @@ def _mojprop_providers():
     )
     receiver = approved_recipient()
     for host in MOJPROP_HOSTS:
-        binding = require_owner_trx_binding(settings, host)
+        try:
+            binding = require_owner_trx_binding(settings, host)
+        except MerchantBindingRejected as exc:
+            raise PaymentHold("MojProp merchant host/receiver binding is invalid") from exc
         if binding.merchant_id != MOJPROP_MERCHANT_ID or binding.recipient != receiver:
             raise PaymentHold("MojProp merchant host/receiver binding is invalid")
 
