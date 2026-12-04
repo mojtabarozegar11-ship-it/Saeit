@@ -439,3 +439,81 @@ class PropSimulationPayoutCommitment(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+class PropSimulationFeedCursor(models.Model):
+    """Durable, account-scoped provider sequence checkpoint.
+
+    Cursor mutation is performed only by the authenticated feed-ingestion
+    service while holding account and cursor row locks on the mojprop alias.
+    This model alone does not attest a quote or authorize engine execution.
+    """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        QUARANTINED = "quarantined", "Quarantined"
+        REVOKED = "revoked", "Provider key revoked"
+
+    account = models.ForeignKey(
+        PropSimulationAccount,
+        on_delete=models.PROTECT,
+        related_name="feed_cursors",
+    )
+    provider_id = models.CharField(max_length=64)
+    symbol = models.CharField(max_length=32)
+    key_id = models.CharField(max_length=96)
+    last_provider_sequence = models.PositiveBigIntegerField(default=0)
+    last_event_digest = models.CharField(max_length=64, blank=True)
+    last_quote_at = models.DateTimeField(null=True, blank=True)
+    last_ingested_at = models.DateTimeField(null=True, blank=True)
+    policy_version = models.CharField(max_length=32)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+    quarantine_reason = models.CharField(max_length=160, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "provider_id", "symbol"],
+                name="mp_sim_feed_cursor_scope",
+            ),
+            models.CheckConstraint(
+                condition=Q(last_provider_sequence__gte=0),
+                name="mp_sim_feed_cursor_seq_nonnegative",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["account", "status"],
+                name="mp_sim_feed_cursor_status",
+            ),
+            models.Index(
+                fields=["provider_id", "symbol", "status"],
+                name="mp_sim_feed_cursor_provider",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.last_provider_sequence == 0:
+            if self.last_event_digest or self.last_quote_at or self.last_ingested_at:
+                raise ValidationError("Uninitialized feed cursor cannot contain event metadata")
+        elif (
+            len(self.last_event_digest) != 64
+            or any(char not in "0123456789abcdef" for char in self.last_event_digest)
+            or self.last_quote_at is None
+            or self.last_ingested_at is None
+        ):
+            raise ValidationError("Initialized feed cursor requires digest and timestamps")
+        if self.status == self.Status.QUARANTINED and not self.quarantine_reason:
+            raise ValidationError("Quarantined feed cursor requires a reason")
+        if self.status != self.Status.QUARANTINED and self.quarantine_reason:
+            raise ValidationError("Only quarantined feed cursors may carry a quarantine reason")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
