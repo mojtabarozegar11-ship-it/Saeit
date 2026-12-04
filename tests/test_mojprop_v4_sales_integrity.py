@@ -18,6 +18,8 @@ class MojPropV4SalesIntegrityTests(unittest.TestCase):
         self.assertIn('href="/moj-prop/brief/"', self.text)
         self.assertNotIn("/commerce/book/1467/", self.text)
         self.assertNotIn("Buy Weekly Brief", self.text)
+        self.assertIn("request a written quote (no invoice or payment)", self.text)
+        self.assertNotIn("request written invoice", self.text)
 
     def test_starter30_invoice_and_payment_are_explicitly_closed(self):
         self.assertIn(
