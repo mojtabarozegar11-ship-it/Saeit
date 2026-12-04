@@ -149,3 +149,26 @@ def verify_mojprop_tron_invoice(invoice, tx_hash):
         "block_timestamp": first.block_time,
         "backend": _BACKEND,
     }
+
+
+
+def settle_mojprop_commerce_invoice(invoice_id, tx_hash):
+    """Run the internal atomic settlement path for a MojProp-owned invoice only.
+
+    This is a Python service function, not a URL/view. The shared settlement
+    engine remains responsible for its release gate, invoice immutability,
+    order/cart tenant match, receipt/ledger uniqueness and atomic fulfillment.
+    """
+    from mpw_commerce.settlement import SettlementRejected, settle_order_invoice
+
+    if type(invoice_id) is not int or invoice_id <= 0:
+        raise SettlementRejected("Invalid MojProp invoice identifier")
+    if not CommerceReceipt.objects.model.invoice.field.related_model.objects.filter(
+        pk=invoice_id, site_key="mojprop"
+    ).exists():
+        raise SettlementRejected("MojProp invoice not found")
+    return settle_order_invoice(
+        invoice_id,
+        tx_hash,
+        trusted_chain_verifier=verify_mojprop_tron_invoice,
+    )
