@@ -210,3 +210,10 @@ class VerifiedPreinvoiceEmailTests(SimpleTestCase):
         self.assertIn("no verification code is required", source)
         self.assertNotIn("request_email_code", source)
         self.assertNotIn("Email a one-time verification code", source)
+
+    def test_checkout_post_handler_has_no_orphaned_email_otp_actions(self):
+        source = inspect.getsource(starter30_views.starter30_checkout)
+        self.assertNotIn('action == "request_email_code"', source)
+        self.assertNotIn('action == "verify_email_code"', source)
+        self.assertNotIn("consume_checkout_email_code", source)
+        self.assertIn('action == "issue"', source)
