@@ -18,12 +18,13 @@
 
 1. Customer opens a product detail page and sees a stable SKU, exact price and currency, full scope, exclusions, eligibility/jurisdiction, delivery schedule, cancellation/refund policy and support route.
 2. Customer selects Buy. No inquiry/quote form is required for a standard SKU.
-3. Server resolves the SKU and price from the authoritative catalog (never from browser-supplied price), binds the buyer securely, and creates one idempotent order plus a time-limited invoice.
-4. Invoice uses the single owner-approved TRON receive address and exact native TRX amount/network. USD products require an explicit, disclosed conversion/quote-lock policy before invoice generation; never silently convert.
-5. Two independent providers verify exact transaction and solidified finality.
-6. Settlement, immutable receipt, ledger and fulfillment outbox commit exactly once.
-7. The purchased entitlement or private deliverable is released to the paying buyer; expiry, refund/reversal, renewal and delivery recovery are enforced.
-8. Buyer can retrieve receipt, payment status, purchased products and delivery history.
+3. Reuse the existing MojProp-scoped commerce APIs already wired in `config/urls.py`: server-owned order creation, buyer wallet challenge/signature, invoice issuance, status/reconciliation and paid private-download handlers. Do not create a second order, invoice, wallet-signature, settlement or download route.
+4. The product-facing UI must invoke those existing APIs through their current host checks, authenticated-buyer requirement, idempotency, catalog validation and independent release flags. The browser never supplies the authoritative price, currency conversion, receiver, amount, fulfillment kind, entitlement or buyer/order association.
+5. Existing `mpw_commerce/site_orders.py` resolves the active MojProp product and price server-side, creates idempotent buyer-bound order records and enforces publication, rights, quality and fulfillment eligibility. Existing `mpw_commerce/buyer_wallets.py` binds wallet challenge/signature to the buyer, order, site, nonce and expiry; invoice creation uses server-side trusted-rate controls.
+6. Invoice uses the single owner-approved TRON receive address and exact native TRX amount/network. USD products require an explicit, disclosed conversion/quote-lock policy before invoice generation; never silently convert.
+7. Existing settlement and receipt/ledger primitives remain authoritative. Two independent providers must verify exact transaction and solidified finality before entitlement release.
+8. The purchased entitlement or private deliverable is released to the paying buyer; expiry, refund/reversal, renewal and delivery recovery are enforced by the existing gated fulfillment/download path.
+9. Buyer can retrieve receipt, payment status, purchased products and delivery history through the existing buyer portal, subject to its independent release gates.
 
 A form may remain for optional support, custom consulting, or genuinely bespoke scope. It must not be the normal purchase path for a fixed product.
 
@@ -36,13 +37,14 @@ A form may remain for optional support, custom consulting, or genuinely bespoke 
 
 ### Signal subscriptions
 - Preserve the three existing plan IDs, cadences and source prices.
-- Build a MojProp-host-scoped direct-buy adapter to the central commerce invoice/settlement system. Do not expose MojPlayWin-host-locked routes by changing only a host string.
-- Do not sell until the live reviewed feed, private delivery, subscription window, expiry, renewal, refund/revocation, buyer portal and recovery are operational. No automated trading or return guarantee.
+- The generic MojProp commerce order/invoice/settlement/download routes already exist and are gated. Do not create a parallel signal checkout or settlement rail.
+- Remaining implementation is: approved MojProp product records and entitlements; a customer-facing plan-selection adapter to the existing MojProp APIs; reviewed live feed; private signal delivery; subscription window, expiry, renewal, refund/revocation, buyer portal and recovery. Do not expose MojPlayWin-host-locked routes by changing only a host string.
+- Do not sell until the live reviewed feed, private delivery and the above lifecycle are operational. No automated trading or return guarantee.
 
 ### Education and research reports
 - First approve a real paid SKU manifest: unique ID, title, fixed USD price, exact downloadable/report deliverable, author/rights, version, language, buyer license, private storage location, delivery SLA, refund policy and support.
 - The existing free guides and sample briefs remain free samples unless separately rights-cleared and packaged as paid products. Do not invent prices or pretend a free sample is a paid SKU.
-- Reuse the independently verified paid digital entitlement predicate and commerce receipt/fulfillment primitives, but implement MojProp-only product/order/checkout routes and private delivery. Do not weaken MojPlayWin tenant restrictions.
+- Reuse the existing MojProp server-side order, invoice, receipt and paid private-download primitives after the SKU passes catalog validation. Do not build a parallel commerce/order/payment/download system and do not weaken MojPlayWin tenant restrictions.
 
 ## Non-negotiable release controls
 
@@ -56,11 +58,19 @@ A form may remain for optional support, custom consulting, or genuinely bespoke 
 - Saeit issue #2392: independent isolated database backup/restore, schema reconciliation and rollback evidence remain unresolved.
 - Saeit issue #3015: live MojProp runtime identity, database alias, TRON settlement, buyer/order/fulfillment, paid signals and private education/report delivery remain unverified.
 - Existing quote catalog is not a retail checkout.
+- Existing MojProp commerce APIs exist but are fail-closed; product-facing fixed-SKU checkout UI and approved product records are incomplete.
+- Generic MojProp commerce currently requires an authenticated active buyer; a MojProp-specific guest identity/recovery adapter is not yet implemented. Do not weaken existing buyer ownership and wallet-signature binding.
 - Paid Education/Reports SKU catalog is missing.
 - Signal plan definitions exist, but billing/publication/delivery are explicitly disabled.
 - Starter30 source SKU exists, but production admission remains closed.
 
 ## Source files reviewed
+- `config/urls.py`
+- `mpw_commerce/mojprop_checkout_views.py`
+- `mpw_commerce/site_orders.py`
+- `mpw_commerce/buyer_wallets.py`
+- `mpw_commerce/mojprop_downloads.py`
+- `mpw_commerce/models.py`
 - `core/mojprop_catalog_contract.py`
 - `services/mojtaba_signal_catalog.py`
 - `prop_firm/starter30_live.py`
