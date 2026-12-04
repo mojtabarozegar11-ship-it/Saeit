@@ -90,8 +90,14 @@ class MojPropGuestIdentityTests(TestCase):
                 resolve_mojprop_guest(request, create=True)
 
     def test_cookie_owner_must_be_password_disabled_guest_principal(self):
-        user = get_user_model().objects.create_user(
-            username="ordinary-mojprop-test-user",
+        model = get_user_model()
+        identity = (
+            "ordinary-mojprop-test-user@customer.example"
+            if model.USERNAME_FIELD.lower() in ("email", "email_address")
+            else "ordinary-mojprop-test-user"
+        )
+        user = model.objects.create_user(
+            **{model.USERNAME_FIELD: identity},
             password="not-a-guest-password",
         )
         token = signing.dumps(
