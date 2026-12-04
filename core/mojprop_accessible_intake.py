@@ -11,6 +11,9 @@ from django.http import HttpResponse
 from django.middleware.csrf import get_token
 
 from .models import MojPropRequest
+from .mojprop_catalog_contract import SERVICES
+
+BRIEF_PRICE_USD = next(item.from_usd for item in SERVICES if item.route == "brief")
 
 ACTION = "/moj-prop-intake/?format=html"
 
@@ -106,7 +109,7 @@ def _safe_service_prefill(request, *, allow_starter30_post_retry=False, allow_br
             return service, (
                 "Requested product: EDUCATIONAL-WEEKLY-BRIEF "
                 "(one-time educational market-research workbook; indicative "
-                "USD 9.90; individual written invoice requested; NOT paid)\n"
+                f"USD {BRIEF_PRICE_USD}; written quote requested; NOT paid)\n"
                 "Please confirm the workbook scope, covered markets, source "
                 "and timestamp policy, delivery format, delivery date, "
                 "cancellation and refund terms. This is an unpaid request, "
@@ -308,7 +311,7 @@ def request_form(request, *, error=None, status=200):
                     'challenge or activate a trading account.</p>')
     elif is_educational_brief:
         message += (
-            '<p><strong>Educational Weekly Brief — USD 9.90 indicative price.</strong> '
+            f'<p><strong>Educational Weekly Brief — USD {BRIEF_PRICE_USD} indicative price.</strong> '
             'This is a one-time educational workbook request, not a live-signal '
             'subscription. An individual written invoice must be issued and '
             'verified before payment. This form takes no payment and grants '
