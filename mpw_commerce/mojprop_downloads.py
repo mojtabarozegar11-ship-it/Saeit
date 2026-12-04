@@ -37,7 +37,7 @@ def download_mojprop_paid_item(request, item_id):
     if item is None:
         raise Http404
     try:
-        path = _private_file(item)
+        path = mojprop_private_file(item)
         fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW)
         file_handle = os.fdopen(fd, "rb")
     except (OSError, ValueError) as exc:
