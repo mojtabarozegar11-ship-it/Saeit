@@ -6,10 +6,12 @@ settlement service and a transaction hash; it never trusts browser-supplied
 sender, recipient, amount, block time, confirmation or provider metadata.
 It does not expose a URL, enable a release flag, or broadcast transactions.
 """
+from datetime import datetime, timezone
 from decimal import Decimal
 import re
 
-from django.utils import timezone
+from django.conf import settings
+from django.utils import timezone as django_timezone
 
 from core.models import LedgerEntry
 from mpw_commerce.models import CommerceReceipt
@@ -21,6 +23,53 @@ from services.mpw_trx_walletless_core import (
 
 _TX = re.compile(r"^[0-9a-f]{64}$")
 _BACKEND = "tron-mainnet-verified"
+
+
+def _mojprop_providers():
+    """Resolve only owner-configured MojProp providers and merchant bindings."""
+    if getattr(settings, "MPW_MOJPROP_TRX_RPC_ATTESTED", False) is not True:
+        raise PaymentHold("MojProp RPC independence has not been attested")
+    if getattr(settings, "MPW_MOJPROP_TRX_RELEASE_ENABLED", False) is not True:
+        raise PaymentHold("MojProp TRON collection release is closed")
+
+    from services.mojtaba_tron_owner_receiver import (
+        MOJPROP_HOSTS,
+        MOJPROP_MERCHANT_ID,
+        approved_recipient,
+        require_owner_trx_binding,
+    )
+    receiver = approved_recipient()
+    for host in MOJPROP_HOSTS:
+        binding = require_owner_trx_binding(settings, host)
+        if binding.merchant_id != MOJPROP_MERCHANT_ID or binding.recipient != receiver:
+            raise PaymentHold("MojProp merchant host/receiver binding is invalid")
+
+    from services.mpw_tron_independent_solidified_rpc import (
+        RpcProvider,
+        solidified_head_height,
+        verify_distinct_provider_config,
+    )
+    first = RpcProvider(
+        source_id=getattr(settings, "MPW_MOJPROP_RPC_A_SOURCE_ID", ""),
+        operator_id=getattr(settings, "MPW_MOJPROP_RPC_A_OPERATOR_ID", ""),
+        endpoint=getattr(settings, "MPW_MOJPROP_RPC_A_ENDPOINT", ""),
+        api_key=getattr(settings, "MPW_MOJPROP_RPC_A_API_KEY", ""),
+    )
+    second = RpcProvider(
+        source_id=getattr(settings, "MPW_MOJPROP_RPC_B_SOURCE_ID", ""),
+        operator_id=getattr(settings, "MPW_MOJPROP_RPC_B_OPERATOR_ID", ""),
+        endpoint=getattr(settings, "MPW_MOJPROP_RPC_B_ENDPOINT", ""),
+        api_key=getattr(settings, "MPW_MOJPROP_RPC_B_API_KEY", ""),
+    )
+    verify_distinct_provider_config(first, second)
+    now = datetime.now(timezone.utc)
+    heads = (
+        solidified_head_height(first, now),
+        solidified_head_height(second, now),
+    )
+    if abs(heads[0] - heads[1]) > 100:
+        raise PaymentHold("MojProp independent finalized nodes disagree on head range")
+    return first, second, receiver
 
 
 def verify_mojprop_tron_invoice(invoice, tx_hash):
@@ -50,20 +99,15 @@ def verify_mojprop_tron_invoice(invoice, tx_hash):
     if amount_sun <= 0:
         raise PaymentHold("Invalid native SUN amount")
 
-    # Import the release-gated provider factory lazily. It checks the owner's
-    # provider-independence attestation and fresh finalized heads on each run.
-    from services.mpw_trx_commercial_chain import read_only_independent_pair
+    first_provider, second_provider, receiver = _mojprop_providers()
+    if invoice.recipient != receiver:
+        raise PaymentHold("MojProp invoice receiver differs from owner-approved wallet")
 
-    pair = read_only_independent_pair()
-    if (
-        getattr(pair, "audited_as_independent", False) is not True
-        or not pair.identifier_a
-        or not pair.identifier_b
-        or pair.identifier_a == pair.identifier_b
-        or not callable(pair.prove_a)
-        or not callable(pair.prove_b)
-    ):
-        raise PaymentHold("Two independently attested TRON providers are required")
+    from services.mpw_tron_independent_solidified_rpc import query_solidified_transfer
+    first = query_solidified_transfer(first_provider, normalized)
+    second = query_solidified_transfer(second_provider, normalized)
+    if first.source_id != first_provider.source_id or second.source_id != second_provider.source_id:
+        raise PaymentHold("TRON provider identity does not match pinned configuration")
 
     intent = InvoiceIntent(
         order_id=int(invoice.order_id),
@@ -77,11 +121,6 @@ def verify_mojprop_tron_invoice(invoice, tx_hash):
         quote_usd_per_trx=Decimal(invoice.quote_usd_per_asset),
     )
 
-    first = pair.prove_a(normalized)
-    second = pair.prove_b(normalized)
-    if first.source_id != pair.identifier_a or second.source_id != pair.identifier_b:
-        raise PaymentHold("TRON provider identity does not match pinned configuration")
-
     def tx_already_consumed(network, txid):
         if CommerceReceipt.objects.filter(network=network, tx_hash=txid).exists():
             return True
@@ -93,9 +132,10 @@ def verify_mojprop_tron_invoice(invoice, tx_hash):
     verified_tx, verified_sender = verify_two_source_transfer(
         intent, first, second, tx_previously_consumed=tx_already_consumed,
     )
-    if verified_tx != normalized or verified_sender.lower() != invoice.expected_sender.lower():
+    # TRON Base58 addresses are case-sensitive; do not normalize their case.
+    if verified_tx != normalized or verified_sender != invoice.expected_sender:
         raise PaymentHold("Finalized transfer sender does not match signed buyer wallet")
-    if timezone.is_naive(first.block_time):
+    if django_timezone.is_naive(first.block_time):
         raise PaymentHold("TRON finalized block timestamp is not timezone-aware")
 
     return {
