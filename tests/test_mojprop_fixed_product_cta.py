@@ -1,0 +1,34 @@
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE = ROOT / "templates/moj-prop-v4/mojprop-top-commercial.html"
+
+
+def test_starter30_fixed_product_uses_direct_checkout_route():
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert 'href="/mojprop-starter30-checkout/"' in html
+    assert "Continue to Starter30 checkout" in html
+    assert 'href="/moj-prop-intake/?format=html&amp;service=blueprint&amp;package=starter-30-trx"' not in html
+
+
+def test_signal_fixed_plans_are_not_routed_to_manual_quote_forms():
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert "education-weekly" not in html
+    assert "education-monthly" not in html
+    assert "education-quarterly" not in html
+    assert "Direct checkout is not yet released" in html
+
+
+def test_custom_enquiry_is_separate_and_optional():
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert 'id="custom-services"' in html
+    assert "not a prerequisite for purchasing any fixed catalog product" in html
+    assert 'href="#custom-services">Custom services</a>' in html
+
+
+def test_buyer_journey_describes_server_created_order_after_selection():
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert "DIRECT PRODUCT PURCHASE" in html
+    assert "server creates the buyer-bound order and invoice after product selection" in html
+    assert "No pre-sale request is required" in html
