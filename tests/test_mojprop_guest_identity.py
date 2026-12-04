@@ -3,7 +3,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core import signing
 from django.http import HttpResponse
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 
 from services.mojprop_guest_identity import (
     COOKIE_MAX_AGE,
@@ -19,6 +19,7 @@ from services.mojprop_guest_identity import (
 )
 
 
+@override_settings(ALLOWED_HOSTS=["mojprop.top", "www.mojprop.top"])
 class MojPropGuestIdentityTests(TestCase):
     def setUp(self):
         self.factory = RequestFactory()
