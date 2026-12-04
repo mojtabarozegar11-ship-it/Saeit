@@ -44,6 +44,52 @@ class MojPropBrandIsolationTests(SimpleTestCase):
                 self.assertNotIn("/moj-prop/metrics/click.php", html)
                 self.assertNotIn("mojprop-global-cta-events-20261121", html)
 
+    def test_french_and_spanish_customer_copy_is_localized(self):
+        localized_pages = {
+            "fr": (
+                "FORMATION INDÉPENDANTE AU TRADING",
+                "Durée de simulation indicative",
+                "Solde virtuel de référence",
+                "Risque et perte maximale",
+                "Comment se préparer",
+                "Avant de participer",
+                "L’achat de Starter30 est actuellement désactivé.",
+                "20 langues · choisir une autre version",
+            ),
+            "es": (
+                "FORMACIÓN INDEPENDIENTE EN TRADING",
+                "Duración orientativa de la simulación",
+                "Saldo virtual de referencia",
+                "Riesgo y límites de pérdidas",
+                "Cómo prepararse",
+                "Antes de participar",
+                "La compra de Starter30 está actualmente deshabilitada.",
+                "20 idiomas · elige otra versión",
+            ),
+        }
+        forbidden_english = (
+            "INDEPENDENT TRADING EDUCATION",
+            "SIMULATED TRADING EDUCATION",
+            "Day simulation reference",
+            "Virtual reference balance",
+            "Illustrative demo risk",
+            "02 / Risk &amp; drawdown",
+            "03 / How to prepare",
+            "04 / Before you join",
+            "Starter30 checkout is currently closed.",
+            "20 languages · choose another version",
+            "The English official page governs program availability and terms.",
+        )
+        root = Path(settings.BASE_DIR) / "moj-prop" / "languages"
+        for locale, anchors in localized_pages.items():
+            html = (root / locale / "index.html").read_text(encoding="utf-8")
+            with self.subTest(locale=locale):
+                self.assertIn(f'<html lang="{locale}"', html)
+                for anchor in anchors:
+                    self.assertIn(anchor, html)
+                for phrase in forbidden_english:
+                    self.assertNotIn(phrase, html)
+
     def test_german_locale_customer_copy_is_localized(self):
         path = Path(settings.BASE_DIR) / "moj-prop" / "languages" / "de" / "index.html"
         html = path.read_text(encoding="utf-8")
