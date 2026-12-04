@@ -1,0 +1,66 @@
+"""Guard active MojProp commercial templates against cross-brand leakage."""
+from pathlib import Path
+
+from django.conf import settings
+from django.test import SimpleTestCase
+
+
+class MojPropBrandIsolationTests(SimpleTestCase):
+    templates = (
+        "index.html",
+        "catalog/index.html",
+        "payment/index.html",
+        "signals/index.html",
+    )
+
+    def test_active_commercial_pages_use_mojprop_identity_only(self):
+        root = Path(settings.BASE_DIR) / "templates" / "moj-prop-v4"
+        for relative in self.templates:
+            with self.subTest(template=relative):
+                html = (root / relative).read_text(encoding="utf-8")
+                self.assertNotIn("MojPlayWin", html)
+                self.assertNotIn("MOJPLAYWIN", html)
+                self.assertNotIn("mojplaywin.com", html)
+                self.assertIn("mojprop.top", html)
+
+    def test_main_page_does_not_send_buyers_to_mojplaywin_product_1467(self):
+        path = Path(settings.BASE_DIR) / "templates" / "moj-prop-v4" / "index.html"
+        html = path.read_text(encoding="utf-8")
+        self.assertNotIn("/commerce/book/1467/", html)
+        self.assertIn("/moj-prop/signals/", html)
+
+    def test_all_twenty_localized_pages_are_independent_mojprop_editions(self):
+        root = Path(settings.BASE_DIR) / "moj-prop" / "languages"
+        pages = sorted(root.glob("*/index.html"))
+        self.assertEqual(len(pages), 20)
+        for page in pages:
+            with self.subTest(locale=page.parent.name):
+                html = page.read_text(encoding="utf-8")
+                self.assertNotIn("MojPlayWin", html)
+                self.assertNotIn("MOJPLAYWIN", html)
+                self.assertNotIn("mojplaywin.com", html)
+                self.assertNotIn("Official English program", html)
+                self.assertIn("https://mojprop.top/moj-prop/languages/", html)
+
+    def test_german_locale_customer_copy_is_localized(self):
+        path = Path(settings.BASE_DIR) / "moj-prop" / "languages" / "de" / "index.html"
+        html = path.read_text(encoding="utf-8")
+        self.assertIn('<html lang="de"', html)
+        self.assertIn("Tage als Simulationszeitraum", html)
+        self.assertIn("Virtuelles Referenzguthaben", html)
+        self.assertIn("Risiko und Verlustgrenzen", html)
+        self.assertIn("So bereiten Sie sich vor", html)
+        self.assertIn("Vor der Teilnahme", html)
+        self.assertIn("20 Sprachen", html)
+        for untranslated in (
+            "Day simulation reference",
+            "Virtual reference balance",
+            "Illustrative demo risk",
+            "02 / Risk &amp; drawdown",
+            "03 / How to prepare",
+            "04 / Before you join",
+            "20 languages · choose another version",
+            "Starter30 · 30 TRX entry · English terms",
+        ):
+            with self.subTest(untranslated=untranslated):
+                self.assertNotIn(untranslated, html)
