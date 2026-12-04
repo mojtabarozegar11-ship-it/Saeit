@@ -13,7 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from core.models import OrderItem
-from .downloads import _private_file
+from .downloads import mojprop_private_file
 from .entitlements import has_verified_paid_order_item
 
 MOJPROP_HOSTS = frozenset(("mojprop.top", "www.mojprop.top"))
@@ -37,7 +37,7 @@ def download_mojprop_paid_item(request, item_id):
     if item is None:
         raise Http404
     try:
-        path = _private_file(item)
+        path = mojprop_private_file(item)
         fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW)
         file_handle = os.fdopen(fd, "rb")
     except (OSError, ValueError) as exc:

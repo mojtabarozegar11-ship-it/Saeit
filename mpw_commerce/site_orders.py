@@ -91,8 +91,8 @@ def create_mojprop_order(*, buyer, product_id, quantity, asset, request_id):
                 if (product.knowledge_article_id is None
                     or product.knowledge_article.published is not True):
                     raise CommercePolicyError("Digital report needs a published knowledge article")
-                from .downloads import _private_file
-                _private_file(item)
+                from .downloads import mojprop_private_file
+                mojprop_private_file(item)
         except (CommercePolicyError, OSError, ValueError) as exc:
             raise SiteOrderRejected("Product fulfillment is not ready") from exc
         cart.order = order
