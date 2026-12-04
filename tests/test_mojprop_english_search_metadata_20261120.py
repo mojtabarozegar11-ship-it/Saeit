@@ -60,10 +60,10 @@ def check_pages(root, pages):
         page = (root / slug / "index.html").read_text(encoding="utf-8")
         parser.feed(page.split("</head>", 1)[0])
         if root.name == "moj-prop-v4" and (not slug or slug == "catalog/"):
-        host = "https://mojprop.top"
-    else:
-        host = "https://mojplaywin.com"
-    url = host + "/moj-prop/" + slug
+            host = "https://mojprop.top"
+        else:
+            host = "https://mojplaywin.com"
+        url = host + "/moj-prop/" + slug
         if root.name == "moj-prop-v4" and not slug:
             assert parser.canonical == ["{{ canonical_url }}", "https://mojprop.top/moj-prop/"]
         else:
