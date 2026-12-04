@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   identify:
-    if: github.repository == 'mojtabarozegar11-ship-it/Saeit' && github.actor == 'mojtabarozegar11-ship-it' && inputs.confirm_read_only == true
+    if: github.repository == 'mojtabarozegar11-ship-it/Saeit' && github.ref == 'refs/heads/main' && github.actor == 'mojtabarozegar11-ship-it' && inputs.confirm_read_only == true
     runs-on: [self-hosted, factory-vps]
     timeout-minutes: 8
     steps:
