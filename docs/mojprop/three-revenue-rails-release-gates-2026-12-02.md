@@ -33,10 +33,23 @@ The implementation now accepts the central TRON invoice rail only when all of th
 
 - Production DB alias, production release approval and TRX release remain closed.
 - Independent RPC providers previously did not attest the same solidified head; invoice/payment release must remain fail-closed until fresh independent finality evidence passes.
-- Starter30 product/SKU, production migration lineage, Passenger/Selector registration and delivery/reward-reserve evidence still require resolution.
+- Starter30 already has a dedicated source-level SKU identity (MOJPROP-STARTER30) and a separate prop_firm.PropSimulationPayment invoice/settlement path; do NOT create a duplicate generic MojPlayWin Product SKU or reuse product 1467. What remains unproven is production activation: isolated DB migration lineage and physical schema through 0011, safe backup/restore and rollback, MojProp Passenger/WSGI registration, live two-provider TRON finality, legal seller/terms, verified reward reserve and real payout rail, private delivery/recovery, and explicit release approval.
 - No production migration, deploy, paid invoice, accepted TRX or verified sale is established by this document.
 
-### Paid signals
+### Starter30 catalog and payment identity clarification (2026-12-04)
+
+The current main-branch source already defines the single Starter30 product identity as MOJPROP-STARTER30, fixed at 30 native TRX (30,000,000 sun), and uses a dedicated isolated payment ledger and custom MojProp checkout route:
+- prop_firm/starter30_live.py issues and settles immutable invoice records in the dedicated mojprop database alias.
+- prop_firm.PropSimulationPayment stores the product identity, mainnet, owner-approved receiver, exact amount, payer wallet proof, expiry, txID and settlement status.
+- prop_firm/starter30_views.py is the MojProp-specific customer route and enforces the MojProp host allowlist in source.
+- services/mojprop_starter30_tron_settlement.py validates the product identity, merchant, amount and solidified native-TRX transfer evidence.
+
+This is a custom isolated product path, not a generic shared-catalog core.Product record. The release issue is therefore not simply 'missing SKU': it is whether the isolated production database, runtime, legal merchant, two independent TRON providers, payout reserve/rail and private fulfillment are proven and authorized. Do not solve this by inserting a duplicate generic product, borrowing MojPlayWin product 1467, or weakening tenant boundaries.
+
+The current main source has explicit closed-by-default admission gates. The dedicated checkout returns its closed state unless production, seller, custody, settlement, reward reserve, delivery recovery and owner-approved flags pass; the separate paid-admission gate also checks the effective rules/scorer, 100% reward calculator, owner evidence references, physical schema and migration lineage through 0011_starter30_rate_limit_bucket.
+
+Issue #2392 remains a P0 operational blocker: prior evidence recorded no complete, independently verified isolated restore and incomplete DB capacity/backup proof. Do not run production migrations or enable checkout until the required two-database backup/restore, schema reconciliation, failure-injection rollback proof and explicit release authorization are complete.
+## Paid signals
 
 - The public signal plans are prelaunch offers, not a released checkout.
 - The current `mpw_commerce` checkout/order views and download host checks are MojPlayWin-specific; they must not be exposed on MojProp by changing only a host string.
