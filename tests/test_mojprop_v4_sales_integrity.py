@@ -15,7 +15,8 @@ class MojPropV4SalesIntegrityTests(unittest.TestCase):
         cls.text = TEMPLATE.read_text(encoding="utf-8")
 
     def test_educational_brief_stays_on_mojprop_owned_request_route(self):
-        self.assertIn('href="/moj-prop/brief/"', self.text)
+        self.assertIn('href="/moj-prop-intake/?format=html&amp;service=brief&amp;package=educational-weekly-brief"', self.text)
+        self.assertNotIn('href="/moj-prop/brief/"', self.text)
         self.assertNotIn("/commerce/book/1467/", self.text)
         self.assertNotIn("Buy Weekly Brief", self.text)
         self.assertIn("request a written quote (no invoice or payment)", self.text)
