@@ -41,3 +41,26 @@ class MojPropBrandIsolationTests(SimpleTestCase):
                 self.assertNotIn("mojplaywin.com", html)
                 self.assertNotIn("Official English program", html)
                 self.assertIn("https://mojprop.top/moj-prop/languages/", html)
+
+    def test_german_locale_customer_copy_is_localized(self):
+        path = Path(settings.BASE_DIR) / "moj-prop" / "languages" / "de" / "index.html"
+        html = path.read_text(encoding="utf-8")
+        self.assertIn('<html lang="de"', html)
+        self.assertIn("Tage als Simulationszeitraum", html)
+        self.assertIn("Virtuelles Referenzguthaben", html)
+        self.assertIn("Risiko und Verlustgrenzen", html)
+        self.assertIn("So bereiten Sie sich vor", html)
+        self.assertIn("Vor der Teilnahme", html)
+        self.assertIn("20 Sprachen", html)
+        for untranslated in (
+            "Day simulation reference",
+            "Virtual reference balance",
+            "Illustrative demo risk",
+            "02 / Risk &amp; drawdown",
+            "03 / How to prepare",
+            "04 / Before you join",
+            "20 languages · choose another version",
+            "Starter30 · 30 TRX entry · English terms",
+        ):
+            with self.subTest(untranslated=untranslated):
+                self.assertNotIn(untranslated, html)
