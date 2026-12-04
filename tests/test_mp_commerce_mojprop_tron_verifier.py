@@ -79,7 +79,6 @@ class MojPropCommerceTronVerifierTests(TestCase):
             "MPW_MOJPROP_RPC_B_API_KEY": "",
         }
 
-    @override_settings()
     def test_two_provider_proof_maps_to_central_settlement_contract(self):
         from services.mpw_commerce_mojprop_tron_verifier import verify_mojprop_tron_invoice
 
