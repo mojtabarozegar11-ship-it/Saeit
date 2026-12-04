@@ -137,6 +137,48 @@ class MojPropBrandIsolationTests(SimpleTestCase):
                 for phrase in forbidden_english:
                     self.assertNotIn(phrase, html)
 
+
+    def test_egyptian_arabic_locale_customer_copy_is_localized(self):
+        path = Path(settings.BASE_DIR) / "moj-prop" / "languages" / "ar-eg" / "index.html"
+        html = path.read_text(encoding="utf-8")
+        self.assertIn('<html lang="ar-EG" dir="rtl">', html)
+        localized = (
+            "تعليم مستقل للتداول",
+            "تعليم التداول بالمحاكاة",
+            "مدة المحاكاة المرجعية بالأيام",
+            "الرصيد الافتراضي المرجعي",
+            "مخاطر توضيحية في الحساب التجريبي",
+            "02 / المخاطر وحدود الخسارة",
+            "03 / كيفية الاستعداد",
+            "04 / قبل الاشتراك",
+            "Starter30 · رسوم دخول 30 TRX · الشروط بالإنجليزية",
+            "شراء Starter30 غير متاح حاليًا.",
+            "20 لغة · اختر إصدارًا آخر",
+            "اختيار اللغة",
+            "الصفحة الرسمية الإنجليزية هي المرجع لتوافر البرنامج وشروطه.",
+        )
+        forbidden_english = (
+            "INDEPENDENT TRADING EDUCATION",
+            "Moj Prop English edition",
+            "SIMULATED TRADING EDUCATION",
+            "Example reference metrics",
+            "Day simulation reference",
+            "Virtual reference balance",
+            "Illustrative demo risk",
+            "02 / Risk &amp; drawdown",
+            "03 / How to prepare",
+            "04 / Before you join",
+            "Starter30 · 30 TRX entry · English terms",
+            "Starter30 checkout is currently closed.",
+            "20 languages · choose another version",
+            "Choose language",
+            "The English official page governs program availability and terms.",
+        )
+        for phrase in localized:
+            self.assertIn(phrase, html)
+        for phrase in forbidden_english:
+            self.assertNotIn(phrase, html)
+
     def test_german_locale_customer_copy_is_localized(self):
         path = Path(settings.BASE_DIR) / "moj-prop" / "languages" / "de" / "index.html"
         html = path.read_text(encoding="utf-8")
