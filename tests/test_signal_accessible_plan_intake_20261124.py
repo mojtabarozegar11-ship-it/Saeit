@@ -1,7 +1,8 @@
 """Ensure accessible research enquiries preserve canonical plan and quote scope."""
 from django.test import RequestFactory, SimpleTestCase
 
-from core.mojprop_accessible_intake import _safe_service_prefill, request_form
+from core.mojprop_accessible_intake import BRIEF_PRICE_USD, _safe_service_prefill, request_form
+from core.mojprop_catalog_contract import SERVICES
 from services.mojtaba_signal_catalog import PLANS
 
 
@@ -57,12 +58,14 @@ class SignalAccessiblePlanIntakeTests(SimpleTestCase):
         selected, notes = _safe_service_prefill(request)
         self.assertEqual(selected, "brief")
         self.assertIn("EDUCATIONAL-WEEKLY-BRIEF", notes)
-        self.assertIn("USD 9.90", notes)
+        self.assertIn(f"USD {BRIEF_PRICE_USD}", notes)
+        self.assertEqual(BRIEF_PRICE_USD, next(item.from_usd for item in SERVICES if item.route == "brief"))
         self.assertIn("NOT paid", notes)
         self.assertIn("not a live signal subscription", notes)
         html = request_form(request).content.decode("utf-8")
         self.assertIn('action="/moj-prop-intake/?format=html&amp;service=brief&amp;package=educational-weekly-brief"', html)
-        self.assertIn("Educational Weekly Brief — USD 9.90 indicative price", html)
+        self.assertIn(f"Educational Weekly Brief — USD {BRIEF_PRICE_USD} indicative price", html)
+        self.assertNotIn("USD 9.90", html)
         self.assertIn('name="service"', html)
         self.assertIn("no payment", html.lower())
         self.assertNotIn("/commerce/book/1467/", html)
