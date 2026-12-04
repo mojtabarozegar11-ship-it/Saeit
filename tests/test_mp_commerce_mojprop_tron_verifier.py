@@ -19,6 +19,7 @@ from services.mojtaba_tron_owner_receiver import (
 
 TX = "a" * 64
 PAYER = "TA4Wt1DUCqz6YegbnsmqsWC5uUfbdBqPxm"
+OTHER_PAYER = "TA9pkx4DFxrEw8JZzUtyDrh2uAat1LDuJL"
 ISSUED = datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc)
 FINALIZED = ISSUED + timedelta(minutes=2)
 
@@ -154,8 +155,8 @@ class MojPropCommerceTronVerifierTests(TestCase):
     def test_wrong_sender_is_rejected_case_sensitively(self):
         from services.mpw_commerce_mojprop_tron_verifier import verify_mojprop_tron_invoice
 
-        first = _transfer("rpc-a", sender=PAYER.lower())
-        second = _transfer("rpc-b", sender=PAYER.lower())
+        first = _transfer("rpc-a", sender=OTHER_PAYER)
+        second = _transfer("rpc-b", sender=OTHER_PAYER)
         with override_settings(**self.flags):
             with patch(
                 "services.mpw_tron_independent_solidified_rpc.solidified_head_height",
