@@ -14,7 +14,7 @@ from django.conf import settings
 from django.utils import timezone as django_timezone
 
 from core.models import LedgerEntry
-from mpw_commerce.models import CommerceReceipt
+from mpw_commerce.models import CommerceInvoice, CommerceReceipt
 from services.mpw_trx_walletless_core import (
     InvoiceIntent,
     PaymentHold,
@@ -163,9 +163,7 @@ def settle_mojprop_commerce_invoice(invoice_id, tx_hash):
 
     if type(invoice_id) is not int or invoice_id <= 0:
         raise SettlementRejected("Invalid MojProp invoice identifier")
-    if not CommerceReceipt.objects.model.invoice.field.related_model.objects.filter(
-        pk=invoice_id, site_key="mojprop"
-    ).exists():
+    if not CommerceInvoice.objects.filter(pk=invoice_id, site_key="mojprop").exists():
         raise SettlementRejected("MojProp invoice not found")
     return settle_order_invoice(
         invoice_id,
