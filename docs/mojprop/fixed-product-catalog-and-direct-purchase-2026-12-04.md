@@ -18,13 +18,13 @@
 
 1. Customer opens a product detail page and sees a stable SKU, exact price and currency, full scope, exclusions, eligibility/jurisdiction, delivery schedule, cancellation/refund policy and support route.
 2. Customer selects Buy. No inquiry/quote form is required for a standard SKU.
-3. Reuse the existing MojProp-scoped commerce APIs already wired in `config/urls.py`: server-owned order creation, buyer wallet challenge/signature, invoice issuance, status/reconciliation and paid private-download handlers. Do not create a second order, invoice, wallet-signature, settlement or download route.
+3. Reuse the existing MojProp-scoped APIs already wired in `config/urls.py` for server-owned order creation, buyer wallet challenge/signature, invoice issuance and paid private downloads. Do not assume that a general MojProp commerce payment-status or reconciliation HTTP route exists: the mounted `/mojprop-starter30-status/` endpoint is specific to the Starter30 prop-firm flow, while `/moj-prop-status/` reports intake-request status, not generic commerce payment status. The `/commerce/trx-easy/status/` and `/reconcile/` handlers are MojPlayWin-host scoped and must not be called from `mojprop.top`. Build and security-test a MojProp-host-bound status/reconciliation adapter over the existing authoritative invoice, settlement and receipt/ledger services before the buyer UI promises generic payment tracking. Do not duplicate order, invoice, wallet-signature, settlement or download primitives.
 4. The product-facing UI must invoke those existing APIs through their current host checks, authenticated-buyer requirement, idempotency, catalog validation and independent release flags. The browser never supplies the authoritative price, currency conversion, receiver, amount, fulfillment kind, entitlement or buyer/order association.
 5. Existing `mpw_commerce/site_orders.py` resolves the active MojProp product and price server-side, creates idempotent buyer-bound order records and enforces publication, rights, quality and fulfillment eligibility. Existing `mpw_commerce/buyer_wallets.py` binds wallet challenge/signature to the buyer, order, site, nonce and expiry; invoice creation uses server-side trusted-rate controls.
 6. Invoice uses the single owner-approved TRON receive address and exact native TRX amount/network. USD products require an explicit, disclosed conversion/quote-lock policy before invoice generation; never silently convert.
 7. Existing settlement and receipt/ledger primitives remain authoritative. Two independent providers must verify exact transaction and solidified finality before entitlement release.
 8. The purchased entitlement or private deliverable is released to the paying buyer; expiry, refund/reversal, renewal and delivery recovery are enforced by the existing gated fulfillment/download path.
-9. Buyer can retrieve receipt, payment status, purchased products and delivery history through the existing buyer portal, subject to its independent release gates.
+9. Buyer payment-status and receipt tracking is a release blocker until the MojProp-specific commerce status/reconciliation adapter is implemented and independently tested. The buyer portal is separately gated and is not evidence that generic payment status is available today.
 
 A form may remain for optional support, custom consulting, or genuinely bespoke scope. It must not be the normal purchase path for a fixed product.
 
@@ -58,7 +58,8 @@ A form may remain for optional support, custom consulting, or genuinely bespoke 
 - Saeit issue #2392: independent isolated database backup/restore, schema reconciliation and rollback evidence remain unresolved.
 - Saeit issue #3015: live MojProp runtime identity, database alias, TRON settlement, buyer/order/fulfillment, paid signals and private education/report delivery remain unverified.
 - Existing quote catalog is not a retail checkout.
-- Existing MojProp commerce APIs exist but are fail-closed; product-facing fixed-SKU checkout UI and approved product records are incomplete.
+- Existing MojProp order, wallet-challenge/signature, invoice-issue and private-download APIs exist but are fail-closed; product-facing fixed-SKU checkout UI and approved product records are incomplete.
+- **Newly confirmed gap:** no generic MojProp-host-bound commerce payment-status/reconciliation HTTP adapter is mounted. `/mojprop-starter30-status/` is Starter30-specific; `/moj-prop-status/` is intake-only; MojPlayWin `/commerce/trx-easy/status/` and `/reconcile/` routes reject the MojProp host. Implement and test a tenant-bound adapter over the existing settlement and receipt/ledger primitives before enabling checkout or representing generic payment tracking as available.
 - Generic MojProp commerce currently requires an authenticated active buyer; a MojProp-specific guest identity/recovery adapter is not yet implemented. Do not weaken existing buyer ownership and wallet-signature binding.
 - Paid Education/Reports SKU catalog is missing.
 - Signal plan definitions exist, but billing/publication/delivery are explicitly disabled.
