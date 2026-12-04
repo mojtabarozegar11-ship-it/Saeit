@@ -42,5 +42,3 @@ class MojPropBrandIsolationTests(SimpleTestCase):
                 self.assertNotIn("mojplaywin.com", html)
                 self.assertNotIn("Official English program", html)
                 self.assertIn("https://mojprop.top/moj-prop/languages/", html)
-
-[executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
