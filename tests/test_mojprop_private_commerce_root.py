@@ -5,9 +5,8 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 from types import SimpleNamespace
 
-import pytest
 from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from core.models import KnowledgeArticle, Product
 from mpw_commerce.downloads import mojprop_private_file
@@ -65,40 +64,40 @@ class MojPropPrivateCommerceRootTests(SimpleTestCase):
                     mojprop_private_file(self._item())
 
 
-@pytest.mark.django_db
-def test_mojprop_digital_order_checks_dedicated_private_delivery_root():
-    buyer = get_user_model().objects.create_user(username="mojprop-private-root-order")
-    article = KnowledgeArticle.objects.create(
-        title="MojProp paid report", slug="mojprop-paid-report-root-test",
-        content="Original educational report content.", published=True,
-    )
-    product = Product.objects.create(
-        title="MojProp Educational Weekly Brief", product_type="digital",
-        price=Decimal("9.90"), currency="USD", active=True,
-        owner=buyer, knowledge_article=article,
-        metadata={
-            "factory_publication_permission": True,
-            "asset_verified": True,
-            "quality_approved": True,
-            "license_verified": True,
-            "mpw_commerce": {
-                "enabled": True, "site_key": "mojprop", "fulfillment": "digital",
-                "private_file": "reports/weekly-brief.pdf",
+class MojPropPrivateCommerceOrderTests(TestCase):
+    def test_mojprop_digital_order_checks_dedicated_private_delivery_root(self):
+            buyer = get_user_model().objects.create_user(username="mojprop-private-root-order")
+        article = KnowledgeArticle.objects.create(
+            title="MojProp paid report", slug="mojprop-paid-report-root-test",
+            content="Original educational report content.", published=True,
+        )
+        product = Product.objects.create(
+            title="MojProp Educational Weekly Brief", product_type="digital",
+            price=Decimal("9.90"), currency="USD", active=True,
+            owner=buyer, knowledge_article=article,
+            metadata={
+                "factory_publication_permission": True,
+                "asset_verified": True,
+                "quality_approved": True,
+                "license_verified": True,
+                "mpw_commerce": {
+                    "enabled": True, "site_key": "mojprop", "fulfillment": "digital",
+                    "private_file": "reports/weekly-brief.pdf",
+                },
             },
-        },
-    )
-    with TemporaryDirectory() as private, TemporaryDirectory() as docroot:
-        asset = Path(private) / "reports" / "weekly-brief.pdf"
-        asset.parent.mkdir(parents=True)
-        asset.write_bytes(b"verified MojProp report")
-        with override_settings(
-            MPW_MOJPROP_ORDER_SERVICE_ENABLED=True,
-            MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=private,
-            MPW_MOJPROP_DOCUMENT_ROOT=docroot,
-        ):
-            result = create_mojprop_order(
-                buyer=buyer, product_id=product.pk, quantity=1, asset="TRX",
-                request_id=str(uuid4()),
-            )
-    assert result.status == "pending"
-    assert result.amount_usd == Decimal("9.90")
+        )
+        with TemporaryDirectory() as private, TemporaryDirectory() as docroot:
+            asset = Path(private) / "reports" / "weekly-brief.pdf"
+            asset.parent.mkdir(parents=True)
+            asset.write_bytes(b"verified MojProp report")
+            with override_settings(
+                MPW_MOJPROP_ORDER_SERVICE_ENABLED=True,
+                MPW_MOJPROP_PRIVATE_EDUCATION_ROOT=private,
+                MPW_MOJPROP_DOCUMENT_ROOT=docroot,
+            ):
+                result = create_mojprop_order(
+                    buyer=buyer, product_id=product.pk, quantity=1, asset="TRX",
+                    request_id=str(uuid4()),
+                )
+        assert result.status == "pending"
+        assert result.amount_usd == Decimal("9.90")
