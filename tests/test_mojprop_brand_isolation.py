@@ -41,6 +41,8 @@ class MojPropBrandIsolationTests(SimpleTestCase):
                 self.assertNotIn("mojplaywin.com", html)
                 self.assertNotIn("Official English program", html)
                 self.assertIn("https://mojprop.top/moj-prop/languages/", html)
+                self.assertNotIn("/moj-prop/metrics/click.php", html)
+                self.assertNotIn("mojprop-global-cta-events-20261121", html)
 
     def test_german_locale_customer_copy_is_localized(self):
         path = Path(settings.BASE_DIR) / "moj-prop" / "languages" / "de" / "index.html"

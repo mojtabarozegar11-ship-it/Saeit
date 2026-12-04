@@ -85,28 +85,7 @@ a:focus-visible{outline:3px solid white;outline-offset:3px}
 </nav>
 </main>
 <footer>MOJ PROP · Bildungsinformationen · Für Programmverfügbarkeit und Bedingungen ist die offizielle englischsprachige Seite maßgeblich.</footer>
-</div><script id="mojprop-global-cta-events-20261121">
-(function(){
-"use strict";
-// No cookies, localStorage, third-party telemetry, or URL query changes.
-// Counts interactions, not unique persons or completed sales.
-var code=document.documentElement.lang.toLowerCase();
-var supported="|en|zh|hi|es|ar|fr|bn|pt|id|ur|ru|de|ja|ar-eg|mr|vi|te|sw|tr|pcm|";
-if(supported.indexOf("|"+code+"|")<0)return;
-document.addEventListener("click",function(ev){
- if(!ev.isTrusted)return;
- var a=ev.target&&ev.target.closest?ev.target.closest("a[data-mpw-locale-event]"):null;
- if(!a)return;
- var type=a.getAttribute("data-mpw-locale-event");
- if(type!=="program"&&type!=="starter30")return;
- var body=new URLSearchParams({locale:code,action:type});
- try{
-  if(navigator.sendBeacon&&navigator.sendBeacon("/moj-prop/metrics/click.php",body))return;
-  if(window.fetch)fetch("/moj-prop/metrics/click.php",{method:"POST",body:body,keepalive:true,credentials:"omit",mode:"same-origin"}).catch(function(){});
- }catch(ignore){}
-},true);
-})();
-</script>
+</div>
 <script defer src="/moj-prop/languages/source-preserve.js"></script></body></html>
 
 [executed on device: zohal.pws-dns.net (360939f1-13d4-4ff7-8484-098de9e1118d)]
