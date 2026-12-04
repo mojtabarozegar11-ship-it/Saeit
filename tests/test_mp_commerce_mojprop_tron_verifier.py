@@ -164,7 +164,13 @@ class MojPropCommerceTronVerifierTests(TestCase):
             ), patch(
                 "services.mpw_tron_independent_solidified_rpc.query_solidified_transfer",
                 side_effect=[first, second],
-            ):
+            ), patch(
+                "mpw_commerce.models.CommerceReceipt.objects.filter"
+            ) as receipt_filter, patch(
+                "core.models.LedgerEntry.objects.filter"
+            ) as ledger_filter:
+                receipt_filter.return_value.exists.return_value = False
+                ledger_filter.return_value.exists.return_value = False
                 with self.assertRaises(PaymentHold):
                     verify_mojprop_tron_invoice(_invoice(), TX)
 
