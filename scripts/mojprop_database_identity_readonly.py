@@ -49,7 +49,8 @@ def uapi_json(*args: str) -> dict:
     return result.get("data")
 
 
-def domain_docroot(data) -> Path:
+def find_domain_docroot(data) -> str:
+    """Extract one unambiguous domain document root from UAPI DomainInfo data."""
     matches = []
 
     def walk(value, depth=0):
@@ -81,7 +82,11 @@ def domain_docroot(data) -> Path:
     ))
     if len(roots) != 1:
         raise ValueError("docroot_missing_or_ambiguous")
-    raw = Path(roots[0])
+    return roots[0]
+
+
+def domain_docroot(data) -> Path:
+    raw = Path(find_domain_docroot(data))
     if not raw.is_absolute() or ".." in raw.parts or not str(raw).startswith(str(HOME) + "/"):
         raise ValueError("docroot_outside_owner_home")
     cur = HOME
@@ -111,23 +116,41 @@ def configured_db_names(docroot: Path) -> dict:
         raise ValueError("env_file_unsafe")
     # Parse only the two allowlisted keys. Values are never logged or returned.
     found = {}
-    with env_path.open("r", encoding="utf-8", errors="strict") as stream:
-        for line in stream:
-            match = re.match(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$", line)
-            if not match or match.group(1) not in KEYS:
-                continue
-            raw = match.group(2).strip()
-            if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"'):
-                raw = raw[1:-1]
-            try:
-                parsed = urllib.parse.urlsplit(raw)
-                if parsed.scheme.lower() not in ("mysql", "mariadb", "mysql2"):
+    seen = set()
+    # Open without following symlinks, then verify the opened inode matches
+    # validated metadata. This closes the lstat/open substitution window.
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(env_path, flags)
+    try:
+        opened = os.fstat(fd)
+        if (not stat.S_ISREG(opened.st_mode) or opened.st_uid != os.geteuid()
+                or opened.st_nlink != 1 or opened.st_size > MAX_ENV
+                or opened.st_mode & 0o022 or opened.st_ino != st.st_ino
+                or opened.st_dev != st.st_dev):
+            raise ValueError("env_file_unsafe")
+        with os.fdopen(fd, "r", encoding="utf-8", errors="strict", closefd=False) as stream:
+            for line in stream:
+                match = re.match(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$", line)
+                if not match or match.group(1) not in KEYS:
                     continue
-                name = urllib.parse.unquote(parsed.path.lstrip("/"))
-                if DB_ID.fullmatch(name):
-                    found[match.group(1)] = name
-            except (ValueError, TypeError):
-                continue
+                key = match.group(1)
+                if key in seen:
+                    raise ValueError("env_key_ambiguous")
+                seen.add(key)
+                raw = match.group(2).strip()
+                if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"'):
+                    raw = raw[1:-1]
+                try:
+                    parsed = urllib.parse.urlsplit(raw)
+                    if parsed.scheme.lower() not in ("mysql", "mariadb", "mysql2"):
+                        continue
+                    name = urllib.parse.unquote(parsed.path.lstrip("/"))
+                    if DB_ID.fullmatch(name):
+                        found[key] = name
+                except (ValueError, TypeError):
+                    continue
+    finally:
+        os.close(fd)
     return {"env_file_state": "read_allowlisted_keys_only", "configured": found}
 
 
@@ -205,7 +228,7 @@ if __name__ == "__main__":
             "docroot_outside_owner_home", "owner_home_unsafe",
             "docroot_component_unsafe", "docroot_alias_unsafe", "env_file_unsafe",
             "mysql_inventory_shape_invalid", "mysql_inventory_row_invalid",
-            "mysql_inventory_incomplete", "wrong_cpanel_account",
+            "mysql_inventory_incomplete", "wrong_cpanel_account", "env_key_ambiguous",
         }
         code = exc.args[0] if isinstance(exc, ValueError) and exc.args and exc.args[0] in allowed else "validation_failed"
         print("MOJPROP_DATABASE_IDENTITY_READONLY_FAILED=" + code, flush=True)
