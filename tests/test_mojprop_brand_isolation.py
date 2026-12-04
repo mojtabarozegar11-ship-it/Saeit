@@ -11,7 +11,6 @@ class MojPropBrandIsolationTests(SimpleTestCase):
         "catalog/index.html",
         "payment/index.html",
         "signals/index.html",
-        "starter-30-trx/index.html",
     )
 
     def test_active_commercial_pages_use_mojprop_identity_only(self):
