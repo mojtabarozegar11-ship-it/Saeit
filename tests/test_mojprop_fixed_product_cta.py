@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,12 @@ def test_buyer_journey_describes_server_created_order_after_selection():
 
 def test_sales_footer_does_not_route_fixed_product_buyers_to_a_lead_form():
     html = TEMPLATE.read_text(encoding="utf-8")
-    assert 'href="#custom-services">Custom services and support</a>' in html
-    assert 'service=blueprint&amp;horizon=review' not in html
+    footer_match = re.search(r"<footer\\b[^>]*>(.*?)</footer>", html, flags=re.IGNORECASE | re.DOTALL)
+    assert footer_match is not None, "commercial footer must exist"
+    footer = footer_match.group(1)
+    footer_links = re.findall(r'<a\\b[^>]*href="([^"]+)"', footer, flags=re.IGNORECASE)
+    assert footer_links == ["#custom-services"]
+    assert "/moj-prop-intake/" not in footer
+    assert "service=blueprint&horizon=review" not in footer
+    assert "service=blueprint&amp;horizon=review" not in footer
     assert "No manual enquiry is required to buy a fixed product once its checkout is released." in html
