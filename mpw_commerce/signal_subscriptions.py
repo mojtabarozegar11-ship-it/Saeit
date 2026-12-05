@@ -5,6 +5,7 @@ marketing list or signal generator. The caller must be the existing trusted
 order-creation service, before invoice issuance.
 """
 from datetime import timedelta
+from uuid import uuid4
 from decimal import Decimal
 import json
 import re
@@ -13,13 +14,14 @@ from django.db import transaction
 from django.utils import timezone
 
 from core.crown_tron_receipts import PROVIDER, verified_walletless_credit
-from core.models import LedgerEntry, Order, OrderItem, PaymentIntent, PaymentWebhookEvent
+from core.models import AuditLog, LedgerEntry, Order, OrderItem, PaymentIntent, PaymentWebhookEvent
 from mpw_commerce.models import (
     CommerceFulfillment,
     CommerceInvoice,
     CommerceOrderRequest,
     CommerceReceipt,
     SignalSubscription,
+    SignalSubscriptionRevocation,
 )
 from services.mojtaba_signal_catalog import get_signal_plan
 from services.mojtaba_tron_owner_receiver import APPROVED_NATIVE_TRX_RECIPIENT
@@ -123,7 +125,7 @@ def subscription_access(customer, item_id, *, now=None):
         return None
     sub = (SignalSubscription.objects.select_related("item__order")
            .filter(item_id=item_id, item__order__customer_id=customer.pk).first())
-    if sub is None:
+    if sub is None or SignalSubscriptionRevocation.objects.filter(subscription=sub).exists():
         return None
     item, order = sub.item, sub.item.order
     if sub.site_key not in ("mojplaywin", "mojprop"):
@@ -221,3 +223,39 @@ def subscription_access(customer, item_id, *, now=None):
     return {"agent": "mojtaba.bot.ai", "plan_id": sub.plan_id,
             "starts_at": start, "expires_at": end, "term_weeks": sub.term_weeks,
             "current_week": (current - start).days // 7 + 1}
+
+
+
+def revoke_subscription(subscription_id, actor, reason):
+    """Append a permanent owner revocation; never edits payment/refund history."""
+    if (getattr(actor, "is_authenticated", False) is not True
+            or getattr(actor, "is_active", False) is not True
+            or getattr(actor, "is_staff", False) is not True
+            or getattr(actor, "is_superuser", False) is not True):
+        raise SubscriptionRejected("Owner-level authorization required")
+    if type(subscription_id) is not int or subscription_id <= 0:
+        raise SubscriptionRejected("Invalid subscription")
+    if type(reason) is not str or len(reason.strip()) < 12 or len(reason.strip()) > 2000:
+        raise SubscriptionRejected("A reason between 12 and 2000 characters is required")
+    reason = reason.strip()
+    with transaction.atomic():
+        sub = SignalSubscription.objects.select_for_update().filter(pk=subscription_id).first()
+        if sub is None:
+            raise SubscriptionRejected("Subscription not found")
+        existing = SignalSubscriptionRevocation.objects.filter(subscription=sub).first()
+        if existing is not None:
+            return existing
+        revocation = SignalSubscriptionRevocation.objects.create(
+            subscription=sub, actor=actor, reason=reason,
+        )
+        AuditLog.objects.create(
+            actor_type="owner", actor_id=str(actor.pk),
+            action="signal_subscription.revoked",
+            target_type="SignalSubscription", target_id=str(sub.pk),
+            before_state={"revoked": False, "site_key": sub.site_key,
+                          "buyer_id": sub.item.order.customer_id},
+            after_state={"revoked": True, "reason": reason,
+                         "revocation_id": revocation.pk},
+            trace_id=str(uuid4()),
+        )
+        return revocation
