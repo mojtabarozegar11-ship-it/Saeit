@@ -309,8 +309,8 @@ class SignalSubscriptionTests(TestCase):
             buyer=self.buyer, order=self.order, asset="TRX", site_key="mojprop",
         )
         sub = snapshot_subscription(self.item.pk)
-        issued = timezone.now()
-        finalized = issued + timedelta(seconds=1)
+        finalized = timezone.now()
+        issued = finalized - timedelta(seconds=1)
         invoice = CommerceInvoice.objects.create(
             order=self.order, site_key="mojprop", asset="TRX",
             network="tron-mainnet", recipient=APPROVED_NATIVE_TRX_RECIPIENT,
