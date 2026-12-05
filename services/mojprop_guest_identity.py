@@ -41,7 +41,16 @@ def _host_is_allowed(request) -> bool:
         host = request.get_host().split(":", 1)[0].lower().rstrip(".")
     except Exception:
         return False
-    return host in ALLOWED_HOSTS
+    if host in ALLOWED_HOSTS:
+        return True
+    # Match the checkout view's isolated staging rule. This hostname is never
+    # accepted merely because it appears in ALLOWED_HOSTS: the deployment
+    # environment must explicitly identify itself as staging.
+    return (
+        host == "staging.zomorodmelal.ir"
+        and getattr(settings, "MPW_MOJPROP_DEPLOYMENT_ENV", "") == "staging"
+        and host in getattr(settings, "ALLOWED_HOSTS", ())
+    )
 
 
 def _csrf_secret(request) -> str:
