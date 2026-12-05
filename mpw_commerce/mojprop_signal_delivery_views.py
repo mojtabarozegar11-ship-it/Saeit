@@ -1,6 +1,7 @@
 """MojProp-only buyer retrieval and explicit acknowledgement for paid research."""
 import hashlib
 import json
+import re
 
 from django.conf import settings
 from django.db import transaction
@@ -43,7 +44,7 @@ def _validated_issue(issue):
     if (digest != issue.fingerprint
             or doc.get("author_agent") != "mojtaba.bot.ai"
             or doc.get("record_id") != issue.record_id
-            or len(issue.source_sha256) != 64
+            or re.fullmatch(r"[0-9a-f]{64}", issue.source_sha256) is None
             or any(type(doc.get(key)) is not str for key in _REQUIRED_FIELDS)):
         return None
     return {key: doc[key] for key in _REQUIRED_FIELDS}
