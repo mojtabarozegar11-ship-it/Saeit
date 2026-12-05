@@ -23,14 +23,22 @@ class CommerceInvoice(models.Model):
     asset = models.CharField(max_length=3, choices=[("ETH","ETH"),("TRX","TRX")])
     network = models.CharField(max_length=32)
     recipient = models.CharField(max_length=100)
-    expected_sender = models.CharField(max_length=100)
+    class PayerBinding(models.TextChoices):
+        SIGNED_WALLET = "signed_wallet", "Signed wallet ownership"
+        GUEST_CHAIN_SENDER = "guest_chain_sender", "Sender derived from finalized chain evidence"
+
+    payer_binding_mode = models.CharField(
+        max_length=24, choices=PayerBinding.choices,
+        default=PayerBinding.SIGNED_WALLET,
+    )
+    expected_sender = models.CharField(max_length=100, null=True, blank=True)
     amount_atomic = models.CharField(max_length=50)
     total_usd = models.DecimalField(max_digits=14, decimal_places=2)
     quote_usd_per_asset = models.DecimalField(max_digits=30, decimal_places=12)
     quote_source = models.CharField(max_length=32)
     quote_observed_at = models.DateTimeField()
-    sender_challenge_id = models.CharField(max_length=128)
-    sender_signature_verified_at = models.DateTimeField()
+    sender_challenge_id = models.CharField(max_length=128, null=True, blank=True)
+    sender_signature_verified_at = models.DateTimeField(null=True, blank=True)
     issued_at = models.DateTimeField()
     expires_at = models.DateTimeField()
     status = models.CharField(
@@ -47,6 +55,23 @@ class CommerceInvoice(models.Model):
             models.CheckConstraint(
                 condition=Q(total_usd__gt=0),
                 name="mpw_commerce_positive_usd",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        payer_binding_mode="signed_wallet",
+                        expected_sender__isnull=False,
+                        sender_challenge_id__isnull=False,
+                        sender_signature_verified_at__isnull=False,
+                    )
+                    | Q(
+                        payer_binding_mode="guest_chain_sender",
+                        expected_sender__isnull=True,
+                        sender_challenge_id__isnull=True,
+                        sender_signature_verified_at__isnull=True,
+                    )
+                ),
+                name="mpw_invoice_payer_binding_consistent",
             ),
         ]
 
