@@ -98,7 +98,6 @@ def _shared_cache_is_verified() -> bool:
         backend = caches["default"]
         backend_type = type(backend)
         allowed = {
-            ("django.core.cache.backends.db", "DatabaseCache"),
             ("django.core.cache.backends.redis", "RedisCache"),
             ("django.core.cache.backends.memcached", "PyMemcacheCache"),
             ("django.core.cache.backends.memcached", "PyLibMCCache"),
