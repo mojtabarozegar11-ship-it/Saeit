@@ -20,12 +20,12 @@ The existing indicative plan identifiers and prices are:
 | Plan ID | Term | Price |
 |---|---:|---:|
 | `education-weekly` | 7 days | USD 9.90 |
-| `education-monthly` | 30 days | USD 29.90 |
-| `education-quarterly` | 90 days | USD 79.90 |
+| `education-monthly` | 4 weeks (28 days) | USD 29.90 |
+| `education-quarterly` | 12 weeks (84 days) | USD 79.90 |
 
 These are fixed products, not quote requests. A customer selects a plan; the server resolves the price and term. The browser must never set price, currency, entitlement duration, owner, or delivery scope.
 
-The above catalog is not proof of an approved signal SKU. Before charge-bearing publication, the owner must approve the product name, exact scope, delivery frequency/limits, source rights, cancellation/refund policy, and customer-facing risk disclosures. Existing indicative education plan identifiers must not be silently relabelled as a live signal product.
+The persisted entitlement implementation defines these terms in weeks: weekly = 1 week, monthly = 4 weeks (28 days), quarterly = 12 weeks (84 days). The server must use those persisted week counts; it must not substitute calendar-month durations. These plan identifiers and prices remain indicative only and are not proof of an approved signal SKU. Before charge-bearing publication, the owner must approve the product name, exact scope, delivery frequency/limits, source rights, cancellation/refund policy, and customer-facing risk disclosures. Existing indicative education plan identifiers must not be silently relabelled as a live signal product.
 
 ## 3. Required lifecycle and state model
 
