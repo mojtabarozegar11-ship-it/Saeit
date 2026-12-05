@@ -572,6 +572,9 @@ class SignalSubscriptionAdmin(ModelAdmin):
     readonly_fields = ("site_key", "item", "plan_id", "price_usd", "term_weeks", "created_at")
     ordering = ("-created_at",)
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(site_key="mojprop")
+
     @admin.display(description="Revoked")
     def revocation_state(self, obj):
         return SignalSubscriptionRevocation.objects.filter(subscription=obj).exists()
