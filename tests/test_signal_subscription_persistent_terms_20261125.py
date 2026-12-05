@@ -551,3 +551,34 @@ class SignalSubscriptionTests(TestCase):
         self.assertFalse(SignalSubscriptionRevocation.objects.filter(
             subscription=sub).exists())
         self.assertIsNotNone(subscription_access(self.buyer, self.item.pk))
+
+
+    @override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_SIGNAL_DELIVERY_ENABLED=True,
+        ALLOWED_HOSTS=["mojprop.top", "example.com"],
+    )
+    def test_owner_revocation_blocks_all_buyer_signal_delivery_surfaces(self):
+        from django.test import Client
+        from django.urls import reverse
+        from mpw_commerce.signal_research_delivery import private_research_html
+
+        sub, issue, _finalized = self._prepare_paid_mojprop_signal_delivery()
+        self.assertIn("XAUUSD", private_research_html(self.buyer, self.item.pk))
+        client = Client()
+        client.force_login(self.buyer)
+        inbox = reverse("mojprop_signal_issue_list", kwargs={"item_id": self.item.pk})
+        retrieve = reverse("mojprop_signal_retrieve", kwargs={
+            "item_id": self.item.pk, "issue_id": issue.pk,
+        })
+        self.assertEqual(client.get(inbox, secure=True, HTTP_HOST="mojprop.top").status_code, 200)
+        self.assertEqual(client.get(retrieve, secure=True, HTTP_HOST="mojprop.top").status_code, 200)
+        owner = get_user_model().objects.create_superuser(
+            username="signal_subscription_delivery_owner", email="owner3@example.test",
+            password="unused-test-password",
+        )
+        revoke_subscription(sub.pk, owner,
+                            "Owner revokes this subscription after documented policy review")
+        self.assertIsNone(private_research_html(self.buyer, self.item.pk))
+        self.assertEqual(client.get(inbox, secure=True, HTTP_HOST="mojprop.top").status_code, 404)
+        self.assertEqual(client.get(retrieve, secure=True, HTTP_HOST="mojprop.top").status_code, 404)
