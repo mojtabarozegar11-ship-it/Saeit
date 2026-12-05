@@ -207,6 +207,25 @@ _REQUIRED_ISOLATED_MIGRATIONS = frozenset((
 _RATE_LIMIT_TABLE = "prop_firm_propsimulationratelimitbucket"
 
 
+def _memo_schema_defects(*, columns: set[str], constraints: dict) -> tuple[str, ...]:
+    """Require the physical invoice Memo column and its exact unique index."""
+    if type(columns) is not set or any(type(name) is not str for name in columns):
+        return ("isolated_memo_schema_unverifiable",)
+    if "memo_token" not in columns:
+        return ("isolated_invoice_memo_column_missing",)
+    if type(constraints) is not dict:
+        return ("isolated_invoice_memo_unique_index_unverifiable",)
+    has_exact_unique = any(
+        type(record) is dict
+        and record.get("unique") is True
+        and record.get("columns") == ["memo_token"]
+        for record in constraints.values()
+    )
+    if not has_exact_unique:
+        return ("isolated_invoice_memo_unique_index_missing",)
+    return ()
+
+
 def _isolated_migration_lineage_defects(
     *,
     applied_names: set[str],
@@ -237,10 +256,11 @@ def require_live_isolated_migration_lineage() -> None:
 
     Read-only physical-table introspection and a SELECT on the existing
     isolated django_migrations table. No MigrationExecutor, --fake, DDL, DML,
-    migrations or restore operation. The UNIQUE index is checked by the
-    separately required physical recipient schema gate. For shared-receiver
-    mode, migration 0009 and a physically non-unique recipient column are
-    mandatory; migration 0006 alone is not sufficient.
+    migrations or restore operation. The physical memo_token column and its
+    exact single-column UNIQUE index are required; migration history alone is
+    never accepted as proof. Recipient uniqueness is checked separately.
+    For shared-receiver mode, migration 0009 and a physically non-unique
+    recipient column are mandatory; migration 0006 alone is not sufficient.
     """
     try:
         from config.mojprop_db_router import MOJPROP_DB_ALIAS
@@ -254,13 +274,23 @@ def require_live_isolated_migration_lineage() -> None:
                 ["prop_firm"],
             )
             applied = {row[0] for row in cursor.fetchall()}
+            payment_table = "prop_firm_propsimulationpayment"
+            payment_columns = {
+                column.name
+                for column in conn.introspection.get_table_description(cursor, payment_table)
+            }
+            payment_constraints = conn.introspection.get_constraints(cursor, payment_table)
     except Exception as exc:
         raise Starter30PaidAdmissionHold(
             "Starter30 isolated migration history cannot be verified"
         ) from exc
-    issues = _isolated_migration_lineage_defects(
+    issues = list(_isolated_migration_lineage_defects(
         applied_names=applied, physical_tables=tables
-    )
+    ))
+    issues.extend(_memo_schema_defects(
+        columns=payment_columns,
+        constraints=payment_constraints,
+    ))
     if issues:
         raise Starter30PaidAdmissionHold(
             "Starter30 requires a coherent isolated migration and payment schema"
