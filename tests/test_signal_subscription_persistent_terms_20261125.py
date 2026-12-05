@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from django.urls import reverse
@@ -525,6 +526,10 @@ class SignalSubscriptionTests(TestCase):
         self.assertEqual(repeated.pk, revocation.pk)
         self.assertEqual(revocation.reason,
                          "Owner-approved permanent access termination after review")
+        with self.assertRaises(ValidationError):
+            revocation.save()
+        with self.assertRaises(ValidationError):
+            revocation.delete()
         self.assertEqual(SignalSubscriptionRevocation.objects.filter(
             subscription=sub).count(), 1)
         self.assertEqual(AuditLog.objects.filter(
