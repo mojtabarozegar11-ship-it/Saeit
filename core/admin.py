@@ -526,11 +526,12 @@ class MojSignalFreeSubscriptionAdmin(ModelAdmin):
 
 # Owner-only, append-only controls for paid signal entitlements.
 from django.contrib import messages
+from django.contrib.admin.helpers import ActionForm
 from mpw_commerce.models import SignalSubscription, SignalSubscriptionRevocation
 from mpw_commerce.signal_subscriptions import revoke_subscription, SubscriptionRejected
 
 
-class SignalSubscriptionRevocationActionForm(admin.helpers.ActionForm):
+class SignalSubscriptionRevocationActionForm(ActionForm):
     reason = forms.CharField(
         required=True, min_length=12, max_length=2000,
         label="Owner revocation reason",
