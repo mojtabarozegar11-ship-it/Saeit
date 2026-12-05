@@ -40,6 +40,23 @@ def _host_aware_home(request):
         )(request)
     return services(request)
 
+def _host_aware_mojprop_page(request):
+    """Serve the canonical MojProp commercial catalog on its legacy path too.
+
+    Some cPanel/vhost configurations still redirect the domain root to
+    /moj-prop/. Keep the legacy MojPlayWin page on its own hosts, but never
+    expose its stale prelaunch catalog as the MojProp.top storefront.
+    """
+    host = request.get_host().split(":")[0].rstrip(".").lower()
+    if host in {"mojprop.top", "www.mojprop.top"}:
+        return TemplateView.as_view(
+            template_name="moj-prop-v4/mojprop-top-commercial.html",
+            extra_context={"canonical_url": "https://mojprop.top/"},
+        )(request)
+    return TemplateView.as_view(
+        template_name="moj-prop-v4/index.html",
+    )(request)
+
 
 urlpatterns = [
     path("", _host_aware_home, name="home"),
@@ -159,7 +176,7 @@ from core.signal_free_views import signal_free_subscribe, signal_free_confirm, s
 # The public /moj-prop/ directory is served as a static product surface by Apache.
 # Keep the intake API at a root-level WSGI path so GET and POST reach Passenger.
 urlpatterns += [
-    path("moj-prop/", TemplateView.as_view(template_name="moj-prop-v4/index.html"), name="mojprop_home"),
+    path("moj-prop/", _host_aware_mojprop_page, name="mojprop_home"),
     path("moj-prop/starter-30-trx/", TemplateView.as_view(template_name="moj-prop-v4/starter-30-trx/index.html"), name="mojprop_starter30_public"),
     path("mojprop-starter30-checkout/", starter30_checkout, name="mojprop_starter30_checkout"),
     path("mojprop-starter30-status/", starter30_status, name="mojprop_starter30_status"),
