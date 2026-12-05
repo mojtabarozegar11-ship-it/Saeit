@@ -20,7 +20,9 @@ import tempfile
 ACCOUNT = "zomorod2"
 HOME = Path("/home/zomorod2")
 ROOT = HOME / "Saeit-mojprop-candidate-20261122"
-SOURCE = ROOT / "templates/moj-prop-v4/mojprop-top-commercial.html"
+# Keep the reviewed template in a private staging directory outside the live
+# DocumentRoot. The cPanel checkout does not contain this source file.
+SOURCE = HOME / ".mojprop-top-static-release/source/mojprop-top-commercial.html"
 TARGET = ROOT / "moj-prop/index.html"
 BACKUP_DIR = HOME / ".mojprop-top-static-backups"
 BACKUP = BACKUP_DIR / "moj-prop-index-before-commercial-20261205.html"
