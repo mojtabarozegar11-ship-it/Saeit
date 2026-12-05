@@ -12,8 +12,8 @@ import re
 import secrets
 from collections.abc import Mapping
 
-_TOKEN_RE = re.compile(rb"MOJPROP1-[A-Za-z0-9_-]{43}\\Z")
-_HEX_RE = re.compile(r"(?:[0-9a-fA-F]{2})+\\Z")
+_TOKEN_RE = re.compile(rb"MOJPROP1-[A-Za-z0-9_-]{43}\Z")
+_HEX_RE = re.compile(r"(?:[0-9a-fA-F]{2})+\Z")
 _PREFIX = "MOJPROP1-"
 
 
