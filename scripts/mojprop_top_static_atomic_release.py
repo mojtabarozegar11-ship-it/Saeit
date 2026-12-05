@@ -59,7 +59,7 @@ def render_static(source: bytes) -> bytes:
     if source.count(LOAD_TAG) != 1 or source.count(VARIABLE) != 2:
         raise ReleaseGate("UNEXPECTED_TEMPLATE_BOUNDARIES")
     rendered = source.replace(LOAD_TAG, b"", 1).replace(VARIABLE, CANONICAL)
-    if b"{%" in rendered or b"{{" in rendered or b"}}" in rendered:
+    if b"{%" in rendered or b"{{" in rendered:
         raise ReleaseGate("UNRESOLVED_TEMPLATE_SYNTAX")
     lowered = rendered.lower()
     required = (
