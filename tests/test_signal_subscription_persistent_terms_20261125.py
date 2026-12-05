@@ -362,7 +362,7 @@ class SignalSubscriptionTests(TestCase):
     @override_settings(
         MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
         MPW_MOJPROP_SIGNAL_DELIVERY_ENABLED=True,
-        ALLOWED_HOSTS=["mojprop.top"],
+        ALLOWED_HOSTS=["mojprop.top", "example.com"],
     )
     def test_mojprop_retrieval_is_idempotent_and_ack_is_explicit(self):
         from django.test import Client
