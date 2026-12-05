@@ -46,3 +46,28 @@ def test_sales_footer_does_not_route_fixed_product_buyers_to_a_lead_form():
     assert "service=blueprint&horizon=review" not in footer
     assert "service=blueprint&amp;horizon=review" not in footer
     assert "No manual enquiry is required to buy a fixed product once its checkout is released." in html
+
+
+from django.test import RequestFactory, SimpleTestCase, override_settings
+from django.urls import resolve
+
+
+@override_settings(ALLOWED_HOSTS=["*"])
+class MojPropHostAwareCatalogRouteTests(SimpleTestCase):
+    def test_mojprop_legacy_path_serves_canonical_commercial_catalog(self):
+        request = RequestFactory().get("/moj-prop/", HTTP_HOST="mojprop.top")
+        response = resolve("/moj-prop/").func(request)
+        self.assertEqual(
+            response.template_name,
+            "moj-prop-v4/mojprop-top-commercial.html",
+        )
+        self.assertEqual(
+            response.context_data["canonical_url"],
+            "https://mojprop.top/",
+        )
+
+    def test_mojplaywin_legacy_path_keeps_legacy_catalog(self):
+        request = RequestFactory().get("/moj-prop/", HTTP_HOST="mojplaywin.com")
+        response = resolve("/moj-prop/").func(request)
+        self.assertEqual(response.template_name, "moj-prop-v4/index.html")
+        self.assertNotIn("canonical_url", response.context_data)
