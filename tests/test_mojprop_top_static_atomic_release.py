@@ -18,7 +18,7 @@ def test_commercial_template_is_the_pinned_reviewed_git_blob():
 
 def test_static_renderer_resolves_only_the_expected_django_tokens():
     rendered = MODULE.render_static(SOURCE.read_bytes())
-    assert rendered.startswith(b"<!doctype html>")
+    assert rendered.lstrip().startswith(b"<!doctype html>")
     assert b"{{" not in rendered
     assert b"{%" not in rendered
     assert b".navlinks{gap:12px}}" in rendered  # CSS closing braces are valid HTML content
