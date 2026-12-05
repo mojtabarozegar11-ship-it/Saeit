@@ -242,6 +242,8 @@ def revoke_subscription(subscription_id, actor, reason):
         sub = SignalSubscription.objects.select_for_update().filter(pk=subscription_id).first()
         if sub is None:
             raise SubscriptionRejected("Subscription not found")
+        if sub.site_key != "mojprop":
+            raise SubscriptionRejected("This owner action is restricted to MojProp subscriptions")
         existing = SignalSubscriptionRevocation.objects.filter(subscription=sub).first()
         if existing is not None:
             return existing
