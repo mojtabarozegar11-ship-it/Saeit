@@ -361,12 +361,13 @@ def starter30_checkout(request):
             # Do not manufacture delivery_success before actual delivery.
             return _page(
                 request,
-                "Starter30 activated",
-                "<h1>Simulation activated</h1><div class='ok'>"
-                f"<p>Account: <code>{escape(result['account_ref'])}</code></p>"
+                "Payment confirmed — access status",
+                "<h1>Payment confirmed</h1><div class='ok'>"
+                f"<p>Simulation record: <code>{escape(result['account_ref'])}</code></p>"
                 f"<p>Virtual balance: <strong>USD {escape(result['simulation_balance_usd'])}</strong></p>"
-                f"<p>Transaction: <code>{escape(result['txid'])}</code></p>"
-                "</div><p>This account is simulated only; no customer capital or real broker account was created. Every profit earned after a successful pass is paid in full: 100% of the trader's realized profit is transferred after verification under the published payout rules.</p>"
+                f"<p>Verified transaction: <code>{escape(result['txid'])}</code></p>"
+                "</div><div class='warn'><strong>Important:</strong> payment settlement and account-record creation are confirmed. Private learning materials, journal review and scorecard delivery are separate steps and are not confirmed by this payment receipt. Use the private access link below only if it is displayed; otherwise wait for the operator's delivery confirmation. Do not send a second payment for this invoice.</div>"
+                "<p>This is a simulated account only. No customer capital or real broker account was created.</p>"
                 + _buyer_portal_link(),
             )
         raise Starter30PaymentRejected("unsupported checkout action")
