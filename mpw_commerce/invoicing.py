@@ -121,6 +121,7 @@ def reserve_order_invoice(order_id,asset,*,buyer,quote,now=None):
                 with transaction.atomic():
                     return CommerceInvoice.objects.create(
                         order=order,site_key=buyer.site_key,asset=asset,network=network,recipient=recipient,
+                        payer_binding_mode=CommerceInvoice.PayerBinding.SIGNED_WALLET,
                         expected_sender=address,amount_atomic=smallest,total_usd=total,
                         quote_usd_per_asset=rate,quote_source=quote.source,
                         quote_observed_at=quote.observed_at,
