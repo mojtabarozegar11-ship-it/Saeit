@@ -88,14 +88,14 @@ class MojPropGuestIdentityTests(TestCase):
         with override_settings(MPW_MOJPROP_GUEST_SHARED_CACHE_VERIFIED=True):
             self.assertFalse(_shared_cache_is_verified())
 
-    def test_guest_creation_accepts_only_explicitly_verified_shared_cache_backend(self):
+    def test_guest_creation_rejects_non_atomic_database_cache_even_when_flag_is_true(self):
         from services.mojprop_guest_identity import _shared_cache_is_verified
 
         with override_settings(
             MPW_MOJPROP_GUEST_SHARED_CACHE_VERIFIED=True,
             CACHES={"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "mojprop-test-cache"}},
         ):
-            self.assertTrue(_shared_cache_is_verified())
+            self.assertFalse(_shared_cache_is_verified())
 
     def test_create_and_reuse_guest_principal_with_signed_browser_cookie(self):
         request = self._request()
