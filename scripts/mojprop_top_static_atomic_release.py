@@ -90,7 +90,7 @@ def _safe_file(path: Path, *, uid: int, private: bool = False) -> tuple[bytes, o
     meta = path.lstat()
     if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != uid
             or meta.st_nlink != 1 or path.is_symlink()
-            or meta.st_mode & 0o002 or (private and meta.st_mode & 0o077)
+            or meta.st_mode & 0o022 or (private and meta.st_mode & 0o077)
             or meta.st_size > MAX_BYTES):
         raise ReleaseGate("UNSAFE_FILE_IDENTITY_OR_MODE")
     fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
@@ -121,6 +121,7 @@ def _ensure_backup_dir(path: Path, uid: int) -> None:
 
 
 def _paths(target: Path, backup: Path, uid: int, *, need_backup: bool) -> None:
+    _safe_dir(HOME, uid=uid)
     _safe_dir(target.parent.parent, uid=uid)
     _safe_dir(target.parent, uid=uid)
     if need_backup:
