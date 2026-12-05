@@ -46,7 +46,7 @@ def sha256(data: bytes) -> str:
 
 
 def git_blob(data: bytes) -> str:
-    return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\\0" + data).hexdigest()
+    return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + bytes([0]) + data).hexdigest()
 
 
 def render_static(source: bytes) -> bytes:
@@ -112,18 +112,19 @@ def _safe_file(path: Path, *, uid: int, private: bool = False) -> tuple[bytes, o
     return data, meta
 
 
-def _ensure_backup_dir(uid: int) -> None:
-    _safe_dir(HOME, uid=uid)
-    if not BACKUP_DIR.exists():
-        BACKUP_DIR.mkdir(mode=0o700)
-    _safe_dir(BACKUP_DIR, uid=uid, mode_mask=0o077)
+def _ensure_backup_dir(path: Path, uid: int) -> None:
+    parent = path.parent
+    _safe_dir(parent, uid=uid)
+    if not path.exists():
+        path.mkdir(mode=0o700)
+    _safe_dir(path, uid=uid, mode_mask=0o077)
 
 
-def _paths(uid: int, *, need_backup: bool) -> None:
-    _safe_dir(ROOT, uid=uid)
-    _safe_dir(TARGET.parent, uid=uid)
+def _paths(target: Path, backup: Path, uid: int, *, need_backup: bool) -> None:
+    _safe_dir(target.parent.parent, uid=uid)
+    _safe_dir(target.parent, uid=uid)
     if need_backup:
-        _ensure_backup_dir(uid)
+        _ensure_backup_dir(backup.parent, uid)
 
 
 def _atomic_replace(target: Path, payload: bytes, expected_sha: str, *, uid: int) -> None:
@@ -164,7 +165,7 @@ def transact(mode: str, *, source: Path = SOURCE, target: Path = TARGET,
     uid = os.geteuid() if uid is None else uid
     if pwd.getpwuid(uid).pw_name != ACCOUNT:
         raise ReleaseGate("WRONG_TENANT_ACCOUNT")
-    _paths(uid, need_backup=(mode != "preflight"))
+    _paths(target, backup, uid, need_backup=(mode != "preflight"))
     source_bytes, _ = _safe_file(source, uid=uid)
     rendered = render_static(source_bytes)
     current, _ = _safe_file(target, uid=uid)
