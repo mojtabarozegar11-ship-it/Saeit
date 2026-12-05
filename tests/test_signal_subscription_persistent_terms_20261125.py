@@ -3,6 +3,7 @@ import hashlib
 import json
 from datetime import timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -499,7 +500,7 @@ class SignalSubscriptionTests(TestCase):
         retrieve = reverse("mojprop_signal_retrieve",
                            kwargs={"item_id": self.item.pk, "issue_id": issue.pk})
         expired_at = finalized + timedelta(weeks=4, seconds=1)
-        with patch("mpw_commerce.mojprop_signal_delivery_views.timezone.now",
-                   return_value=expired_at):
+        with patch("mpw_commerce.mojprop_signal_delivery_views.timezone",
+                   SimpleNamespace(now=lambda: expired_at)):
             self.assertEqual(client.get(inbox, secure=True, HTTP_HOST="mojprop.top").status_code, 404)
             self.assertEqual(client.get(retrieve, secure=True, HTTP_HOST="mojprop.top").status_code, 404)
