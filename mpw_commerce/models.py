@@ -4,6 +4,7 @@ No web routes or cron are enabled by including these models. The receiving
 wallet is never asked to approve an order or sign a spending transaction.
 """
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
@@ -266,3 +267,11 @@ class SignalSubscriptionRevocation(models.Model):
         indexes = [
             models.Index(fields=["created_at"], name="signal_revoke_date_idx"),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and not self._state.adding:
+            raise ValidationError("Subscription revocation records are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Subscription revocation records cannot be deleted.")
