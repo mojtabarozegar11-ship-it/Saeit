@@ -87,7 +87,8 @@ def mojprop_signal_issue_list(request, item_id):
         published_at__lt=access["expires_at"],
         published_at__lte=now,
     ).order_by("-published_at", "-pk")[offset:offset + 51])
-    has_more = len(candidates) > 50
+    # Page 100 is the hard pagination ceiling; never advertise page 101.
+    has_more = page < 100 and len(candidates) > 50
     entries = []
     for issue in candidates[:50]:
         content = _validated_issue(issue)
