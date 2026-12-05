@@ -247,3 +247,22 @@ class MojPropSignalDelivery(models.Model):
             models.Index(fields=["buyer", "site_key", "created_at"],
                          name="mojprop_sig_deliv_buyer_idx"),
         ]
+
+
+class SignalSubscriptionRevocation(models.Model):
+    """Immutable owner decision that terminates one paid signal entitlement."""
+    subscription = models.OneToOneField(
+        SignalSubscription, on_delete=models.PROTECT,
+        related_name="revocation",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="signal_subscription_revocations",
+    )
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["created_at"], name="signal_revoke_date_idx"),
+        ]
