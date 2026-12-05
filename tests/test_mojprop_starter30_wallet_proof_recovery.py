@@ -42,6 +42,7 @@ class Starter30WalletProofRecoveryTests(SimpleTestCase):
             invoice_owner=owner,
             wallet_proof_verified_at=None,
             wallet_proof_sender_hex41=None,
+            memo_token=None,
             save=Mock(),
         )
         nonce_row = SimpleNamespace(
