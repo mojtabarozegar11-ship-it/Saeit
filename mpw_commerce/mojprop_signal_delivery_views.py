@@ -64,6 +64,51 @@ def _active_mojprop_access(user, item_id, *, now=None):
 
 @never_cache
 @require_GET
+def mojprop_signal_issue_list(request, item_id):
+    """List currently eligible MojProp issues without exposing private data publicly."""
+    blocked = _buyer_gate(request)
+    if blocked:
+        return blocked
+    now = timezone.now()
+    active = _active_mojprop_access(request.user, item_id, now=now)
+    if active is None:
+        raise Http404
+    _sub, access = active
+    candidates = list(SignalResearchIssue.objects.filter(
+        agent__code="mojtaba-bot-ai",
+        published_at__gte=access["starts_at"],
+        published_at__lt=access["expires_at"],
+        published_at__lte=now,
+    ).order_by("-published_at", "-pk")[:51])
+    has_more = len(candidates) > 50
+    entries = []
+    for issue in candidates[:50]:
+        content = _validated_issue(issue)
+        if content is None:
+            continue
+        entries.append({
+            "issue_id": issue.pk,
+            "record_id": issue.record_id,
+            "published_at": issue.published_at.isoformat(),
+            "asset": content["asset"],
+            "as_of": content["as_of"],
+            "scenario": content["scenario"],
+        })
+    response = JsonResponse({
+        "site": "mojprop",
+        "item_id": item_id,
+        "count": len(entries),
+        "has_more": has_more,
+        "issues": entries,
+    })
+    response["Cache-Control"] = "no-store, private"
+    response["Pragma"] = "no-cache"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@never_cache
+@require_GET
 def mojprop_signal_retrieve(request, item_id, issue_id):
     blocked = _buyer_gate(request)
     if blocked:
