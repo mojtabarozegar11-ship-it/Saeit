@@ -44,13 +44,25 @@ def _verify_evidence(invoice,normalized,proof):
     if not expected:
         raise SettlementRejected("Unsupported asset")
     network,recipient,_=expected
-    if invoice.payer_binding_mode != CommerceInvoice.PayerBinding.SIGNED_WALLET:
-        raise SettlementRejected("Guest-chain settlement verifier is not released")
+    mode=invoice.payer_binding_mode
+    if mode == CommerceInvoice.PayerBinding.SIGNED_WALLET:
+        if (not invoice.expected_sender
+            or not invoice.sender_challenge_id
+            or invoice.sender_signature_verified_at is None):
+            raise SettlementRejected("Unsupported or altered signed-wallet invoice")
+        expected_sender=invoice.expected_sender
+    elif mode == CommerceInvoice.PayerBinding.GUEST_CHAIN_SENDER:
+        if invoice.site_key != "mojprop" or invoice.asset != "TRX":
+            raise SettlementRejected("Guest-chain settlement is MojProp TRX only")
+        if (invoice.expected_sender is not None
+            or invoice.sender_challenge_id is not None
+            or invoice.sender_signature_verified_at is not None):
+            raise SettlementRejected("Guest invoice contains signed-wallet fields")
+        expected_sender=None
+    else:
+        raise SettlementRejected("Unsupported payer binding mode")
     if (invoice.network!=network or invoice.recipient.lower()!=recipient.lower()
-        or invoice.total_usd<=0
-        or not invoice.expected_sender
-        or not invoice.sender_challenge_id
-        or invoice.sender_signature_verified_at is None):
+        or invoice.total_usd<=0):
         raise SettlementRejected("Unsupported or altered payment invoice")
     if not (invoice.issued_at<invoice.expires_at
             <=invoice.issued_at+timedelta(minutes=10)):
@@ -59,30 +71,42 @@ def _verify_evidence(invoice,normalized,proof):
     if (block_time is None or timezone.is_naive(block_time)
         or not invoice.issued_at<=block_time<=invoice.expires_at):
         raise SettlementRejected("Transfer was not mined within the quote window")
+    sender=proof.get("sender")
+    if type(sender) is not str or not sender.strip():
+        raise SettlementRejected("Finalized transfer sender is missing")
+    if mode == CommerceInvoice.PayerBinding.SIGNED_WALLET:
+        sender_matches=sender.lower()==expected_sender.lower()
+    else:
+        # TRON Base58Check addresses are case-sensitive; never lowercase them.
+        sender_matches=(sender==sender.strip() and len(sender) in (34,35))
+    recipient_matches=(proof.get("recipient")==recipient if mode == CommerceInvoice.PayerBinding.GUEST_CHAIN_SENDER
+                       else proof.get("recipient","").lower()==recipient.lower())
     if (
         proof.get("finalized") is not True
         or proof.get("order_id")!=invoice.order_id
         or proof.get("network")!=invoice.network
         or proof.get("tx_hash")!=normalized
-        or proof.get("sender","").lower()!=invoice.expected_sender.lower()
-        or proof.get("recipient","").lower()!=recipient.lower()
+        or not sender_matches
+        or not recipient_matches
         or type(proof.get("amount_atomic")) is not int
         or proof.get("amount_atomic")!=int(invoice.amount_atomic)
         or proof.get("backend")!=network+"-verified"
     ):
         raise SettlementRejected("Unverified, wrong-chain, or mismatched transfer")
+    verified_sender=(expected_sender if mode == CommerceInvoice.PayerBinding.SIGNED_WALLET else sender)
     normalized_proof={
         "network":invoice.network, "tx_hash":normalized,
-        "order_id":invoice.order_id, "sender":invoice.expected_sender,
+        "order_id":invoice.order_id, "sender":verified_sender,
         "recipient":recipient, "amount_atomic":invoice.amount_atomic,
         "block_timestamp":block_time.isoformat(),
         "finalized":True,"backend":proof["backend"],
+        "payer_binding_mode":mode,
     }
     digest=hashlib.sha256(
         json.dumps(normalized_proof,sort_keys=True,separators=(",",":"))
         .encode("utf-8")
     ).hexdigest()
-    return digest,block_time
+    return digest,block_time,verified_sender
 
 
 def settle_order_invoice(invoice_id,tx_hash,*,trusted_chain_verifier):
@@ -111,7 +135,7 @@ def settle_order_invoice(invoice_id,tx_hash,*,trusted_chain_verifier):
     if invoice.status!=CommerceInvoice.Status.AWAITING:
         raise SettlementRejected("Invoice not payable")
     proof=trusted_chain_verifier(invoice,tx)
-    digest,finalized_at=_verify_evidence(invoice,tx,proof)
+    digest,finalized_at,verified_sender=_verify_evidence(invoice,tx,proof)
 
     with transaction.atomic():
         current=(CommerceInvoice.objects.select_for_update()
@@ -138,7 +162,7 @@ def settle_order_invoice(invoice_id,tx_hash,*,trusted_chain_verifier):
             raise SettlementRejected("Order total or currency mismatch")
         CommerceReceipt.objects.create(
             invoice=current,network=current.network,tx_hash=tx,
-            sender=current.expected_sender,recipient=current.recipient,
+            sender=verified_sender,recipient=current.recipient,
             amount_atomic=current.amount_atomic,evidence_digest=digest,
             backend=proof["backend"],finalized_at=finalized_at,
         )
@@ -147,7 +171,8 @@ def settle_order_invoice(invoice_id,tx_hash,*,trusted_chain_verifier):
             currency="USD",reference=ref,
             metadata={"commerce_invoice_id":current.pk,
                       "network":current.network,"tx_hash":tx,
-                      "evidence_digest":digest},
+                      "evidence_digest":digest,"payer_binding_mode":current.payer_binding_mode,
+                      "verified_sender":verified_sender},
         )
         for item,kind in items:
             status={
