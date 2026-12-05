@@ -443,6 +443,11 @@ class SignalSubscriptionTests(TestCase):
         invalid_page = client.get(url + "?page=0", secure=True, HTTP_HOST="mojprop.top")
         self.assertEqual(invalid_page.status_code, 400)
 
+        last_page = client.get(url + "?page=100", secure=True, HTTP_HOST="mojprop.top")
+        self.assertEqual(last_page.status_code, 200)
+        self.assertFalse(last_page.json()["has_more"])
+        self.assertIsNone(last_page.json()["next_page"])
+
         client.logout()
         unauthenticated = client.get(url, secure=True, HTTP_HOST="mojprop.top")
         self.assertEqual(unauthenticated.status_code, 401)
