@@ -202,6 +202,7 @@ _REQUIRED_ISOLATED_MIGRATIONS = frozenset((
     "0009_single_owner_receiver",
     "0010_starter30_wallet_proof_nonce",
     "0011_starter30_rate_limit_bucket",
+    "0012_starter30_invoice_memo_token",
 ))
 _RATE_LIMIT_TABLE = "prop_firm_propsimulationratelimitbucket"
 
