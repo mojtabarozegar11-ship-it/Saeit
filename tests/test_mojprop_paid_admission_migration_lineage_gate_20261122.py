@@ -25,7 +25,15 @@ def make_connection(*, applied, tables):
     cursor.fetchall.return_value = [(name,) for name in sorted(applied)]
     fake = SimpleNamespace(
         cursor=lambda: nullcontext(cursor),
-        introspection=SimpleNamespace(table_names=lambda actual_cursor: sorted(tables)),
+        introspection=SimpleNamespace(
+            table_names=lambda actual_cursor: sorted(tables),
+            get_table_description=lambda actual_cursor, table: [
+                SimpleNamespace(name="memo_token"),
+            ],
+            get_constraints=lambda actual_cursor, table: {
+                "memo_token_unique": {"unique": True, "columns": ["memo_token"]},
+            },
+        ),
     )
     return fake, cursor
 

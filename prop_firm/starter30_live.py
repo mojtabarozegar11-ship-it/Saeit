@@ -36,6 +36,11 @@ from prop_firm.starter30_receiver_pool import (
     require_payment_binding,
 )
 from prop_firm.simulation_policy import SIMULATION_POLICY
+from services.mojprop_tron_memo import (
+    MojPropMemoRejected,
+    issue_invoice_memo_token,
+    verify_two_provider_invoice_memo,
+)
 from services.mojprop_starter30_tron_settlement import (
     NATIVE_AMOUNT_SUN,
     PRODUCT,
@@ -44,7 +49,7 @@ from services.mojprop_starter30_tron_settlement import (
 from services.mpw_tron_independent_solidified_rpc import (
     RpcProvider,
     hex_to_tron_address,
-    query_solidified_transfer,
+    query_solidified_observation,
     verify_distinct_provider_config,
 )
 from services.mpw_trx_walletless_core import PaymentHold
@@ -127,6 +132,7 @@ class IssuedStarter30Invoice:
     recipient: str
     amount_sun: int
     expires_at: object
+    memo_token: str
 
 
 def verify_pre_invoice_configuration() -> None:
@@ -248,6 +254,9 @@ def issue_invoice(
                         )
                     if previous.recipient != recipient:
                         raise Starter30PaymentRejected("previous invoice requires support")
+                    if not previous.memo_token:
+                        previous.memo_token = issue_invoice_memo_token()
+                        previous.save(using=MOJPROP_DB_ALIAS, update_fields=["memo_token", "updated_at"])
                     if (previous.payer_hex41 or None) != payer_hex41:
                         raise Starter30PaymentRejected(
                             "existing invoice sending-wallet option differs; contact support"
@@ -258,11 +267,13 @@ def issue_invoice(
                         previous.recipient,
                         previous.amount_sun,
                         previous.expires_at,
+                        previous.memo_token,
                     )
                 if payer_hex41 and payer_hex41 == _hex_recipient(recipient):
                     raise Starter30PaymentRejected("payer wallet cannot be invoice receiving wallet")
                 invoice_ref = _token("MOJPROP30-")
                 payment_ref = _token("PAY-")
+                memo_token = issue_invoice_memo_token()
                 expires_at = now + timedelta(hours=24)
                 owner = PropSimulationInvoiceOwner.objects.using(MOJPROP_DB_ALIAS).create(
                     identity=identity,
@@ -282,10 +293,11 @@ def issue_invoice(
                     issued_at=now,
                     expires_at=expires_at,
                     terms_acceptance_ref=TERMS_REF,
+                    memo_token=memo_token,
                     status=PropSimulationPayment.Status.AWAITING,
                 )
                 return IssuedStarter30Invoice(
-                    payment_ref, invoice_ref, recipient, NATIVE_AMOUNT_SUN, expires_at
+                    payment_ref, invoice_ref, recipient, NATIVE_AMOUNT_SUN, expires_at, memo_token
                 )
         except IntegrityError:
             # Roll back a concurrent identity/payment conflict. Never
@@ -316,13 +328,34 @@ def settle_invoice(*, invoice_ref: str, txid: str) -> dict:
         raise Starter30PaymentRejected(
             "Independent TRON verification configuration is unavailable"
         ) from exc
+    # Read the expected Memo only from the persisted invoice row. It is never
+    # accepted from browser input, URL parameters, or a customer-supplied claim.
     try:
-        transfer_a = query_solidified_transfer(first, txid)
-        transfer_b = query_solidified_transfer(second, txid)
+        payment = PropSimulationPayment.objects.using(MOJPROP_DB_ALIAS).get(
+            invoice_owner__invoice_ref=invoice_ref
+        )
+        expected_memo_token = payment.memo_token
+        if not expected_memo_token:
+            raise MojPropMemoRejected("invoice has no persisted Memo token")
+        observation_a = query_solidified_observation(first, txid)
+        observation_b = query_solidified_observation(second, txid)
+        verify_two_provider_invoice_memo(
+            observation_a.transaction_body,
+            observation_b.transaction_body,
+            expected_memo_token,
+        )
+        transfer_a = observation_a.transfer
+        transfer_b = observation_b.transfer
+    except (MojPropMemoRejected, PaymentHold, PropSimulationPayment.DoesNotExist) as exc:
+        raise Starter30PaymentRejected("invoice Memo or finalized transaction evidence is invalid") from exc
     except Exception as exc:
         raise Starter30PaymentRejected("transaction could not be solidified by both providers") from exc
     if (
         transfer_a.tx_hash != transfer_b.tx_hash
+        or transfer_a.tx_hash != txid
+        or transfer_b.tx_hash != txid
+        or observation_a.transaction_body.get("txID") != txid
+        or observation_b.transaction_body.get("txID") != txid
         or transfer_a.network != NETWORK
         or transfer_b.network != NETWORK
         or transfer_a.sender != transfer_b.sender
@@ -335,7 +368,11 @@ def settle_invoice(*, invoice_ref: str, txid: str) -> dict:
         raise Starter30PaymentRejected("two provider proofs disagree")
     if transfer_a.amount_sun != NATIVE_AMOUNT_SUN:
         raise Starter30PaymentRejected("exact 30 native TRX transfer is required")
-    outcome = _settle_verified_invoice(invoice_ref=invoice_ref, transfer_a=transfer_a)
+    outcome = _settle_verified_invoice(
+        invoice_ref=invoice_ref,
+        transfer_a=transfer_a,
+        expected_memo_token=expected_memo_token,
+    )
     if outcome is _EXPIRED_INVOICE:
         raise Starter30PaymentRejected("invoice has expired")
     return outcome
@@ -344,7 +381,7 @@ def settle_invoice(*, invoice_ref: str, txid: str) -> dict:
 _EXPIRED_INVOICE = object()
 
 
-def _settle_verified_invoice(*, invoice_ref: str, transfer_a):
+def _settle_verified_invoice(*, invoice_ref: str, transfer_a, expected_memo_token: str):
     """Commit expiry before error; keep all other settlement work atomic."""
     with transaction.atomic(using=MOJPROP_DB_ALIAS):
         payment = (
@@ -353,6 +390,14 @@ def _settle_verified_invoice(*, invoice_ref: str, transfer_a):
             .select_related("invoice_owner", "invoice_owner__identity")
             .get(invoice_owner__invoice_ref=invoice_ref)
         )
+        # Close the read/settle race: the token checked against both
+        # finalized providers must still be the same token on the locked row.
+        if (
+            type(expected_memo_token) is not str
+            or not payment.memo_token
+            or payment.memo_token != expected_memo_token
+        ):
+            raise Starter30PaymentRejected("invoice Memo token changed or is missing")
         # An on-chain txid is public. Only the exclusive invoice recipient
         # identifies which buyer's invoice this transfer actually pays.
         try:

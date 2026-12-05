@@ -215,6 +215,39 @@ class Starter30OwnerPaidAdmissionTests(SimpleTestCase):
         commercial.assert_called_once_with()
         index.assert_called_once_with()
 
+    def test_memo_schema_requires_physical_column_and_exact_unique_index(self):
+        valid = {"memo_token": {"unique": True, "columns": ["memo_token"]}}
+        self.assertEqual(
+            admission._memo_schema_defects(
+                columns={"memo_token", "recipient", "txid"},
+                constraints=valid,
+            ),
+            (),
+        )
+
+    def test_memo_schema_rejects_missing_physical_column_even_if_migration_is_recorded(self):
+        defects = admission._memo_schema_defects(
+            columns={"recipient", "txid"},
+            constraints={
+                "memo_unique": {"unique": True, "columns": ["memo_token"]},
+            },
+        )
+        self.assertIn("isolated_invoice_memo_column_missing", defects)
+
+    def test_memo_schema_rejects_missing_or_composite_unique_index(self):
+        for constraints in (
+            {},
+            {"memo_nonunique": {"unique": False, "columns": ["memo_token"]}},
+            {"memo_composite": {"unique": True, "columns": ["memo_token", "recipient"]}},
+            {"txid_only": {"unique": True, "columns": ["txid"]}},
+        ):
+            with self.subTest(constraints=constraints):
+                defects = admission._memo_schema_defects(
+                    columns={"memo_token", "recipient", "txid"},
+                    constraints=constraints,
+                )
+                self.assertIn("isolated_invoice_memo_unique_index_missing", defects)
+
     def test_hold_message_never_contains_private_evidence_or_bank_details(self):
         with patch.dict(sys.modules, {"prop_firm.rules": None}):
             with self.assertRaises(admission.Starter30PaidAdmissionHold) as caught:

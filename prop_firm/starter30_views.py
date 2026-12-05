@@ -346,6 +346,7 @@ def starter30_checkout(request):
                 f"<p>Verified wallet: <code>{escape(verified['wallet'])}</code></p>"
                 "<p>Send exactly 30 TRX only from this verified wallet to this owner-approved receive address:</p>"
                 f"<p><code>{escape(verified['recipient'])}</code></p>"
+                f"<p>Invoice Memo (enter exactly in your wallet before sending): <code>{escape(verified['memo_token'])}</code></p>"
                 f"<p>Invoice expires: <code>{escape(verified['expires_at'])}</code></p>"
                 "<p>After the transfer is solidified, submit its transaction ID.</p></div>"
                 + _form(request, invoice_ref)
