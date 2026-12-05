@@ -357,6 +357,10 @@ class SignalSubscriptionTests(TestCase):
             record, reviewer=reviewer, source_bytes=b"source evidence fixture",
             rights_reference="Licensed research fixture for automated test",
         )
+        access = subscription_access(self.buyer, self.item.pk)
+        self.assertIsNotNone(access, msg="Paid MojProp subscription fixture must be active")
+        self.assertEqual(issue.agent.code, "mojtaba-bot-ai")
+        self.assertGreaterEqual(issue.published_at, access["starts_at"])
         return sub, issue, finalized
 
     @override_settings(
