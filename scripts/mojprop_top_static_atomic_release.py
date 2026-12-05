@@ -123,6 +123,7 @@ def _ensure_backup_dir(path: Path, uid: int) -> None:
 def _paths(source: Path, target: Path, backup: Path, uid: int, *, need_backup: bool) -> None:
     _safe_dir(HOME, uid=uid)
     _safe_dir(source.parent.parent, uid=uid)
+    _safe_dir(source.parent.parent.parent, uid=uid)
     _safe_dir(source.parent, uid=uid)
     _safe_dir(target.parent.parent, uid=uid)
     _safe_dir(target.parent, uid=uid)
