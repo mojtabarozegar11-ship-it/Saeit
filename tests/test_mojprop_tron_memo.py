@@ -75,8 +75,16 @@ class MojPropMemoTests(unittest.TestCase):
         with self.assertRaises(MojPropMemoRejected):
             verify_two_provider_invoice_memo(self.body, other, self.token)
 
-    def test_memo_is_not_read_from_receipt(self):
-        receipt = {"id": "a" * 64, "raw_data": {"data": self.token.encode().hex()}}
+    def test_receipt_response_without_transaction_body_is_rejected(self):
+        # /walletsolidity/gettransactioninfobyid returns an execution receipt
+        # (id, blockNumber, blockTimeStamp, receipt, logs), not raw_data.data.
+        receipt = {
+            "id": "a" * 64,
+            "blockNumber": 123,
+            "blockTimeStamp": 1_800_000_000_000,
+            "receipt": {"result": "SUCCESS"},
+            "log": [],
+        }
         with self.assertRaises(MojPropMemoRejected):
             verify_invoice_memo(receipt, self.token)
 
