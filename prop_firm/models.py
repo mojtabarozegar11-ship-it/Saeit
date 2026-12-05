@@ -289,6 +289,8 @@ class PropSimulationPayment(models.Model):
     issued_at = models.DateTimeField()
     expires_at = models.DateTimeField()
     terms_acceptance_ref = models.CharField(max_length=128)
+    # Nullable only for immutable historical invoices; all new invoices receive a unique server token.
+    memo_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.AWAITING)
     txid = models.CharField(max_length=64, unique=True, null=True, blank=True)
     sender_hex41 = models.CharField(max_length=42, null=True, blank=True)
