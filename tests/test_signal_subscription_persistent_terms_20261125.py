@@ -414,3 +414,33 @@ class SignalSubscriptionTests(TestCase):
         wrong_host = client.get(url, secure=True, HTTP_HOST="example.com")
         self.assertEqual(wrong_host.status_code, 403)
 
+
+
+    @override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_SIGNAL_DELIVERY_ENABLED=True,
+        ALLOWED_HOSTS=["mojprop.top", "example.com"],
+    )
+    def test_mojprop_signal_inbox_lists_only_eligible_buyer_issues(self):
+        from django.test import Client
+        from django.urls import reverse
+
+        _sub, issue, _finalized = self._prepare_paid_mojprop_signal_delivery()
+        client = Client()
+        client.force_login(self.buyer)
+        url = reverse("mojprop_signal_issue_list", kwargs={"item_id": self.item.pk})
+        response = client.get(url, secure=True, HTTP_HOST="mojprop.top")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["site"], "mojprop")
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["issues"][0]["issue_id"], issue.pk)
+        self.assertEqual(payload["issues"][0]["asset"], "XAUUSD")
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertIn("private", response["Cache-Control"])
+
+        client.force_login(self.other)
+        denied = client.get(url, secure=True, HTTP_HOST="mojprop.top")
+        self.assertEqual(denied.status_code, 404)
+        wrong_host = client.get(url, secure=True, HTTP_HOST="example.com")
+        self.assertEqual(wrong_host.status_code, 403)
