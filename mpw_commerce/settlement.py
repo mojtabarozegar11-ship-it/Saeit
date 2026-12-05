@@ -44,8 +44,11 @@ def _verify_evidence(invoice,normalized,proof):
     if not expected:
         raise SettlementRejected("Unsupported asset")
     network,recipient,_=expected
+    if invoice.payer_binding_mode != CommerceInvoice.PayerBinding.SIGNED_WALLET:
+        raise SettlementRejected("Guest-chain settlement verifier is not released")
     if (invoice.network!=network or invoice.recipient.lower()!=recipient.lower()
         or invoice.total_usd<=0
+        or not invoice.expected_sender
         or not invoice.sender_challenge_id
         or invoice.sender_signature_verified_at is None):
         raise SettlementRejected("Unsupported or altered payment invoice")
@@ -117,7 +120,7 @@ def settle_order_invoice(invoice_id,tx_hash,*,trusted_chain_verifier):
                .get(pk=current.order_id))
         if current.status!=CommerceInvoice.Status.AWAITING or order.status!="pending":
             raise SettlementRejected("Order payment changed during verification")
-        fixed=("asset","network","recipient","expected_sender","amount_atomic",
+        fixed=("asset","network","recipient","payer_binding_mode","expected_sender","amount_atomic",
                "total_usd","quote_usd_per_asset","quote_observed_at",
                "issued_at","expires_at","sender_challenge_id",
                "sender_signature_verified_at","site_key")
