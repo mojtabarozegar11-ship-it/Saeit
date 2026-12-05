@@ -332,7 +332,7 @@ def test_anonymous_mojprop_order_creates_guest_owner_and_signed_browser_cookie()
         ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top"],
         MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
         MPW_MOJPROP_ORDER_SERVICE_ENABLED=True,
-    ), patch("services.mojprop_guest_identity.cache.add", return_value=True):
+    ), patch("services.mojprop_guest_identity._shared_cache_is_verified", return_value=True), patch("services.mojprop_guest_identity.cache.add", return_value=True):
         first_request = post_request()
         response = mojprop_create_order(first_request)
 
