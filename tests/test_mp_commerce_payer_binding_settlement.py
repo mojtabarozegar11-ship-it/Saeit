@@ -96,4 +96,4 @@ class PayerBindingSettlementContractTests(TestCase):
         )
         self.assertEqual(len(digest), 64)
         self.assertEqual(finalized_at, FINALIZED)
-        self.assertEqual(verified_sender, SENDER.lower())
+        self.assertEqual(verified_sender, SENDER)
