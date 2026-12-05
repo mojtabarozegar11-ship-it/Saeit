@@ -299,6 +299,7 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
         self.payment.save.reset_mock()
         # Independently solidified legitimate transfer landed before expiry.
         self.txid = "b" * 64
+        self.observation.transaction_body["txID"] = self.txid
         self.transfer.tx_hash = self.txid
         self.transfer.block_time = self.now - timedelta(minutes=5)
         self.payment.payer_hex41 = None
