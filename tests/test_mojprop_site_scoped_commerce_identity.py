@@ -322,6 +322,9 @@ def test_anonymous_mojprop_order_creates_guest_owner_and_signed_browser_cookie()
             request.META["CSRF_COOKIE"] = csrf_secret
             request.COOKIES["csrftoken"] = csrf_secret
         csrf_token = get_token(request)
+        # RequestFactory does not run CsrfViewMiddleware's response phase,
+        # so explicitly model the browser's csrftoken cookie for this POST.
+        request.COOKIES["csrftoken"] = request.META["CSRF_COOKIE"]
         request.META["HTTP_X_CSRFTOKEN"] = csrf_token
         return request
 
