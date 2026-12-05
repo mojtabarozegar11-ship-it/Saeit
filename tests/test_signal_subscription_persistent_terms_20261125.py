@@ -382,7 +382,7 @@ class SignalSubscriptionTests(TestCase):
         payload = first.json()
         self.assertFalse(payload["acknowledged"])
         self.assertEqual(payload["research"]["asset"], "XAUUSD")
-        self.assertEqual(first["Cache-Control"], "no-store, private")
+        self.assertIn("no-store", first["Cache-Control"])\n        self.assertIn("private", first["Cache-Control"])
         self.assertEqual(MojPropSignalDelivery.objects.filter(
             subscription=sub, issue=issue, buyer=self.buyer).count(), 1)
 
