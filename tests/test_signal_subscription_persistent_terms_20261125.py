@@ -530,6 +530,10 @@ class SignalSubscriptionTests(TestCase):
             revocation.save()
         with self.assertRaises(ValidationError):
             revocation.delete()
+        with self.assertRaises(ValidationError):
+            SignalSubscriptionRevocation.objects.filter(pk=revocation.pk).update(reason="tampered")
+        with self.assertRaises(ValidationError):
+            SignalSubscriptionRevocation.objects.filter(pk=revocation.pk).delete()
         self.assertEqual(SignalSubscriptionRevocation.objects.filter(
             subscription=sub).count(), 1)
         self.assertEqual(AuditLog.objects.filter(
