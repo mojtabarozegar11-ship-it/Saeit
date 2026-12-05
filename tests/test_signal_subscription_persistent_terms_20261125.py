@@ -12,14 +12,14 @@ from django.utils import timezone
 from django.urls import reverse
 
 from core.crown_tron_receipts import PROVIDER
-from core.models import Product, Order, OrderItem, PaymentIntent, PaymentWebhookEvent, LedgerEntry
+from core.models import Product, Order, OrderItem, PaymentIntent, PaymentWebhookEvent, LedgerEntry, AuditLog
 from mpw_commerce.models import (
     CommerceFulfillment, CommerceInvoice, CommerceOrderRequest, CommerceReceipt,
-    MojPropSignalDelivery,
+    MojPropSignalDelivery, SignalSubscriptionRevocation,
 )
 from mpw_commerce.signal_subscriptions import (
     snapshot_subscription, subscription_access, existing_subscription_terms,
-    SubscriptionRejected,
+    SubscriptionRejected, revoke_subscription,
 )
 from services.mojtaba_tron_owner_receiver import APPROVED_NATIVE_TRX_RECIPIENT
 
@@ -504,3 +504,41 @@ class SignalSubscriptionTests(TestCase):
                    SimpleNamespace(now=lambda: expired_at)):
             self.assertEqual(client.get(inbox, secure=True, HTTP_HOST="mojprop.top").status_code, 404)
             self.assertEqual(client.get(retrieve, secure=True, HTTP_HOST="mojprop.top").status_code, 404)
+
+
+    def test_owner_revocation_is_audited_idempotent_and_blocks_access(self):
+        sub, _issue, _finalized = self._prepare_paid_mojprop_signal_delivery()
+        self.assertIsNotNone(subscription_access(self.buyer, self.item.pk))
+        with self.assertRaises(SubscriptionRejected):
+            revoke_subscription(sub.pk, self.other, "Unauthorized staff action")
+
+        owner = get_user_model().objects.create_superuser(
+            username="signal_subscription_owner", email="owner@example.test",
+            password="unused-test-password",
+        )
+        revocation = revoke_subscription(
+            sub.pk, owner, "Owner-approved permanent access termination after review",
+        )
+        repeated = revoke_subscription(
+            sub.pk, owner, "A later duplicate request must not overwrite the original record",
+        )
+        self.assertEqual(repeated.pk, revocation.pk)
+        self.assertEqual(revocation.reason,
+                         "Owner-approved permanent access termination after review")
+        self.assertEqual(SignalSubscriptionRevocation.objects.filter(
+            subscription=sub).count(), 1)
+        self.assertEqual(AuditLog.objects.filter(
+            action="signal_subscription.revoked", target_id=str(sub.pk)).count(), 1)
+        self.assertIsNone(subscription_access(self.buyer, self.item.pk))
+
+    def test_owner_revocation_requires_a_meaningful_reason(self):
+        sub, _issue, _finalized = self._prepare_paid_mojprop_signal_delivery()
+        owner = get_user_model().objects.create_superuser(
+            username="signal_subscription_owner_reason", email="owner2@example.test",
+            password="unused-test-password",
+        )
+        with self.assertRaises(SubscriptionRejected):
+            revoke_subscription(sub.pk, owner, "too short")
+        self.assertFalse(SignalSubscriptionRevocation.objects.filter(
+            subscription=sub).exists())
+        self.assertIsNotNone(subscription_access(self.buyer, self.item.pk))
