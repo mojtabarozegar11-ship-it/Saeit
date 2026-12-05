@@ -4,6 +4,7 @@ No web routes or cron are enabled by including these models. The receiving
 wallet is never asked to approve an order or sign a spending transaction.
 """
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
@@ -247,3 +248,44 @@ class MojPropSignalDelivery(models.Model):
             models.Index(fields=["buyer", "site_key", "created_at"],
                          name="mojprop_sig_deliv_buyer_idx"),
         ]
+
+
+class SignalSubscriptionRevocationQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Subscription revocation records are immutable.")
+
+    def delete(self):
+        raise ValidationError("Subscription revocation records cannot be deleted.")
+
+
+class SignalSubscriptionRevocationManager(models.Manager.from_queryset(
+        SignalSubscriptionRevocationQuerySet)):
+    pass
+
+
+class SignalSubscriptionRevocation(models.Model):
+    """Immutable owner decision that terminates one paid signal entitlement."""
+    objects = SignalSubscriptionRevocationManager()
+    subscription = models.OneToOneField(
+        SignalSubscription, on_delete=models.PROTECT,
+        related_name="revocation",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="signal_subscription_revocations",
+    )
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["created_at"], name="signal_revoke_date_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and not self._state.adding:
+            raise ValidationError("Subscription revocation records are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Subscription revocation records cannot be deleted.")

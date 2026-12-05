@@ -522,3 +522,98 @@ class MojSignalFreeSubscriptionAdmin(ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+# Owner-only, append-only controls for paid signal entitlements.
+from django.contrib import messages
+from django.contrib.admin.helpers import ActionForm
+from mpw_commerce.models import SignalSubscription, SignalSubscriptionRevocation
+from mpw_commerce.signal_subscriptions import revoke_subscription, SubscriptionRejected
+
+
+class SignalSubscriptionRevocationActionForm(ActionForm):
+    reason = forms.CharField(
+        required=True, min_length=12, max_length=2000,
+        label="Owner revocation reason",
+        help_text="Required audit reason; revocation is permanent and does not issue a refund.",
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+
+
+@admin.action(description="Revoke selected paid signal entitlements (owner only)", permissions=["change"])
+def revoke_signal_subscriptions(modeladmin, request, queryset):
+    if not (request.user.is_active and request.user.is_staff and request.user.is_superuser):
+        modeladmin.message_user(request, "Owner-level authorization required.", level=messages.ERROR)
+        return
+    reason = str(request.POST.get("reason", "")).strip()
+    count = queryset.count()
+    if not reason or len(reason) < 12 or len(reason) > 2000:
+        modeladmin.message_user(request, "Enter an audit reason of 12–2000 characters.", level=messages.ERROR)
+        return
+    if count < 1 or count > 100:
+        modeladmin.message_user(request, "Select between 1 and 100 subscriptions.", level=messages.ERROR)
+        return
+    try:
+        with transaction.atomic():
+            for subscription_id in queryset.order_by("pk").values_list("pk", flat=True):
+                revoke_subscription(subscription_id, request.user, reason)
+    except SubscriptionRejected as exc:
+        modeladmin.message_user(request, str(exc), level=messages.ERROR)
+        return
+    modeladmin.message_user(request, f"Owner revocation recorded or already present for {count} subscription(s).")
+
+
+@admin.register(SignalSubscription)
+class SignalSubscriptionAdmin(ModelAdmin):
+    action_form = SignalSubscriptionRevocationActionForm
+    actions = (revoke_signal_subscriptions,)
+    list_display = ("id", "site_key", "item", "plan_id", "price_usd", "term_weeks", "created_at", "revocation_state")
+    list_filter = ("site_key", "plan_id", "created_at")
+    search_fields = ("item__order__customer__username", "item__order__customer__email")
+    readonly_fields = ("site_key", "item", "plan_id", "price_usd", "term_weeks", "created_at")
+    ordering = ("-created_at",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(site_key="mojprop")
+
+    @admin.display(description="Revoked")
+    def revocation_state(self, obj):
+        return SignalSubscriptionRevocation.objects.filter(subscription=obj).exists()
+
+    def has_module_permission(self, request):
+        return bool(request.user.is_active and request.user.is_staff and request.user.is_superuser)
+
+    def has_view_permission(self, request, obj=None):
+        return bool(request.user.is_active and request.user.is_staff and request.user.is_superuser)
+
+    def has_change_permission(self, request, obj=None):
+        return bool(request.user.is_active and request.user.is_staff and request.user.is_superuser)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SignalSubscriptionRevocation)
+class SignalSubscriptionRevocationAdmin(ModelAdmin):
+    list_display = ("id", "subscription", "actor", "reason", "created_at")
+    readonly_fields = ("subscription", "actor", "reason", "created_at")
+    search_fields = ("subscription__item__order__customer__username", "actor__username", "reason")
+    ordering = ("-created_at",)
+
+    def has_module_permission(self, request):
+        return bool(request.user.is_active and request.user.is_staff and request.user.is_superuser)
+
+    def has_view_permission(self, request, obj=None):
+        return bool(request.user.is_active and request.user.is_staff and request.user.is_superuser)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
