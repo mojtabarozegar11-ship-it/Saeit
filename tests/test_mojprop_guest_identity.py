@@ -82,9 +82,24 @@ class MojPropGuestIdentityTests(TestCase):
         with self.assertRaises(MojPropGuestIdentityRejected):
             _guest_login_value(request, get_user_model())
 
+    def test_guest_creation_rejects_process_local_cache_even_when_flag_is_true(self):
+        from services.mojprop_guest_identity import _shared_cache_is_verified
+
+        with override_settings(MPW_MOJPROP_GUEST_SHARED_CACHE_VERIFIED=True):
+            self.assertFalse(_shared_cache_is_verified())
+
+    def test_guest_creation_accepts_only_explicitly_verified_shared_cache_backend(self):
+        from services.mojprop_guest_identity import _shared_cache_is_verified
+
+        with override_settings(
+            MPW_MOJPROP_GUEST_SHARED_CACHE_VERIFIED=True,
+            CACHES={"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "mojprop-test-cache"}},
+        ):
+            self.assertTrue(_shared_cache_is_verified())
+
     def test_create_and_reuse_guest_principal_with_signed_browser_cookie(self):
         request = self._request()
-        with patch("services.mojprop_guest_identity.cache.add", return_value=True):
+        with patch("services.mojprop_guest_identity._shared_cache_is_verified", return_value=True), patch("services.mojprop_guest_identity.cache.add", return_value=True):
             user, token = resolve_mojprop_guest(request, create=True)
 
         self.assertTrue(user.is_active)
@@ -102,7 +117,7 @@ class MojPropGuestIdentityTests(TestCase):
     def test_invalid_existing_cookie_is_not_silently_replaced(self):
         request = self._request()
         request.COOKIES[COOKIE_NAME] = "tampered-cookie"
-        with patch("services.mojprop_guest_identity.cache.add", return_value=True):
+        with patch("services.mojprop_guest_identity._shared_cache_is_verified", return_value=True), patch("services.mojprop_guest_identity.cache.add", return_value=True):
             with self.assertRaises(MojPropGuestIdentityRejected):
                 resolve_mojprop_guest(request, create=True)
 
@@ -141,7 +156,7 @@ class MojPropGuestIdentityTests(TestCase):
 
     def test_guest_creation_fails_closed_when_rate_limit_cache_is_unavailable(self):
         request = self._request()
-        with patch(
+        with patch("services.mojprop_guest_identity._shared_cache_is_verified", return_value=True), patch(
             "services.mojprop_guest_identity.cache.add",
             side_effect=RuntimeError("cache unavailable"),
         ):
