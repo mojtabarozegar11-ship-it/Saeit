@@ -30,7 +30,8 @@ class InvoicePayerBindingModeContractTests(SimpleTestCase):
 
     def test_guest_mode_is_rejected_by_current_signed_wallet_settlement(self):
         invoice = SimpleNamespace(
-            payer_binding_mode=CommerceInvoice.PayerBinding.GUEST_CHAIN_SENDER
+            asset="TRX",
+            payer_binding_mode=CommerceInvoice.PayerBinding.GUEST_CHAIN_SENDER,
         )
         with self.assertRaisesMessage(
             SettlementRejected, "Guest-chain settlement verifier is not released"
