@@ -120,8 +120,10 @@ def _ensure_backup_dir(path: Path, uid: int) -> None:
     _safe_dir(path, uid=uid, mode_mask=0o077)
 
 
-def _paths(target: Path, backup: Path, uid: int, *, need_backup: bool) -> None:
+def _paths(source: Path, target: Path, backup: Path, uid: int, *, need_backup: bool) -> None:
     _safe_dir(HOME, uid=uid)
+    _safe_dir(source.parent.parent, uid=uid)
+    _safe_dir(source.parent, uid=uid)
     _safe_dir(target.parent.parent, uid=uid)
     _safe_dir(target.parent, uid=uid)
     if need_backup:
@@ -166,7 +168,7 @@ def transact(mode: str, *, source: Path = SOURCE, target: Path = TARGET,
     uid = os.geteuid() if uid is None else uid
     if pwd.getpwuid(uid).pw_name != ACCOUNT:
         raise ReleaseGate("WRONG_TENANT_ACCOUNT")
-    _paths(target, backup, uid, need_backup=(mode != "preflight"))
+    _paths(source, target, backup, uid, need_backup=(mode != "preflight"))
     source_bytes, _ = _safe_file(source, uid=uid)
     rendered = render_static(source_bytes)
     current, _ = _safe_file(target, uid=uid)
