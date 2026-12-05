@@ -125,6 +125,37 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
     def _settle(self):
         return m.settle_invoice(invoice_ref="invoice-1", txid=self.txid)
 
+    def test_wrong_memo_is_rejected_before_locked_settlement_or_account_creation(self):
+        self.observation.transaction_body["raw_data"]["data"] = (
+            ("MOJPROP1-" + "B" * 43).encode("utf-8").hex()
+        )
+        with self.assertRaisesRegex(m.Starter30PaymentRejected, "Memo"):
+            self._settle()
+        self.mock_atomic.assert_not_called()
+        self.mock_accounts.assert_not_called()
+        self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.AWAITING)
+        self.payment.save.assert_not_called()
+
+    def test_provider_memo_disagreement_is_rejected_before_settlement(self):
+        from copy import deepcopy
+        other = SimpleNamespace(
+            transfer=self.transfer,
+            transaction_body={
+                "txID": self.txid,
+                "raw_data": {
+                    "data": (("MOJPROP1-" + "B" * 43).encode("utf-8").hex())
+                },
+            },
+            receipt={"id": self.txid},
+        )
+        self.mock_rpc.side_effect = [self.observation, other]
+        with self.assertRaisesRegex(m.Starter30PaymentRejected, "Memo"):
+            self._settle()
+        self.mock_atomic.assert_not_called()
+        self.mock_accounts.assert_not_called()
+        self.assertEqual(self.payment.status, m.PropSimulationPayment.Status.AWAITING)
+        self.payment.save.assert_not_called()
+
     def test_expired_invoice_is_committed_before_client_exception(self):
         with self.assertRaisesRegex(m.Starter30PaymentRejected, "invoice has expired"):
             self._settle()
