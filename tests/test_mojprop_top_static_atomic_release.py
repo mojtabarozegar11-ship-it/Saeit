@@ -21,6 +21,7 @@ def test_static_renderer_resolves_only_the_expected_django_tokens():
     assert rendered.startswith(b"<!doctype html>")
     assert b"{{" not in rendered
     assert b"{%" not in rendered
+    assert b".navlinks{gap:12px}}" in rendered  # CSS closing braces are valid HTML content
     assert b"https://mojprop.top/" in rendered
 
 
