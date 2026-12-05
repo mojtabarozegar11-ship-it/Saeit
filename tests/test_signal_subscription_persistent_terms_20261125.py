@@ -3,6 +3,7 @@ import hashlib
 import json
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -457,3 +458,48 @@ class SignalSubscriptionTests(TestCase):
         self.assertEqual(denied.status_code, 404)
         wrong_host = client.get(url, secure=True, HTTP_HOST="example.com")
         self.assertEqual(wrong_host.status_code, 403)
+
+
+    @override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_SIGNAL_DELIVERY_ENABLED=True,
+        ALLOWED_HOSTS=["mojprop.top"],
+    )
+    def test_mojprop_inbox_and_retrieval_deny_refunded_subscription(self):
+        from django.test import Client
+        from django.urls import reverse
+
+        _sub, issue, _finalized = self._prepare_paid_mojprop_signal_delivery()
+        LedgerEntry.objects.create(
+            order=self.order, payment_intent=None, entry_type="refund",
+            amount=Decimal("29.90"), currency="USD",
+            reference="mojprop-refund-gate-test",
+        )
+        client = Client()
+        client.force_login(self.buyer)
+        inbox = reverse("mojprop_signal_issue_list", kwargs={"item_id": self.item.pk})
+        retrieve = reverse("mojprop_signal_retrieve",
+                           kwargs={"item_id": self.item.pk, "issue_id": issue.pk})
+        self.assertEqual(client.get(inbox, secure=True, HTTP_HOST="mojprop.top").status_code, 404)
+        self.assertEqual(client.get(retrieve, secure=True, HTTP_HOST="mojprop.top").status_code, 404)
+
+    @override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_SIGNAL_DELIVERY_ENABLED=True,
+        ALLOWED_HOSTS=["mojprop.top"],
+    )
+    def test_mojprop_inbox_and_retrieval_deny_expired_subscription(self):
+        from django.test import Client
+        from django.urls import reverse
+
+        _sub, issue, finalized = self._prepare_paid_mojprop_signal_delivery()
+        client = Client()
+        client.force_login(self.buyer)
+        inbox = reverse("mojprop_signal_issue_list", kwargs={"item_id": self.item.pk})
+        retrieve = reverse("mojprop_signal_retrieve",
+                           kwargs={"item_id": self.item.pk, "issue_id": issue.pk})
+        expired_at = finalized + timedelta(weeks=4, seconds=1)
+        with patch("mpw_commerce.mojprop_signal_delivery_views.timezone.now",
+                   return_value=expired_at):
+            self.assertEqual(client.get(inbox, secure=True, HTTP_HOST="mojprop.top").status_code, 404)
+            self.assertEqual(client.get(retrieve, secure=True, HTTP_HOST="mojprop.top").status_code, 404)
