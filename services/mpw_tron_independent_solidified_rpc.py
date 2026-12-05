@@ -179,14 +179,28 @@ def _post(provider: RpcProvider, path: str, txid: str,
     return response
 
 
-def query_solidified_transfer(provider:RpcProvider,txid:str,*,transport:Callable|None=None):
-    """Get native TRX body and corresponding solidified info from one RPC provider."""
+@dataclass(frozen=True)
+class SolidifiedObservation:
+    """Paired finalized evidence from one provider; body and receipt stay distinct."""
+    transfer: SolidifiedTransfer
+    transaction_body: dict
+    receipt: dict
+
+
+def query_solidified_observation(provider:RpcProvider,txid:str,*,transport:Callable|None=None):
+    """Return parsed transfer plus the exact body and receipt from the same provider."""
     provider.validate()
     if not isinstance(txid,str) or not TX_ID.fullmatch(txid):
         raise PaymentHold("Untrusted transaction hash")
     body=_post(provider,"/walletsolidity/gettransactionbyid",txid,transport)
     info=_post(provider,"/walletsolidity/gettransactioninfobyid",txid,transport)
-    return parse_solidified_native_trx(txid,body,info,source_id=provider.source_id)
+    transfer=parse_solidified_native_trx(txid,body,info,source_id=provider.source_id)
+    return SolidifiedObservation(transfer=transfer,transaction_body=body,receipt=info)
+
+
+def query_solidified_transfer(provider:RpcProvider,txid:str,*,transport:Callable|None=None):
+    """Compatibility API: return only the parsed native transfer."""
+    return query_solidified_observation(provider,txid,transport=transport).transfer
 
 
 def verified_live_pair(first:RpcProvider,second:RpcProvider,*,trusted_operator_attestation:bool,
