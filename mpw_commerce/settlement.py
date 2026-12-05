@@ -93,7 +93,7 @@ def _verify_evidence(invoice,normalized,proof):
         or proof.get("backend")!=network+"-verified"
     ):
         raise SettlementRejected("Unverified, wrong-chain, or mismatched transfer")
-    verified_sender=sender
+    verified_sender=(expected_sender if mode == CommerceInvoice.PayerBinding.SIGNED_WALLET else sender)
     normalized_proof={
         "network":invoice.network, "tx_hash":normalized,
         "order_id":invoice.order_id, "sender":verified_sender,
