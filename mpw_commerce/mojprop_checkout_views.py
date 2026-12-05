@@ -1,7 +1,8 @@
 """MojProp customer checkout adapters; every release gate defaults closed.
 
 Site identity is derived only from the verified HTTP Host, never from JSON.
-These endpoints require HTTPS, an authenticated active buyer and CSRF.
+Order creation supports the MojProp-only signed browser guest identity; wallet
+challenge and invoice endpoints remain authenticated/signature-gated.
 """
 import json
 
@@ -15,6 +16,11 @@ from .site_orders import create_mojprop_order, SiteOrderRejected
 from .buyer_wallets import (
     issue_buyer_wallet_challenge, submit_buyer_wallet_signature,
     invoice_from_verified_buyer, WalletLinkRejected,
+)
+from services.mojprop_guest_identity import (
+    MojPropGuestIdentityRejected,
+    install_mojprop_guest_cookie,
+    resolve_mojprop_guest,
 )
 
 MOJPROP_HOSTS = frozenset(("mojprop.top", "www.mojprop.top"))
@@ -33,15 +39,17 @@ def _is_mojprop_host(host: str) -> bool:
     )
 
 
-def _buyer_and_host(request, feature_flag):
+def _buyer_and_host(request, feature_flag, *, allow_guest=False):
     if (getattr(settings, "MPW_MOJPROP_CUSTOMER_HTTP_ENABLED", False) is not True
         or getattr(settings, feature_flag, False) is not True):
         return JsonResponse({"error": "Checkout unavailable"}, status=404)
     if (not request.is_secure()
         or not _is_mojprop_host(request.get_host().split(":")[0].lower())):
         return HttpResponseForbidden("Secure MojProp domain required")
-    if (not getattr(request.user, "is_authenticated", False)
-        or getattr(request.user, "is_active", False) is not True):
+    if not allow_guest and (
+        not getattr(request.user, "is_authenticated", False)
+        or getattr(request.user, "is_active", False) is not True
+    ):
         return JsonResponse({"error": "Authentication required"}, status=401)
     return None
 
@@ -59,25 +67,43 @@ def _json_body(request, expected):
 @csrf_protect
 @require_POST
 def mojprop_create_order(request):
-    blocked = _buyer_and_host(request, "MPW_MOJPROP_ORDER_SERVICE_ENABLED")
+    blocked = _buyer_and_host(
+        request, "MPW_MOJPROP_ORDER_SERVICE_ENABLED", allow_guest=True,
+    )
     if blocked:
         return blocked
+
     try:
+        # Parse and validate the strict request shape before provisioning a
+        # guest principal. Product price and eligibility remain server-owned.
         data = _json_body(request, ("product_id", "quantity", "asset", "request_id"))
+    except (ValueError, TypeError, UnicodeError, json.JSONDecodeError):
+        return JsonResponse({"error": "Invalid order request"}, status=400)
+
+    try:
+        buyer, guest_cookie = resolve_mojprop_guest(request, create=True)
+    except MojPropGuestIdentityRejected as exc:
+        return JsonResponse({"error": str(exc)}, status=403)
+
+    try:
         result = create_mojprop_order(
-            buyer=request.user, product_id=data["product_id"],
+            buyer=buyer, product_id=data["product_id"],
             quantity=data["quantity"], asset=data["asset"],
             request_id=data["request_id"],
         )
     except SiteOrderRejected as exc:
-        return JsonResponse({"error": str(exc)}, status=409)
+        response = JsonResponse({"error": str(exc)}, status=409)
+        return install_mojprop_guest_cookie(response, guest_cookie)
     except (ValueError, TypeError, UnicodeError, json.JSONDecodeError):
-        return JsonResponse({"error": "Invalid order request"}, status=400)
-    return JsonResponse({
+        response = JsonResponse({"error": "Invalid order request"}, status=400)
+        return install_mojprop_guest_cookie(response, guest_cookie)
+
+    response = JsonResponse({
         "order_id": result.order_id, "status": result.status,
         "amount_usd": str(result.amount_usd), "site_key": result.site_key,
         "reused": result.reused,
     }, status=200 if result.reused else 201)
+    return install_mojprop_guest_cookie(response, guest_cookie)
 
 
 @never_cache
@@ -93,7 +119,7 @@ def mojprop_wallet_challenge(request):
             data["order_id"], request.user, data["asset"], data["address"],
             site_key="mojprop",
         )
-    except (ValueError, TypeError, UnicodeError, json.JSONDecodeError) as exc:
+    except (ValueError, TypeError, UnicodeError, json.JSONDecodeError):
         return JsonResponse({"error": "Invalid wallet challenge request"}, status=400)
     return JsonResponse({
         "challenge_id": challenge.pk, "message": message,
@@ -113,7 +139,7 @@ def mojprop_wallet_signature(request):
         verified = submit_buyer_wallet_signature(
             request.user, data["challenge_id"], data["signature"],
         )
-    except (ValueError, TypeError, UnicodeError, json.JSONDecodeError) as exc:
+    except (ValueError, TypeError, UnicodeError, json.JSONDecodeError):
         return JsonResponse({"error": "Invalid wallet signature request"}, status=400)
     if not verified:
         return JsonResponse({"verified": False}, status=400)
@@ -130,7 +156,7 @@ def mojprop_issue_invoice(request):
     try:
         data = _json_body(request, ("challenge_id",))
         invoice = invoice_from_verified_buyer(request.user, data["challenge_id"])
-    except (ValueError, TypeError, UnicodeError, json.JSONDecodeError) as exc:
+    except (ValueError, TypeError, UnicodeError, json.JSONDecodeError):
         return JsonResponse({"error": "Invoice unavailable"}, status=409)
     return JsonResponse({
         "invoice_id": invoice.pk, "site_key": invoice.site_key,
