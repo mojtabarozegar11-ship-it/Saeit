@@ -35,9 +35,18 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
         self.payment.expires_at = self.now - timedelta(seconds=1)
         self.payment.issued_at = self.now - timedelta(days=1)
         self.payment.txid = ""
+        self.payment.memo_token = "MOJPROP1-" + "A" * 43
         self.payment.recipient = self.receiver
         self.payment.invoice_owner.contract_version = m.TERMS_REF
         self.payment.terms_acceptance_ref = m.TERMS_REF
+        self.observation = SimpleNamespace(
+            transfer=None,
+            transaction_body={
+                "txID": self.txid,
+                "raw_data": {"data": self.payment.memo_token.encode("utf-8").hex()},
+            },
+            receipt={"id": self.txid},
+        )
         self.transfer = SimpleNamespace(
             tx_hash=self.txid,
             network=m.NETWORK,
@@ -68,8 +77,10 @@ class Starter30ExpiryCommitTests(SimpleTestCase):
         self.mock_pair = self.enterContext(
             patch("prop_firm.starter30_live._provider_pair", return_value=(object(), object()))
         )
+        self.observation.transfer = self.transfer
+        self.mock_manager.using.return_value.get.return_value = self.payment
         self.mock_rpc = self.enterContext(
-            patch("prop_firm.starter30_live.query_solidified_transfer", return_value=self.transfer)
+            patch("prop_firm.starter30_live.query_solidified_observation", return_value=self.observation)
         )
         # Expiry tests use isolated fake receivers. Mock only the separate
         # receiver-pool *attestation boundary*, not the transaction's equality
