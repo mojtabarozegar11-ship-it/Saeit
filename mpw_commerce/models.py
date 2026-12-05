@@ -250,8 +250,22 @@ class MojPropSignalDelivery(models.Model):
         ]
 
 
+class SignalSubscriptionRevocationQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Subscription revocation records are immutable.")
+
+    def delete(self):
+        raise ValidationError("Subscription revocation records cannot be deleted.")
+
+
+class SignalSubscriptionRevocationManager(models.Manager.from_queryset(
+        SignalSubscriptionRevocationQuerySet)):
+    pass
+
+
 class SignalSubscriptionRevocation(models.Model):
     """Immutable owner decision that terminates one paid signal entitlement."""
+    objects = SignalSubscriptionRevocationManager()
     subscription = models.OneToOneField(
         SignalSubscription, on_delete=models.PROTECT,
         related_name="revocation",
