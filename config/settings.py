@@ -99,6 +99,12 @@ MPW_MOJPROP_LOGIN_MAX_ATTEMPTS = env.int(
     "MPW_MOJPROP_LOGIN_MAX_ATTEMPTS", default=5
 )
 
+# Guest checkout must fail closed until every web worker is verified to use
+# the same shared cache backend/namespace for abuse throttling.
+MPW_MOJPROP_GUEST_SHARED_CACHE_VERIFIED = env.bool(
+    "MPW_MOJPROP_GUEST_SHARED_CACHE_VERIFIED", default=False
+)
+
 # Paid-simulation learner portal: independent four-part hold. No customer
 # emails, public account access or uploads until all owner release evidence
 # (including shared throttling and recoverability) is verified.
