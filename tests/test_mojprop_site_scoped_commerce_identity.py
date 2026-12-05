@@ -261,3 +261,171 @@ def test_mojprop_staging_host_is_rejected_outside_staging_environment():
             secure=True, HTTP_HOST="staging.zomorodmelal.ir",
         )
     assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_anonymous_mojprop_order_creates_guest_owner_and_signed_browser_cookie():
+    import json
+    from uuid import uuid4
+    from decimal import Decimal
+    from unittest.mock import patch
+
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import AnonymousUser
+    from django.middleware.csrf import get_token
+    from django.test import RequestFactory, override_settings
+    from core.models import KnowledgeArticle, Product, Order
+    from mpw_commerce.models import CommerceOrderRequest
+    from mpw_commerce.mojprop_checkout_views import mojprop_create_order
+    from services.mojprop_guest_identity import COOKIE_NAME, GUEST_PREFIX
+
+    User = get_user_model()
+    owner = User.objects.create_user(username="mojprop-guest-product-owner")
+    article = KnowledgeArticle.objects.create(
+        title="MojProp monthly research", slug="mojprop-monthly-research-guest",
+        content="Published research content", published=True,
+    )
+    product = Product.objects.create(
+        title="MojProp Monthly Research Subscription",
+        product_type="subscription", price=Decimal("29.90"), currency="USD",
+        active=True, owner=owner, knowledge_article=article,
+        metadata={
+            "site_key": "mojprop",
+            "signal_plan_id": "education-monthly",
+            "rights_cleared": True,
+            "factory_publication_permission": True,
+            "asset_verified": True,
+            "quality_approved": True,
+            "license_verified": True,
+            "mpw_commerce": {
+                "enabled": True, "site_key": "mojprop",
+                "fulfillment": "subscription",
+            },
+        },
+    )
+    request_id = str(uuid4())
+    payload = json.dumps({
+        "product_id": product.pk, "quantity": 1, "asset": "TRX",
+        "request_id": request_id,
+    })
+
+    def post_request(*, cookie=None, csrf_secret=None):
+        request = RequestFactory().post(
+            "/mojprop-commerce/orders/", data=payload,
+            content_type="application/json", secure=True,
+            HTTP_HOST="mojprop.top", HTTP_ORIGIN="https://mojprop.top",
+        )
+        request.user = AnonymousUser()
+        if cookie:
+            request.COOKIES[COOKIE_NAME] = cookie
+        if csrf_secret:
+            request.META["CSRF_COOKIE"] = csrf_secret
+            request.COOKIES["csrftoken"] = csrf_secret
+        csrf_token = get_token(request)
+        request.META["HTTP_X_CSRFTOKEN"] = csrf_token
+        return request
+
+    with override_settings(
+        ALLOWED_HOSTS=["testserver", "mojprop.top", "www.mojprop.top"],
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_ORDER_SERVICE_ENABLED=True,
+    ), patch("services.mojprop_guest_identity.cache.add", return_value=True):
+        first_request = post_request()
+        response = mojprop_create_order(first_request)
+
+        assert response.status_code == 201
+        body = json.loads(response.content)
+        assert body["status"] == "pending"
+        assert body["reused"] is False
+        cookie = response.cookies[COOKIE_NAME]
+        assert cookie["secure"] is True
+        assert cookie["httponly"] is True
+        assert cookie["samesite"] == "Lax"
+        assert cookie["domain"] == ""
+        assert response["Cache-Control"] == "private, no-store, max-age=0"
+
+        order = Order.objects.get(pk=body["order_id"])
+        assert order.customer_id != owner.pk
+        guest_login = getattr(order.customer, User.USERNAME_FIELD)
+        assert guest_login.startswith(GUEST_PREFIX)
+        assert not order.customer.has_usable_password()
+        cart = CommerceOrderRequest.objects.get(order=order)
+        assert cart.site_key == "mojprop"
+        assert cart.buyer_id == order.customer_id
+        assert order.total == Decimal("29.90")
+
+        second_request = post_request(
+            cookie=cookie.value,
+            csrf_secret=first_request.META["CSRF_COOKIE"],
+        )
+        second_response = mojprop_create_order(second_request)
+        assert second_response.status_code == 200
+        assert json.loads(second_response.content)["reused"] is True
+        assert Order.objects.filter(customer=order.customer).count() == 1
+
+
+@pytest.mark.django_db
+def test_anonymous_mojprop_order_requires_csrf_before_guest_creation():
+    import json
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import AnonymousUser
+    from django.test import RequestFactory, override_settings
+    from services.mojprop_guest_identity import GUEST_PREFIX
+    from mpw_commerce.mojprop_checkout_views import mojprop_create_order
+
+    request = RequestFactory().post(
+        "/mojprop-commerce/orders/",
+        data=json.dumps({
+            "product_id": 1, "quantity": 1, "asset": "TRX",
+            "request_id": "123e4567-e89b-42d3-a456-426614174000",
+        }),
+        content_type="application/json", secure=True,
+        HTTP_HOST="mojprop.top", HTTP_ORIGIN="https://mojprop.top",
+    )
+    request.user = AnonymousUser()
+    with override_settings(
+        ALLOWED_HOSTS=["testserver", "mojprop.top"],
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_ORDER_SERVICE_ENABLED=True,
+    ):
+        response = mojprop_create_order(request)
+    assert response.status_code == 403
+    User = get_user_model()
+    assert not User._default_manager.filter(
+        **{User.USERNAME_FIELD + "__startswith": GUEST_PREFIX}
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_anonymous_mojprop_order_rejects_non_mojprop_host_before_identity_creation():
+    import json
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import AnonymousUser
+    from django.test import RequestFactory, override_settings
+    from django.middleware.csrf import get_token
+    from services.mojprop_guest_identity import GUEST_PREFIX
+    from mpw_commerce.mojprop_checkout_views import mojprop_create_order
+
+    request = RequestFactory().post(
+        "/mojprop-commerce/orders/",
+        data=json.dumps({
+            "product_id": 1, "quantity": 1, "asset": "TRX",
+            "request_id": "123e4567-e89b-42d3-a456-426614174000",
+        }),
+        content_type="application/json", secure=True,
+        HTTP_HOST="mojplaywin.com", HTTP_ORIGIN="https://mojplaywin.com",
+    )
+    request.user = AnonymousUser()
+    csrf_token = get_token(request)
+    request.META["HTTP_X_CSRFTOKEN"] = csrf_token
+    with override_settings(
+        ALLOWED_HOSTS=["testserver", "mojprop.top", "mojplaywin.com"],
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_ORDER_SERVICE_ENABLED=True,
+    ):
+        response = mojprop_create_order(request)
+    assert response.status_code == 403
+    User = get_user_model()
+    assert not User._default_manager.filter(
+        **{User.USERNAME_FIELD + "__startswith": GUEST_PREFIX}
+    ).exists()
