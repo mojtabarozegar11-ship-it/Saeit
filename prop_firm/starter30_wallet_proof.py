@@ -217,6 +217,7 @@ def verify_payment_wallet_challenge(
         "invoice_ref": invoice_ref,
         "wallet": recovered,
         "recipient": locked.recipient,
+        "memo_token": locked.memo_token,
         "amount_sun": locked.amount_sun,
         "expires_at": locked.expires_at.isoformat(),
         "verified_at": locked.wallet_proof_verified_at.isoformat(),
