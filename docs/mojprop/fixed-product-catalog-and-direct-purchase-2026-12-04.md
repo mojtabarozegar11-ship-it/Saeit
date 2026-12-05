@@ -85,3 +85,30 @@ A form may remain for optional support, custom consulting, or genuinely bespoke 
 - `templates/moj-prop-v4/catalog/index.html`
 
 **This document records the owner’s fixed-product sales model and source audit. It is not a deployment, payment release, legal approval, or evidence of revenue.**
+
+## Continuation correction — guest checkout implementation boundary (2026-12-05)
+
+The earlier catalog note says generic MojProp commerce currently requires an authenticated buyer and that a guest identity adapter is not yet implemented. That remains true on `main`, but a scoped implementation now exists on **draft PR #3103**:
+
+- Guest browser identity is isolated to exact MojProp HTTPS hosts and uses a signed, Secure, HttpOnly, SameSite=Lax browser cookie.
+- Anonymous guest identity is wired into the MojProp order-creation endpoint on the PR branch. The guest principal owns the order and cart; the browser cannot submit authoritative buyer, price, site, fulfillment or payment status.
+- The latest PR head `b57654602595d520598460b24832f7bb71bd5894` has four successful workflows: CI, Django CI, Factory Evidence Quality Policy Tests, and Signal subscription contract CI.
+- PR #3103 remains draft, open and unmerged. This is not yet part of `main` or production.
+
+**Critical unresolved owner-requirement conflict:** the requested standard purchase journey is guest checkout without registration, KYC or wallet-message signature. PR #3103 currently implements only guest identity and pending order creation. Its invoice endpoints still use the authenticated buyer wallet-challenge/signature path. The dedicated Starter30 rail separately still requires a syntax-valid email and TIP-191 wallet proof. Therefore no-signature paid checkout is **not implemented** by PR #3103 or by the current Starter30 source.
+
+Do not claim that a guest order endpoint is a complete guest checkout. The missing work is a MojProp-only invoice authorization mode and settlement path that:
+1. Binds an immutable, server-generated invoice reference to the exact guest order, SKU, fixed amount, currency/network, owner-approved receiver and expiry.
+2. Derives the actual payer address from two independent finalized on-chain proofs and persists that observed sender in the receipt; it must not fabricate or copy an expected sender from an unsigned browser claim.
+3. Prevents invoice ambiguity and replay when one receive address and equal product prices are used. An invoice-bound TRON memo is a candidate, but it is not implemented in the current verifier; wallet compatibility and both-provider memo visibility must be proven before relying on it.
+4. Preserves host/tenant isolation, guest order ownership, exact server-side pricing, expiry, duplicate transaction prevention, atomic receipt/ledger/fulfillment, rate limits and recovery.
+5. Leaves all legacy signed-buyer tenants and global settlement checks unchanged. No global nullable-field shortcut or weakened shared verifier is acceptable.
+
+## Fixed SKU readiness — no false commercial activation
+
+- Starter30 remains the one dedicated fixed SKU at 30 native TRX, but its production admission gates remain closed.
+- The signal catalog contains three fixed definitions (weekly USD 9.90, monthly USD 29.90, quarterly USD 79.90). The catalog function returns `manual_offer_only`, `payment_enabled=False`, `publication_allowed=False`, and `delivery_confirmed=False`; these are plan definitions, not sale-ready product records.
+- The public commercial template itself labels signals prelaunch and digital products prelaunch. No paid Education/Reports SKU manifest with approved rights, price, deliverable, license and private delivery was found in the audited sources.
+- The legacy service catalog is quote-required and checkout-disabled; it must not be used as the direct-purchase catalog for fixed products.
+
+**Decision:** keep the customer-facing fixed product model (direct selection, server-created order and invoice) as the target. Do not send customers through a lead form for a predefined SKU. Do not enable billing until the guest invoice, no-signature attribution, dual-RPC settlement, paid delivery, recovery and release evidence are complete.
