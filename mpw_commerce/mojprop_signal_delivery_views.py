@@ -5,7 +5,7 @@ import re
 
 from django.conf import settings
 from django.db import transaction
-from django.http import Http404, HttpResponseForbidden, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
@@ -60,6 +60,61 @@ def _active_mojprop_access(user, item_id, *, now=None):
     if sub is None or sub.item.order.customer_id != user.pk:
         return None
     return sub, access
+
+
+@never_cache
+@require_GET
+def mojprop_signal_issue_list(request, item_id):
+    """List currently eligible MojProp issues without exposing private data publicly."""
+    blocked = _buyer_gate(request)
+    if blocked:
+        return blocked
+    now = timezone.now()
+    active = _active_mojprop_access(request.user, item_id, now=now)
+    if active is None:
+        raise Http404
+    _sub, access = active
+    raw_page = request.GET.get("page", "1")
+    if not raw_page.isascii() or not raw_page.isdigit():
+        return HttpResponseBadRequest("Invalid page")
+    page = int(raw_page)
+    if page < 1 or page > 100:
+        return HttpResponseBadRequest("Invalid page")
+    offset = (page - 1) * 50
+    candidates = list(SignalResearchIssue.objects.filter(
+        agent__code="mojtaba-bot-ai",
+        published_at__gte=access["starts_at"],
+        published_at__lt=access["expires_at"],
+        published_at__lte=now,
+    ).order_by("-published_at", "-pk")[offset:offset + 51])
+    # Page 100 is the hard pagination ceiling; never advertise page 101.
+    has_more = page < 100 and len(candidates) > 50
+    entries = []
+    for issue in candidates[:50]:
+        content = _validated_issue(issue)
+        if content is None:
+            continue
+        entries.append({
+            "issue_id": issue.pk,
+            "record_id": issue.record_id,
+            "published_at": issue.published_at.isoformat(),
+            "asset": content["asset"],
+            "as_of": content["as_of"],
+            "scenario": content["scenario"],
+        })
+    response = JsonResponse({
+        "site": "mojprop",
+        "item_id": item_id,
+        "count": len(entries),
+        "page": page,
+        "has_more": has_more,
+        "next_page": page + 1 if has_more else None,
+        "issues": entries,
+    })
+    response["Cache-Control"] = "no-store, private"
+    response["Pragma"] = "no-cache"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @never_cache
