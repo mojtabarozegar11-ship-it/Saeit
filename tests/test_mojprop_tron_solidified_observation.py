@@ -46,7 +46,7 @@ class SolidifiedObservationTests(unittest.TestCase):
             "receipt": {"result": "SUCCESS"},
         }
 
-    def transport(self, provider, path, txid):
+    def transport(self, provider, path, txid, transport=None):
         if path.endswith("gettransactionbyid"):
             return self.body
         if path.endswith("gettransactioninfobyid"):
@@ -75,7 +75,7 @@ class SolidifiedObservationTests(unittest.TestCase):
         self.assertTrue(result.execution_success)
 
     def test_receipt_is_not_substituted_for_transaction_body(self):
-        def receipt_only(provider, path, txid):
+        def receipt_only(provider, path, txid, transport=None):
             if path.endswith("gettransactionbyid"):
                 return self.receipt
             return self.receipt
