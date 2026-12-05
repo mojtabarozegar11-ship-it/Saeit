@@ -182,6 +182,9 @@ from mpw_commerce.mojprop_checkout_views import (
     mojprop_create_order, mojprop_wallet_challenge,
     mojprop_wallet_signature, mojprop_issue_invoice,
 )
+from mpw_commerce.mojprop_signal_delivery_views import (
+    mojprop_signal_retrieve, mojprop_signal_acknowledge,
+)
 urlpatterns += [
     path("mojprop-commerce/orders/", mojprop_create_order, name="mojprop_commerce_order"),
     path("mojprop-commerce/wallet-challenge/", mojprop_wallet_challenge, name="mojprop_commerce_wallet_challenge"),
@@ -189,6 +192,10 @@ urlpatterns += [
     path("mojprop-commerce/invoice/", mojprop_issue_invoice, name="mojprop_commerce_invoice"),
     path("mojprop-commerce/download/<int:item_id>/", download_mojprop_paid_item,
          name="mojprop_commerce_download"),
+    path("mojprop-signals/<int:item_id>/<int:issue_id>/",
+         mojprop_signal_retrieve, name="mojprop_signal_retrieve"),
+    path("mojprop-signals/<int:item_id>/deliveries/<int:delivery_id>/ack/",
+         mojprop_signal_acknowledge, name="mojprop_signal_acknowledge"),
 ]
 
 from django.conf import settings as _mojprop_settings
