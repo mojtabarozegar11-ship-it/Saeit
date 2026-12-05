@@ -45,6 +45,22 @@ class MojPropGuestIdentityTests(TestCase):
         self.assertFalse(_host_is_allowed(self._request("mojprop.top", False)))
         self.assertFalse(_host_is_allowed(self._request("evilmojprop.top", True)))
 
+    def test_staging_host_requires_explicit_staging_environment_and_allowlist(self):
+        from services.mojprop_guest_identity import _host_is_allowed
+
+        request = self._request("staging.zomorodmelal.ir", True)
+        self.assertFalse(_host_is_allowed(request))
+        with override_settings(
+            MPW_MOJPROP_DEPLOYMENT_ENV="staging",
+            ALLOWED_HOSTS=["staging.zomorodmelal.ir"],
+        ):
+            self.assertTrue(_host_is_allowed(request))
+        with override_settings(
+            MPW_MOJPROP_DEPLOYMENT_ENV="production",
+            ALLOWED_HOSTS=["staging.zomorodmelal.ir"],
+        ):
+            self.assertFalse(_host_is_allowed(request))
+
     def test_guest_login_is_derived_and_domain_separated_from_csrf_secret(self):
         model = get_user_model()
         first = self._request()
