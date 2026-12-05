@@ -15,7 +15,7 @@ import time
 
 from django.conf import settings
 from django.core import signing
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.db import IntegrityError, transaction
 from django.utils.cache import patch_vary_headers
 
@@ -84,9 +84,33 @@ def _guest_login_value(request, user_model) -> str:
     return value
 
 
+def _shared_cache_is_verified() -> bool:
+    """Require an explicitly verified cache shared by every web worker.
+
+    Django's default LocMemCache is process-local and cannot enforce a global
+    guest-creation limit. Only known shared backend implementations are
+    accepted, and deployment must explicitly attest that all workers use the
+    same backend/namespace. The flag defaults false in project settings.
+    """
+    if getattr(settings, "MPW_MOJPROP_GUEST_SHARED_CACHE_VERIFIED", False) is not True:
+        return False
+    try:
+        backend = caches["default"]
+        backend_type = type(backend)
+        allowed = {
+            ("django.core.cache.backends.db", "DatabaseCache"),
+            ("django.core.cache.backends.redis", "RedisCache"),
+            ("django.core.cache.backends.memcached", "PyMemcacheCache"),
+            ("django.core.cache.backends.memcached", "PyLibMCCache"),
+        }
+        return (backend_type.__module__, backend_type.__name__) in allowed
+    except Exception:
+        return False
+
+
 def _rate_limit_guest_creation(request) -> None:
     # REMOTE_ADDR is used deliberately; never trust an arbitrary X-Forwarded-For
-    # value supplied by a browser. Cache failure is fail-closed.
+    # value supplied by a browser. A per-process cache is rejected before use.
     ip = request.META.get("REMOTE_ADDR", "")
     if type(ip) is not str or not ip or len(ip) > 80:
         raise MojPropGuestIdentityRejected("Guest checkout is temporarily unavailable")
@@ -95,6 +119,10 @@ def _rate_limit_guest_creation(request) -> None:
         str(settings.SECRET_KEY) + ":mojprop-guest:" + str(hour) + ":" + ip
     ).encode("utf-8")
     key = "mojprop:guest:create:" + hashlib.sha256(material).hexdigest()
+    if not _shared_cache_is_verified():
+        raise MojPropGuestIdentityRejected(
+            "Guest checkout shared rate protection is not configured"
+        )
     try:
         if cache.add(key, 1, timeout=3600):
             return
