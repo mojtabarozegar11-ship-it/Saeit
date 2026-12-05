@@ -201,3 +201,49 @@ class SignalResearchIssue(models.Model):
         indexes = [
             models.Index(fields=["published_at"], name="mpw_signal_issue_date_idx"),
         ]
+
+
+
+class MojPropSignalDelivery(models.Model):
+    """Durable, buyer-scoped evidence that a MojProp issue was retrieved.
+
+    Retrieval and explicit customer acknowledgement are separate facts.
+    A GET creates/reuses this row but never sets acknowledged_at.
+    """
+    subscription = models.ForeignKey(
+        SignalSubscription, on_delete=models.PROTECT,
+        related_name="mojprop_deliveries",
+    )
+    issue = models.ForeignKey(
+        SignalResearchIssue, on_delete=models.PROTECT,
+        related_name="mojprop_deliveries",
+    )
+    buyer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="mojprop_signal_deliveries",
+    )
+    site_key = models.CharField(max_length=24, default="mojprop", db_index=True)
+    retrieved_at = models.DateTimeField(null=True, blank=True)
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["subscription", "issue"],
+                name="mojprop_signal_delivery_once",
+            ),
+            models.CheckConstraint(
+                condition=Q(site_key="mojprop"),
+                name="mojprop_signal_delivery_tenant_only",
+            ),
+            models.CheckConstraint(
+                condition=Q(acknowledged_at__isnull=True) | Q(retrieved_at__isnull=False),
+                name="mojprop_signal_ack_requires_retrieval",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["buyer", "site_key", "created_at"],
+                         name="mojprop_sig_deliv_buyer_idx"),
+        ]
