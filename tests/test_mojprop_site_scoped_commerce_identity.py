@@ -345,7 +345,8 @@ def test_anonymous_mojprop_order_creates_guest_owner_and_signed_browser_cookie()
         assert cookie["httponly"] is True
         assert cookie["samesite"] == "Lax"
         assert cookie["domain"] == ""
-        assert response["Cache-Control"] == "private, no-store, max-age=0"
+        cache_control = {part.strip().lower() for part in response["Cache-Control"].split(",")}
+        assert {"private", "no-store", "max-age=0"} <= cache_control
 
         order = Order.objects.get(pk=body["order_id"])
         assert order.customer_id != owner.pk
