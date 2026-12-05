@@ -347,6 +347,10 @@ MPW_TRX_BACKGROUND_RECONCILE_ENABLED = env.bool("MPW_TRX_BACKGROUND_RECONCILE_EN
 # Optional private TronGrid access credential; never expose in templates or logs.
 MPW_TRONGRID_API_KEY = env("MPW_TRONGRID_API_KEY", default="")
 MPW_COMMERCE_DOWNLOADS_ENABLED = env.bool("MPW_COMMERCE_DOWNLOADS_ENABLED", default=False)
+# Private MojProp signal retrieval remains disabled unless explicitly enabled by deployment config.
+MPW_MOJPROP_SIGNAL_DELIVERY_ENABLED = env.bool(
+    "MPW_MOJPROP_SIGNAL_DELIVERY_ENABLED", default=False
+)
 MPW_WALLETLESS_TRX_PUBLIC_ENABLED = env.bool("MPW_WALLETLESS_TRX_PUBLIC_ENABLED", default=False)
 MPW_WALLETLESS_TRX_MERCHANT_CANARY_PASSED = env.bool("MPW_WALLETLESS_TRX_MERCHANT_CANARY_PASSED", default=False)
 MPW_WALLETLESS_TRX_PUBLIC_RELEASE_AUTHORIZED = env.bool("MPW_WALLETLESS_TRX_PUBLIC_RELEASE_AUTHORIZED", default=False)
