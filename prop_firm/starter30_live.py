@@ -36,6 +36,7 @@ from prop_firm.starter30_receiver_pool import (
     require_payment_binding,
 )
 from prop_firm.simulation_policy import SIMULATION_POLICY
+from services.mojprop_tron_memo import issue_invoice_memo_token
 from services.mojprop_starter30_tron_settlement import (
     NATIVE_AMOUNT_SUN,
     PRODUCT,
@@ -127,6 +128,7 @@ class IssuedStarter30Invoice:
     recipient: str
     amount_sun: int
     expires_at: object
+    memo_token: str
 
 
 def verify_pre_invoice_configuration() -> None:
@@ -248,6 +250,9 @@ def issue_invoice(
                         )
                     if previous.recipient != recipient:
                         raise Starter30PaymentRejected("previous invoice requires support")
+                    if not previous.memo_token:
+                        previous.memo_token = issue_invoice_memo_token()
+                        previous.save(using=MOJPROP_DB_ALIAS, update_fields=["memo_token", "updated_at"])
                     if (previous.payer_hex41 or None) != payer_hex41:
                         raise Starter30PaymentRejected(
                             "existing invoice sending-wallet option differs; contact support"
@@ -258,11 +263,13 @@ def issue_invoice(
                         previous.recipient,
                         previous.amount_sun,
                         previous.expires_at,
+                        previous.memo_token,
                     )
                 if payer_hex41 and payer_hex41 == _hex_recipient(recipient):
                     raise Starter30PaymentRejected("payer wallet cannot be invoice receiving wallet")
                 invoice_ref = _token("MOJPROP30-")
                 payment_ref = _token("PAY-")
+                memo_token = issue_invoice_memo_token()
                 expires_at = now + timedelta(hours=24)
                 owner = PropSimulationInvoiceOwner.objects.using(MOJPROP_DB_ALIAS).create(
                     identity=identity,
@@ -282,10 +289,11 @@ def issue_invoice(
                     issued_at=now,
                     expires_at=expires_at,
                     terms_acceptance_ref=TERMS_REF,
+                    memo_token=memo_token,
                     status=PropSimulationPayment.Status.AWAITING,
                 )
                 return IssuedStarter30Invoice(
-                    payment_ref, invoice_ref, recipient, NATIVE_AMOUNT_SUN, expires_at
+                    payment_ref, invoice_ref, recipient, NATIVE_AMOUNT_SUN, expires_at, memo_token
                 )
         except IntegrityError:
             # Roll back a concurrent identity/payment conflict. Never
