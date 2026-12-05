@@ -98,6 +98,8 @@ Retries must be idempotent and bounded. Transient errors may retry with backoff;
 
 Private in-site retrieval must verify the buyer's current entitlement at request time, use no-store caching, avoid public indexing, and record a successful authenticated content retrieval separately from an email/push provider acceptance. Do not expose private issue bodies in public pages, logs, analytics or unauthenticated previews.
 
+The authenticated MojProp inbox must list only currently eligible, published issues for the buyer's active subscription and canonical `mojtaba.bot.ai` feed. It must enforce the same HTTPS host, customer HTTP and delivery gates as retrieval, revalidate issue fingerprints, return no-store private responses, and reveal no issue identifiers or metadata to unauthenticated, expired, unpaid, cross-buyer or non-MojProp requests. Listing is discovery only; a list response is not a retrieval receipt or acknowledgement.
+
 ## 8. Expiry, cancellation, refund and recovery
 
 At expiry, cancellation, refund, reversal, dispute or owner revocation:
