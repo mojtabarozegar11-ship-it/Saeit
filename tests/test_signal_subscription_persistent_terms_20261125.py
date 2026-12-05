@@ -438,6 +438,14 @@ class SignalSubscriptionTests(TestCase):
         self.assertEqual(payload["issues"][0]["asset"], "XAUUSD")
         self.assertIn("no-store", response["Cache-Control"])
         self.assertIn("private", response["Cache-Control"])
+        self.assertEqual(payload["page"], 1)
+        self.assertIsNone(payload["next_page"])
+        invalid_page = client.get(url + "?page=0", secure=True, HTTP_HOST="mojprop.top")
+        self.assertEqual(invalid_page.status_code, 400)
+
+        client.logout()
+        unauthenticated = client.get(url, secure=True, HTTP_HOST="mojprop.top")
+        self.assertEqual(unauthenticated.status_code, 401)
 
         client.force_login(self.other)
         denied = client.get(url, secure=True, HTTP_HOST="mojprop.top")
