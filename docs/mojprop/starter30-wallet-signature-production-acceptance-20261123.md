@@ -29,10 +29,15 @@
 - Explicit dynamic buyer state machine: EMAIL_VERIFIED → WALLET_PROVED → INVOICE_READY → CHAIN_FINAL → PAID → SIM_ACCOUNT_DELIVERED, with separate MANUAL_REVIEW and EXPIRED paths.
 - No secret, customer raw email, raw IP, private seed or unmasked wallet set in public logs/GitHub. Use audited production-only config.
 
-### Technical source
-- `prop_firm/starter30_wallet_proof_contract.py` contains the canonical challenge/verification interface; fail-closed until trusted verifier and durable claim adapter are implemented.
-- `prop_firm/starter30_payer_claim_guard.py` is the separate conservative collision-query helper already merged; **not integrated** into live settlement.
-- `prop_firm/starter30_live.py` and the 12-file pinned bundle MUST NOT change until all finance release tests, backup/restore and backward-compatibility controls are proven.
+### Technical source — current main-branch cross-check (2026-12-05)
+- `prop_firm/starter30_wallet_proof.py` is used by the live checkout view to issue and verify the invoice-bound wallet challenge. The customer signs a non-transfer message before payment instructions are shown; the signature remains mandatory for automatic credit.
+- `prop_firm/starter30_live.py::_settle_verified_invoice` currently checks the finalized on-chain sender against the payer address, requires the persisted wallet-proof timestamp and sender binding, and calls `require_unambiguous_payer_claim()` before marking the invoice owner settled. The regression test `tests/test_mojprop_invoice_unique_receiver_attribution_20261121.py` asserts these integrations. The older statement that the payer-claim guard is “not integrated” is superseded.
+- The owner-selected shared receive address is implemented by `prop_firm/starter30_receiver_pool.py`. Automatic admission additionally requires `MPW_MOJPROP_SINGLE_RECEIVER_MODE=True`, a private control evidence reference, migration `0009_single_owner_receiver`, durable payer/wallet-proof columns, a physically non-unique `recipient` column, and coherent isolated migration lineage through `0011_starter30_rate_limit_bucket`.
+- The current candidate module `services/mojprop_starter30_tron_settlement.py` does **not** parse or validate TRON `raw_data.data` memo. Memo-bound invoice attribution is not implemented and is not an approved replacement for the wallet signature.
+- The checkout's current email flow accepts a syntax-valid email for receipt/recovery; it does not require mailbox OTP. The earlier OTP requirement in this acceptance note is therefore not a description of the current checkout behavior. Email syntax or possession must not be treated as proof of wallet ownership.
+- All of the above are source/test facts only. They do not prove that the independent MojProp Passenger app is deployed, that the isolated cPanel MariaDB schema/migrations match, that RPC credentials work, or that legal seller, reserve, manual payout, delivery and restore evidence has been independently accepted.
+
+No production deployment, database migration, payment activation, wallet transfer, or financial release is authorized by this source correction.
 
 Official docs:
 - https://docs.tronlink.org/dapp/message-signing/
