@@ -5,13 +5,15 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
+from django.urls import reverse
 
 from core.crown_tron_receipts import PROVIDER
 from core.models import Product, Order, OrderItem, PaymentIntent, PaymentWebhookEvent, LedgerEntry
 from mpw_commerce.models import (
     CommerceFulfillment, CommerceInvoice, CommerceOrderRequest, CommerceReceipt,
+    MojPropSignalDelivery,
 )
 from mpw_commerce.signal_subscriptions import (
     snapshot_subscription, subscription_access, existing_subscription_terms,
@@ -287,3 +289,123 @@ class SignalSubscriptionTests(TestCase):
                                    currency="USD", reference="signal-test-refund")
         self.assertIsNone(subscription_access(self.buyer, self.item.pk))
         self.assertIsNone(private_research_html(self.buyer, self.item.pk))
+
+
+    def _prepare_paid_mojprop_signal_delivery(self):
+        from uuid import uuid4
+        from core.models import Agent
+        from mpw_commerce.signal_research_delivery import publish_reviewed_issue
+        from services.mojtaba_signal_policy import EducationalSignal, RISK_DISCLAIMER
+
+        self.product.metadata = {
+            "site_key": "mojprop", "signal_plan_id": "education-monthly",
+            "rights_cleared": True,
+            "mpw_commerce": {"enabled": True, "site_key": "mojprop",
+                             "fulfillment": "subscription"},
+        }
+        self.product.save(update_fields=["metadata"])
+        CommerceOrderRequest.objects.create(
+            idempotency_key=uuid4(), requested_product_id=self.product.pk,
+            buyer=self.buyer, order=self.order, asset="TRX", site_key="mojprop",
+        )
+        sub = snapshot_subscription(self.item.pk)
+        issued = timezone.now()
+        finalized = issued + timedelta(seconds=1)
+        invoice = CommerceInvoice.objects.create(
+            order=self.order, site_key="mojprop", asset="TRX",
+            network="tron-mainnet", recipient=APPROVED_NATIVE_TRX_RECIPIENT,
+            expected_sender="TBuyerWalletProofAddress", amount_atomic="9900000",
+            total_usd=Decimal("29.90"), quote_usd_per_asset=Decimal("0.250000000000"),
+            quote_source="coinbase", quote_observed_at=issued,
+            sender_challenge_id="buyer-proof-challenge-delivery-0001",
+            sender_signature_verified_at=issued, issued_at=issued,
+            expires_at=finalized + timedelta(minutes=5),
+            status=CommerceInvoice.Status.PAID,
+        )
+        tx_hash, digest = "a" * 64, "b" * 64
+        receipt = CommerceReceipt.objects.create(
+            invoice=invoice, network=invoice.network, tx_hash=tx_hash,
+            sender=invoice.expected_sender, recipient=invoice.recipient,
+            amount_atomic=invoice.amount_atomic, evidence_digest=digest,
+            backend="tron-mainnet-verified", finalized_at=finalized,
+        )
+        self.order.status = "paid"
+        self.order.save(update_fields=["status"])
+        LedgerEntry.objects.create(
+            order=self.order, payment_intent=None, entry_type="payment",
+            amount=invoice.total_usd, currency="USD",
+            reference="mpw-commerce:" + receipt.network + ":" + tx_hash,
+            metadata={"commerce_invoice_id": invoice.pk,
+                      "network": invoice.network, "tx_hash": tx_hash,
+                      "evidence_digest": digest},
+        )
+        CommerceFulfillment.objects.create(
+            item=self.item, kind="subscription", status="queued")
+        Agent.objects.create(code="mojtaba-bot-ai", name="Mojtaba.bot.ai",
+                             mission="Educational research", active=True)
+        reviewer = get_user_model().objects.create_user(
+            username="delivery_reviewer", is_staff=True, is_superuser=True)
+        moment = timezone.now()
+        record = EducationalSignal(
+            record_id="delivery_issue_0001", asset="XAUUSD", timeframe="1d",
+            scenario="Illustrative educational scenario; no promised outcome.",
+            invalidation="Invalid if the stated assumptions materially change.",
+            evidence_url="https://example.com/research", observed_at=moment,
+            reviewed_at=moment, reviewer_id=reviewer.username,
+            risk_statement=RISK_DISCLAIMER, as_of=moment)
+        issue = publish_reviewed_issue(
+            record, reviewer=reviewer, source_bytes=b"source evidence fixture",
+            rights_reference="Licensed research fixture for automated test",
+        )
+        return sub, issue, finalized
+
+    @override_settings(
+        MPW_MOJPROP_CUSTOMER_HTTP_ENABLED=True,
+        MPW_MOJPROP_SIGNAL_DELIVERY_ENABLED=True,
+        ALLOWED_HOSTS=["mojprop.top"],
+    )
+    def test_mojprop_retrieval_is_idempotent_and_ack_is_explicit(self):
+        from django.test import Client
+        from django.urls import reverse
+
+        sub, issue, finalized = self._prepare_paid_mojprop_signal_delivery()
+        client = Client()
+        client.force_login(self.buyer)
+        url = reverse("mojprop_signal_retrieve",
+                      kwargs={"item_id": self.item.pk, "issue_id": issue.pk})
+        first = client.get(url, secure=True, HTTP_HOST="mojprop.top")
+        self.assertEqual(first.status_code, 200)
+        payload = first.json()
+        self.assertFalse(payload["acknowledged"])
+        self.assertEqual(payload["research"]["asset"], "XAUUSD")
+        self.assertEqual(first["Cache-Control"], "no-store, private")
+        self.assertEqual(MojPropSignalDelivery.objects.filter(
+            subscription=sub, issue=issue, buyer=self.buyer).count(), 1)
+
+        second = client.get(url, secure=True, HTTP_HOST="mojprop.top")
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.json()["delivery_id"], payload["delivery_id"])
+        self.assertIsNone(MojPropSignalDelivery.objects.get(pk=payload["delivery_id"])
+                          .acknowledged_at)
+
+        ack_url = reverse("mojprop_signal_acknowledge",
+                          kwargs={"item_id": self.item.pk,
+                                  "delivery_id": payload["delivery_id"]})
+        ack = client.post(ack_url, secure=True, HTTP_HOST="mojprop.top")
+        self.assertEqual(ack.status_code, 200)
+        self.assertTrue(ack.json()["acknowledged"])
+        acknowledged_at = MojPropSignalDelivery.objects.get(
+            pk=payload["delivery_id"]).acknowledged_at
+        self.assertIsNotNone(acknowledged_at)
+
+        repeated = client.post(ack_url, secure=True, HTTP_HOST="mojprop.top")
+        self.assertEqual(repeated.status_code, 200)
+        self.assertEqual(MojPropSignalDelivery.objects.get(
+            pk=payload["delivery_id"]).acknowledged_at, acknowledged_at)
+
+        client.force_login(self.other)
+        denied = client.get(url, secure=True, HTTP_HOST="mojprop.top")
+        self.assertEqual(denied.status_code, 404)
+        wrong_host = client.get(url, secure=True, HTTP_HOST="example.com")
+        self.assertEqual(wrong_host.status_code, 403)
+
